@@ -125,7 +125,7 @@ header h1{font-size:17px;margin:0}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script>
 let D=null,DIA=null,IDX={},VIEW='col';let TURNO=null,OPEN=new Set(),FILT='all',ORD='setor';const PREV={};
-const CIDADES=[{s:'trindade',n:'Trindade',p:'',c:1},{s:'anapolis',n:'Anápolis'},{s:'araguari',n:'Araguari'},{s:'ariquemes',n:'Ariquemes'},{s:'cidade-ocidental',n:'Cidade Ocidental'},{s:'jandira',n:'Jandira'},{s:'jatai',n:'Jataí'},{s:'luziania',n:'Luziânia'},{s:'santa-vitoria',n:'Santa Vitória'},{s:'valparaiso',n:'Valparaíso'}];
+const CIDADES=[{s:'trindade',n:'Trindade',p:'',c:1},{s:'anapolis',n:'Anápolis'},{s:'araguari',n:'Araguari'},{s:'ariquemes',n:'Ariquemes'},{s:'cidade-ocidental',n:'Cidade Ocidental'},{s:'jandira',n:'Jandira'},{s:'jatai',n:'Jataí'},{s:'luziania',n:'Luziânia'},{s:'pirenopolis',n:'Pirenópolis'},{s:'santa-vitoria',n:'Santa Vitória'},{s:'timoteo',n:'Timóteo'},{s:'valparaiso',n:'Valparaíso'}];
 let CX=CIDADES[0];{let q=new URLSearchParams(location.search).get('c'),m=null;try{m=localStorage.getItem('tc_cid')}catch(e){}CX=CIDADES.find(c=>c.s===q)||CIDADES.find(c=>c.s===m)||CIDADES[0]}
 const PRE=()=>CX.p!=null?CX.p:'c/'+CX.s+'/';
 const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -444,7 +444,7 @@ document.getElementById('go').onclick=()=>{const i=document.getElementById('pw')
  try{if(document.getElementById('lembra').checked){localStorage.setItem('tc_pw',v);localStorage.setItem('tc_pw_exp',Date.now()+PWD)}else sessionStorage.setItem('tc_pw',v)}catch(e){}carregar()};
 document.getElementById('sair').onclick=()=>{esquecer();location.reload()};
 document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};
-const VERSAO='2026-11-18.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-01.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(DIA||document.getElementById('rel')||document.getElementById('sheet').classList.contains('open'))return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO)location.reload()}catch(e){}},600000);
 cidades();carregar();setInterval(()=>{if(!DIA)indice()},900000);setInterval(()=>{if(D&&!DIA&&!document.getElementById('sheet').classList.contains('open'))carregar()},120000);
