@@ -48,7 +48,7 @@ REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7}   # versão antiga -> só 
 # Setor que a operação roda em outro turno que o do cadastro da INLOG. Araguari 4001 (SEG/TER): está como DIURNO na INLOG,
 # mas sai a partir das 16h25 junto com as rotas da noite (definido pela Torre de Controle em 18/11/2026).
 TURNO_FIXO = {"araguari": {"4001": "NOTURNO"}}
-REV_CIDADE = {"araguari": 1, "pirenopolis": 1, "timoteo": 1}   # sobe quando muda algo só de uma cidade: os últimos 7 dias dela são refeitos
+REV_CIDADE = {"araguari": 1, "pirenopolis": 1, "timoteo": 2}   # sobe quando muda algo só de uma cidade: os últimos 7 dias dela são refeitos
 # (pirenopolis e timoteo: dias marcados vazios em 01/12 pela coleta que ainda usava o usuário antigo da INLOG)
 
 
@@ -1700,7 +1700,7 @@ def guardar_dia(dados, sit, idx):
     criptografar(json.dumps(dados, separators=(",", ":")).encode(), os.path.join(HIST, dados["dia"] + ".enc.json"), True)
     S = [x for x in S if not x.get("fp")]   # setor fora da programação do dia não entra na média nem na contagem do dia
     inc = sum(1 for x in dados["S"] if encerrou(x, sit == "final") and not x.get("fp"))
-    idx["dias"][dados["dia"]] = {"s": sit, "m": round(sum(pct_gps(x) for x in S) / len(S)) if S else 0, "n": len(S), "i": inc, "v": versao()}
+    idx["dias"][dados["dia"]] = {"s": sit, "m": round(sum(pct_gps(x) for x in S) / len(S)) if S else None, "n": len(S), "i": inc, "v": versao()}   # sem rota programada: sem média (não é 0%)
 
 
 def cad_cidade():
