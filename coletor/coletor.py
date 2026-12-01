@@ -43,8 +43,8 @@ ACESSO_ATERRO = [  # via de acesso ao aterro (OpenStreetMap): Av. dos Angicos + 
 RAIO_ACESSO = 30        # metros entre o GPS e a via de acesso
 JANELA_ACESSO = 2400    # segundos antes da entrada / depois da saída do aterro
 SAIDA_ATERRO = 900      # segundos fora do raio para considerar que o caminhão saiu do aterro
-VERSAO_HIST = 13        # sobe quando o histórico ganha campos novos (dias antigos são refeitos)
-REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7}   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
+VERSAO_HIST = 14        # sobe quando o histórico ganha campos novos (dias antigos são refeitos)
+REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
 # Setor que a operação roda em outro turno que o do cadastro da INLOG. Araguari 4001 (SEG/TER): está como DIURNO na INLOG,
 # mas sai a partir das 16h25 junto com as rotas da noite (definido pela Torre de Controle em 18/11/2026).
 TURNO_FIXO = {"araguari": {"4001": "NOTURNO"}}
@@ -522,6 +522,12 @@ def dia_operacional(dia):
     return a, a + dt.timedelta(hours=26)
 
 
+def MADRUGADA(dia):
+    """04h do dia: antes disso, o GPS de um caminhão que não tem controle do setor é o fim do turno da noite anterior
+    (ex.: TM-06 coletando até 02h43 de 01/12 no turno da noite de 30/11 aparecia como apoio no 3004 diurno de 01/12)."""
+    return dt.datetime.fromisoformat(dia) + dt.timedelta(hours=4)
+
+
 def periodos_coleta(dl, folga=300):
     """Junta os pontos lentos dentro do setor em períodos seguidos (até 5 min entre um ponto e o próximo). Pontos soltos
     ao longo do dia (caminhão que só atravessa o setor indo para outro lugar) não formam um período de coleta."""
@@ -606,6 +612,7 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
         return
     resp = passagens(s, o, dia, MAX_CAIXAS)   # em volta da rota (o polígono pode ter partes longe)
     jan0, jan1 = dia_operacional(dia)
+    jan0 = max(jan0, MADRUGADA(dia))   # sem controle na INLOG: o GPS de antes das 04h é o fim do turno da noite anterior
     por_v, n_ocup, outros = {}, {}, set()
     for blk in resp:
         for h in blk.get("Historico") or []:
@@ -744,7 +751,7 @@ def apoio_gps(s, dia, o, frota, gar, ocupado, ater=None):
                 bons.sort(key=lambda p: p[0][0])
                 achados.append((v, nos_periodos(tr, bons), (bons[0][0][0], bons[-1][-1][0]), tail, True))
             continue
-        bons = [p for p in per if len(p) >= 30 and (p[-1][0] - p[0][0]).total_seconds() >= 900]
+        bons = [p for p in per if len(p) >= 30 and (p[-1][0] - p[0][0]).total_seconds() >= 900 and p[-1][0] >= MADRUGADA(dia)]
         if not bons:
             continue
         win = nos_periodos(tr, bons)
@@ -821,10 +828,11 @@ def dentro(pt, anel):
 
 
 def rota_inlog(s, cod, dia, ativo, dia_semana=None):
-    """Rota programada na INLOG: só os trechos de coleta, que são os que têm ponto de controle ("pacman"), marcados com os
-    que a própria INLOG já deu como cumpridos. Trecho sem ponto de controle é deslocamento (ida ao aterro, estrada entre
-    bairros, passar de novo por rua já coletada): não é rua a coletar e não entra no percentual nem no "falta coletar".
-    Antes entrava, e setor feito por inteiro aparecia com 33% (5001 de Araguari) ou 55% (1011 de Luziânia)."""
+    """Rota programada na INLOG. Devolve (trechos de coleta, % da INLOG pelos pacmans, nomes das rotas, trechos de passagem).
+    Trechos de coleta: os que têm ponto de controle ("pacman"), marcados com os que a própria INLOG já deu como cumpridos;
+    são a base do percentual e do "falta coletar". Trechos de passagem: os da rota sem ponto de controle (saída da garagem,
+    ida ao aterro, ligação entre ruas, rua que se passa de novo). Não entram no percentual (antes entravam, e setor feito
+    por inteiro aparecia com 33%), mas vão para o mapa: a rota desenhada fica igual à da INLOG."""
     rotas = pegar_json(s, PLANO.format(c=cod, d=dia)) or []
     if len(rotas) > 1:   # setor com rota por dia da semana (ex.: "Rota- Quarta", "Rota- SEG/SEX")
         wd = dt.date.fromisoformat(dia_semana or dia).weekday()
@@ -836,7 +844,7 @@ def rota_inlog(s, cod, dia, ativo, dia_semana=None):
         for p in (pegar_json(s, DETALHE.format(c=cod, d=dia)) or {}).get("Pacmans") or []:
             k = p.get("CodigoTrecho")   # trecho só conta como feito se todos os pacmans dele foram cumpridos
             feito[k] = feito.get(k, True) and p.get("Cumprido") == "T"
-    linhas, tot, ok = [], 0, 0
+    linhas, passa, tot, ok = [], [], 0, 0
     for r in rotas:
         com_pac = {p.get("CodigoTrecho") for p in r.get("Pacmans") or []}
         trechos = sorted(r.get("SetorRotaTrecho") or [], key=lambda x: x.get("Sequencia") or 0)
@@ -844,12 +852,17 @@ def rota_inlog(s, cod, dia, ativo, dia_semana=None):
         atual, pts = None, []
         for tr_ in trechos:
             k = tr_.get("Codigo")
-            if com_pac and k not in com_pac:   # deslocamento (rota sem nenhum ponto de controle: todos os trechos contam)
-                if pts:
-                    linhas.append([atual, pts]); atual, pts = None, []
-                continue
             P = [[round(q["Latitude"] / 1e6, 5), round(q["Longitude"] / 1e6, 5)] for q in sorted(tr_.get("SetorRotaTrechoPonto") or [], key=lambda q: q.get("Sequencia") or 0)]
             P = [q for i, q in enumerate(P) if i == 0 or q != P[i - 1]]
+            if com_pac and k not in com_pac:   # trecho de passagem (rota sem nenhum ponto de controle: todos os trechos contam)
+                if pts:
+                    linhas.append([atual, pts]); atual, pts = None, []
+                if len(P) > 1:
+                    if passa and dist_m(passa[-1][-1], P[0]) <= 30:
+                        passa[-1] += P[1:]
+                    else:
+                        passa.append(P)
+                continue
             if not P:
                 continue
             v = 1 if feito.get(k) else 0
@@ -859,7 +872,8 @@ def rota_inlog(s, cod, dia, ativo, dia_semana=None):
             atual = v; pts += P
         if pts:
             linhas.append([atual, pts])
-    return [l for l in linhas if len(l[1]) > 1], (round(100 * ok / tot, 1) if tot else None), [r.get("Descricao") for r in rotas]
+    passa = [[list(q) for q in simplificar([tuple(q) for q in p], 2)] for p in passa]
+    return [l for l in linhas if len(l[1]) > 1], (round(100 * ok / tot, 1) if tot else None), [r.get("Descricao") for r in rotas], passa
 
 
 # ---------------------------------------------------------------- última coleta por rua
@@ -1520,7 +1534,7 @@ def montar(s, dia, cad, at):
         o["dist"] = round(o["dist"], 1)
         if x.get("CodigoSetor"):
             try:
-                o["lin"], o["pctmapa"], o["rotas"] = rota_inlog(s, x["CodigoSetor"], dia_x, bool(x.get("Controle")), dia)
+                o["lin"], o["pctmapa"], o["rotas"], o["dsl"] = rota_inlog(s, x["CodigoSetor"], dia_x, bool(x.get("Controle")), dia)
                 if trv and o["lin"]:
                     am = []
                     o["pgps"] = cobertura(o["lin"], trv, amostra=am)   # percentual executado medido pelo GPS
