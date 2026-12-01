@@ -151,7 +151,7 @@ body{background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-sys
 
 let C;
 // ---------- cidade (a mesma escolhida no painel)
-const CIDADES = [{s:'trindade',n:'Trindade',p:'',uf:'GO'},{s:'anapolis',n:'Anápolis',uf:'GO'},{s:'araguari',n:'Araguari',uf:'MG'},{s:'ariquemes',n:'Ariquemes',uf:'RO'},{s:'cidade-ocidental',n:'Cidade Ocidental',uf:'GO'},{s:'jandira',n:'Jandira',uf:'SP'},{s:'jatai',n:'Jataí',uf:'GO'},{s:'luziania',n:'Luziânia',uf:'GO'},{s:'santa-vitoria',n:'Santa Vitória',uf:'MG'},{s:'valparaiso',n:'Valparaíso',g:'Valparaíso de Goiás',uf:'GO'}];
+const CIDADES = [{s:'trindade',n:'Trindade',p:'',uf:'GO'},{s:'anapolis',n:'Anápolis',uf:'GO'},{s:'araguari',n:'Araguari',uf:'MG'},{s:'ariquemes',n:'Ariquemes',uf:'RO'},{s:'cidade-ocidental',n:'Cidade Ocidental',uf:'GO'},{s:'jandira',n:'Jandira',uf:'SP'},{s:'jatai',n:'Jataí',uf:'GO'},{s:'luziania',n:'Luziânia',uf:'GO'},{s:'pirenopolis',n:'Pirenópolis',uf:'GO'},{s:'santa-vitoria',n:'Santa Vitória',uf:'MG'},{s:'timoteo',n:'Timóteo',uf:'MG'},{s:'valparaiso',n:'Valparaíso',g:'Valparaíso de Goiás',uf:'GO'}];
 let CX = CIDADES[0];
 { const q = new URLSearchParams(location.search).get('c'); let m = null; try { m = localStorage.getItem('tc_cid'); } catch (e) {}
   CX = CIDADES.find(c => c.s === q) || CIDADES.find(c => c.s === m) || CIDADES[0]; }
