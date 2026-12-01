@@ -81,11 +81,16 @@ def norm(txt):
 
 
 EXCLUI = ("DESCARTE", "SERVICO", "INEXISTENTE", "ESPECIA")
+EXCLUI_SETOR = EXCLUI + ("DESLOCAMENTO",)   # pelo nome do setor: descarte, serviços e deslocamento não são rota de coleta
 
 
-def da_cidade(macro):
+def da_cidade(macro, setor=None):
+    """Linha da grade da cidade atual. Com o nome do setor, também tira os setores de descarte, serviços e deslocamento que
+    a INLOG cadastra dentro do macrossetor domiciliar ("DESCARTE MACRO" em Timóteo, "DESLOCAMENTO" em Anápolis, Luziânia
+    e Valparaíso): antes eles apareciam no painel como rotas aguardando ou incompletas com 0%."""
     m = norm(macro)
-    return m.split(" - ")[0].strip() == CID["chave"] and not any(k in m for k in EXCLUI)
+    return m.split(" - ")[0].strip() == CID["chave"] and not any(k in m for k in EXCLUI) \
+        and not (setor is not None and any(k in norm(setor) for k in EXCLUI_SETOR))
 
 
 def codigo(setor):
@@ -912,7 +917,7 @@ def estado_anterior():
 def gps_do_dia(s, dia):
     pts = []
     g = pegar_json(s, GRID.format(d=dia))
-    cods = {y["CodigoSetor"] for y in g["Data"]["Data"] if da_cidade(y.get("MacroSetor")) and y.get("Controle") and y.get("CodigoSetor")}
+    cods = {y["CodigoSetor"] for y in g["Data"]["Data"] if da_cidade(y.get("MacroSetor"), y.get("Setor")) and y.get("Controle") and y.get("CodigoSetor")}
     for cod in cods:
         for c in pegar_json(s, ROTA.format(c=cod, d=dia)) or []:
             for h in c.get("RastreamentoHistorico") or []:
@@ -1303,7 +1308,7 @@ def montar(s, dia, cad, at):
     gar = tuple(cad["garagem"]) if cad.get("garagem") else None
     ater0 = tuple(cad["aterro"]) if cad.get("aterro") else None
     grid = pegar_json(s, GRID.format(d=dia))
-    linhas = [x for x in grid["Data"]["Data"] if da_cidade(x.get("MacroSetor"))]
+    linhas = [x for x in grid["Data"]["Data"] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
     idv = lambda v: re.sub(r"[^0-9A-Z]", "", norm(v))
     frota = {idv(x.get(k)) for x in linhas for k in ("Veiculo", "Placa") if x.get(k)}   # caminhões da cidade (só eles entram pelo GPS)
     # A INLOG repete o mesmo setor em várias linhas (uma por viagem/veículo, ou uma "ATIVO" e outra "AGUARDANDO").
@@ -1329,7 +1334,7 @@ def montar(s, dia, cad, at):
         for y in pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]:
             if da_cidade(y.get("MacroSetor")):
                 frota.update(idv(y.get(k)) for k in ("Veiculo", "Placa") if y.get(k))
-            if da_cidade(y.get("MacroSetor")) and (y.get("DisplayDataInicioAtividade") or "").startswith(ddmm):
+            if da_cidade(y.get("MacroSetor"), y.get("Setor")) and (y.get("DisplayDataInicioAtividade") or "").startswith(ddmm):
                 emprestado[codigo(y.get("Setor"))] = y
     except SystemExit:
         pass
