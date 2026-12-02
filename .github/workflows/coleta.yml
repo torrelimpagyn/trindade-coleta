@@ -33,6 +33,8 @@ jobs:
       SENHA_SITE: ${{ secrets.SENHA_SITE }}
       SENHA_SITE_ANTIGA: ${{ secrets.SENHA_SITE_ANTIGA }}   # só durante a troca da senha do site (apague depois)
       LOG_DETALHADO: ${{ vars.LOG_DETALHADO }}             # 1 = log com detalhes (o log é público: use por pouco tempo)
+      ALERTAS_URL: ${{ secrets.ALERTAS_URL }}               # painel de alertas: app (Apps Script) da planilha Google das tratativas
+      ALERTAS_CHAVE: ${{ secrets.ALERTAS_CHAVE }}           # chave desse app (vai criptografada no arquivo dos alertas)
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Fora do horário de coleta?
