@@ -1,5 +1,6 @@
 // Relatório do fechamento (uma cidade), no papel timbrado da Quebec Ambiental (Planejamento e Controle).
-// Fechamento do dia completo (resumo e uma seção por turno) ou de um turno só; folhas A4 com a barra verde e a logo.
+// Duas versões: interna (completa) e para a prefeitura (sem ruas a realizar, mapas do que falta, km sem coleta e hora extra;
+// nela vale o maior percentual entre o rastreio e a INLOG). Fechamento do dia completo (resumo e uma seção por turno) ou de um turno só; folhas A4 com a barra verde e a logo.
 // Baixa como imagem, compartilha ou imprime/salva em PDF. Usa os dados do dia abertos no painel (D) e,
 // quando existem, as funções do index.html (stK: status pelo rastreio; TLAB).
 (function () {
@@ -74,9 +75,12 @@
   const km = m => m >= 1000 ? n0(m / 1000, 1) + ' km' : n0(m) + ' m';
   const pl = (n, a, b) => n === 1 ? a : b;
   // Base: o rastreio dos caminhões (percentual pelo GPS); o status vem do painel (stK: Em execução, Finalizada, Incompleta, Aguardando)
-  const pg = s => s.pgps != null ? s.pgps : (s.pct || 0);
+  let PREF = false;   // versão para a prefeitura: sem ruas a realizar, sem km sem coleta e sem hora extra; vale o maior percentual entre o rastreio e a INLOG
+  const pg0 = s => s.pgps != null ? s.pgps : (s.pct || 0);
+  const pg = s => PREF ? Math.max(pg0(s), s.pct || 0) : pg0(s);
   const NOME = { ex: 'Em execução', fi: 'Finalizada', in: 'Incompleta', ag: 'Aguardando' };
-  const stk = s => typeof stK === 'function' ? stK(s) : (s.sit === 'AGUARDANDO' && !s.pct && !(s.gps || []).length ? 'ag' : pg(s) >= 95 ? 'fi' : 'in');
+  const stk0 = s => typeof stK === 'function' ? stK(s) : (s.sit === 'AGUARDANDO' && !s.pct && !(s.gps || []).length ? 'ag' : pg0(s) >= 95 ? 'fi' : 'in');
+  const stk = s => { const k = stk0(s); return PREF && (k === 'fi' || k === 'in') ? (pg(s) >= 95 ? 'fi' : 'in') : k; };   // prefeitura: finalizada/incompleta pelo maior percentual
   const saiu = s => stk(s) !== 'ag';
   const cor = s => !saiu(s) ? '#c9d0cc' : pg(s) >= 95 ? '#4fb37f' : pg(s) >= 80 ? '#e9b44c' : '#e06b62';
   const situ = s => NOME[stk(s)];
@@ -341,6 +345,18 @@
   }
   const kpi = (v, l, c) => `<div class="k"><b${c ? ` style="color:${c}"` : ''}>${v}</b><span>${l}</span></div>`;
   function cartoes(N, fechado, T) {
+    if (PREF) return `<div class="kp k3">
+      ${kpi(N.med == null ? '—' : n0(N.med) + '%', 'conclusão média das rotas', N.med == null ? null : N.med >= 95 ? '#1d7a4f' : N.med >= 80 ? '#a86f00' : '#c9302c')}
+      ${kpi(N.F.length + N.naos.length, 'rotas programadas')}
+      ${kpi(`${N.conc.length}<small> de ${N.F.length}</small>`, 'rotas na meta (95% ou mais)')}
+      ${kpi(N.baixo.length, 'rotas abaixo de 80%', N.baixo.length ? '#c9302c' : null)}
+      ${kpi(N.inc.length, 'rotas incompletas', N.inc.length ? '#c9302c' : null)}
+      ${kpi(N.naos.length, fechado ? 'setores que não saíram' : 'aguardando saída', N.naos.length && fechado ? '#c9302c' : null)}
+    </div>${PESA ? `<div class="kp" style="margin-top:7px">
+      ${kpi(N.peso ? ton(N.peso) : '—', 'peso coletado (balança)', N.peso ? ESC : null)}
+      ${kpi(`${N.pes.length}<small> de ${N.nSaiu}</small>`, 'rotas com pesagem')}
+      ${kpi(N.pes.length ? ton(N.peso / N.pes.length) : '—', 'peso médio por rota pesada')}
+      ${kpi(N.aguard.length, 'rotas encerradas aguardando pesagem', N.aguard.length ? '#a86f00' : null)}</div>` : ''}`;
     const heL = T && T.ini != null ? `hora extra média por setor (fora de ${expTxt(T)})` : 'hora extra média por setor';
     return `<div class="kp">
       ${kpi(N.med == null ? '—' : n0(N.med) + '%', 'conclusão média pelo rastreio (GPS)', N.med == null ? null : N.med >= 95 ? '#1d7a4f' : N.med >= 80 ? '#a86f00' : '#c9302c')}
@@ -366,19 +382,19 @@
     if (mp) B.push({ html: `<h2>${fechado ? 'Como o turno encerrou' : 'Como está o turno (até ' + esc(D.at) + ')'}</h2>${mp}${LEG}` });
     // destaques
     const li = [];
-    if (fechado && N.naos.length) li.push(`<b>${N.naos.length} ${pl(N.naos.length, 'setor não saiu', 'setores não saíram')}:</b> ${N.naos.map(s => esc(s.s)).join(', ')}${N.semN ? ` (${km(N.semN)} de rota sem coleta)` : ''}.`);
+    if (fechado && N.naos.length) li.push(`<b>${N.naos.length} ${pl(N.naos.length, 'setor não saiu', 'setores não saíram')}:</b> ${N.naos.map(s => esc(s.s)).join(', ')}${N.semN && !PREF ? ` (${km(N.semN)} de rota sem coleta)` : ''}.`);
     if (N.conc.length) li.push(`<b>Na meta (95% ou mais):</b> ${N.conc.slice().sort((a, b) => pg(b) - pg(a)).map(s => `${esc(s.s)} (${n0(pg(s))}%)`).join(', ')}.`);
     if (N.inc.length) li.push(`<b>${N.inc.length} ${pl(N.inc.length, 'rota incompleta', 'rotas incompletas')}:</b> ${N.inc.slice().sort((a, b) => pg(a) - pg(b)).map(s => `${esc(s.s)} (${n0(pg(s))}%)`).join(', ')}.`);
     if (N.baixo.length) li.push(`<b>Abaixo de 80%:</b> ${N.baixo.slice().sort((a, b) => pg(a) - pg(b)).map(s => `${esc(s.s)} (${n0(pg(s))}%)`).join(', ')}.`);
     const gpsSo = S.filter(s => s.sit === 'GPS');
-    if (gpsSo.length) li.push(`<b>Coletados sem registro na INLOG (só GPS):</b> ${gpsSo.map(s => `${esc(s.s)} (${n0(s.pgps || 0)}%)`).join(', ')}.`);
-    if (N.hes.length) {
+    if (gpsSo.length && !PREF) li.push(`<b>Coletados sem registro na INLOG (só GPS):</b> ${gpsSo.map(s => `${esc(s.s)} (${n0(s.pgps || 0)}%)`).join(', ')}.`);
+    if (N.hes.length && !PREF) {
       const top = N.hes.slice().sort((a, b) => b.e.he - a.e.he).slice(0, 4).map(x => `${esc(x.s.s)} (${hmin(x.e.he)})`).join(', ');
       li.push(T.ini != null
         ? `<b>Hora extra:</b> ${N.hes.length} ${pl(N.hes.length, 'setor trabalhou', 'setores trabalharam')} fora do expediente de ${expTxt(T)}, somando ${hmin(N.heTot)}; maiores: ${top}.`
         : `<b>Hora extra:</b> ${N.hes.length} ${pl(N.hes.length, 'setor passou', 'setores passaram')} da jornada de ${hmin(jor)}, somando ${hmin(N.heTot)}; maiores: ${top}.`);
     }
-    if (N.semTot) {
+    if (N.semTot && !PREF) {
       const top = S.filter(saiu).map(s => ({ s: s.s, t: (RS[s.s] || {}).tot || 0 })).filter(x => x.t > 0).sort((a, b) => b.t - a.t).slice(0, 4);
       li.push(`<b>Rota sem coleta:</b> ${km(N.semTot)} da rota programada ficaram sem passagem do caminhão${N.semN ? ` (${km(N.semF)} nos setores que saíram e ${km(N.semN)} nos que não saíram)` : ''}${top.length ? `; mais em ${top.map(x => `${esc(x.s)} (${km(x.t)})`).join(', ')}` : ''}.`);
     }
@@ -389,6 +405,14 @@
       ? `<b>Peso coletado (balança):</b> ${ton(N.peso)} em ${N.pes.length} ${pl(N.pes.length, 'rota', 'rotas')}, média de ${ton(N.peso / N.pes.length)} por rota${N.aguard.length ? `; ${N.aguard.length} ${pl(N.aguard.length, 'rota encerrada aguarda', 'rotas encerradas aguardam')} a pesagem na INLOG: ${N.aguard.map(s => esc(s.s)).join(', ')}` : ''}.`
       : `<b>Peso:</b> nenhuma pesagem lançada na INLOG até a emissão${N.aguard.length ? ` (${N.aguard.length} ${pl(N.aguard.length, 'rota encerrada aguardando', 'rotas encerradas aguardando')})` : ''}.`);
     B.push({ lista: true, tit: '<h2>Destaques</h2>', itens: li });
+    if (PREF) {   // versão da prefeitura: tabela dos setores e fim (sem ruas a realizar e sem mapas do que falta)
+      const cabP = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th>' : '') + '</tr>';
+      const linP = S.map(s => `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
+        <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b></td><td>${esc(situ(s))}</td>
+        <td class="n">${s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—'}</td><td class="n">${nat(s) || '—'}</td>${PESA ? `<td class="n">${s.peso ? ton(s.peso) : terminada(s) ? '<small>aguardando</small>' : '—'}</td>` : ''}</tr>`);
+      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP, pos: `<div class="ob">Conclusão: o maior percentual entre o rastreio GPS dos caminhões e o registro no sistema INLOG. Finalizada: 95% ou mais; Incompleta: menos de 95%. Aterro: viagens ao aterro pelo GPS.${PESA ? ' Peso: pesagem da balança (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido.' : ''}</div>` });
+      return B;
+    }
     // setores
     const cab = '<tr><th>Setor</th><th>Veículo</th><th class="n">Rastreio</th><th class="n">INLOG</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th>' : '') + '<th class="n">H. extra</th><th class="n">Sem coleta</th></tr>';
     const linhas = S.map(s => {
@@ -435,10 +459,10 @@
     const ger = `${p2(agora.getDate())}/${p2(agora.getMonth() + 1)}/${agora.getFullYear()} ${p2(agora.getHours())}:${p2(agora.getMinutes())}`;
     const todos = D.S, jor = D.jornada || 440, fechadoDia = D.at === 'final', B = [];
     const estado = T => fechadoDia ? 'dia encerrado' : T && T.fechado ? 'turno encerrado' : 'parcial até ' + esc(D.at);
-    const fonte = { html: `<div class="ft">Fonte: INLOG (setores e rastreamento GPS dos caminhões) · Torre de Controle · torrelimpagyn.github.io/trindade-coleta</div>` };
+    const fonte = { html: PREF ? `<div class="ft">Fonte: rastreamento GPS dos caminhões e sistema INLOG · Quebec Ambiental · Planejamento e Controle</div>` : `<div class="ft">Fonte: INLOG (setores e rastreamento GPS dos caminhões) · Torre de Controle · torrelimpagyn.github.io/trindade-coleta</div>` };
     const T1 = GR.find(T => T.k === sel);
     if (T1) {   // um turno só
-      B.push({ html: `<div class="tag">Planejamento e Controle</div><h1>Fechamento da coleta domiciliar</h1><div class="cid">${esc(CX.n)}</div>
+      B.push({ html: `<div class="tag">Planejamento e Controle${PREF ? '' : ' · uso interno'}</div><h1>Fechamento da coleta domiciliar</h1><div class="cid">${esc(CX.n)}</div>
         <div class="tno">${esc(nomeT(T1))}${T1.ini != null ? ` <small>expediente ${expTxt(T1)}</small>` : ''}</div>
         <div class="sub">${wd}, ${data} · ${estado(T1)} · emitido em ${ger}</div>` });
       secao(T1, D, RS, todos, true).forEach(b => B.push(b));
@@ -446,7 +470,7 @@
       return B;
     }
     // dia completo: resumo por turno e uma seção por turno
-    B.push({ html: `<div class="tag">Planejamento e Controle</div><h1>Fechamento da coleta domiciliar</h1><div class="cid">${esc(CX.n)}</div>
+    B.push({ html: `<div class="tag">Planejamento e Controle${PREF ? '' : ' · uso interno'}</div><h1>Fechamento da coleta domiciliar</h1><div class="cid">${esc(CX.n)}</div>
       <div class="sub">${wd}, ${data} · ${estado(null)} · emitido em ${ger}</div>` });
     const prog = todos.filter(s => !s.fp);   // setores fora da programação do dia não entram nos números do dia
     const ND = numeros(prog, null, RS, jor);
@@ -456,13 +480,17 @@
     if (PESA) { const NT = numeros(todos, null, RS, jor); Object.assign(ND, { pes: NT.pes, peso: NT.peso, aguard: NT.aguard, nSaiu: NT.F.length }); }   // o peso do dia soma todas as pesagens, inclusive das rotas não programadas
     B.push({ html: `<h2>O dia na cidade</h2>${cartoes(ND, fechadoDia, null)}` });
     const pc = v => v == null ? '—' : n0(v) + '%';
-    const lin = GR.map(T => { const N = T.N; return `<tr><td><b>${esc(T.n)}</b>${T.ini != null ? `<br><small>${expTxt(T)}</small>` : ''}</td><td class="n">${T.S.length}</td><td class="n">${N.naos.length || '—'}</td>
+    const lin = PREF ? GR.map(T => { const N = T.N; return `<tr><td><b>${esc(T.n)}</b>${T.ini != null ? `<br><small>${expTxt(T)}</small>` : ''}</td><td class="n">${T.S.length}</td><td class="n">${N.naos.length || '—'}</td><td class="n"><b>${pc(N.med)}</b></td><td class="n">${N.conc.length}</td><td class="n">${N.baixo.length || '—'}</td><td class="n">${N.inc.length || '—'}</td>${PESA ? `<td class="n">${N.peso ? `${ton(N.peso)}<br><small>${N.pes.length} ${pl(N.pes.length, 'rota', 'rotas')}</small>` : '—'}</td>` : ''}</tr>`; })
+      : GR.map(T => { const N = T.N; return `<tr><td><b>${esc(T.n)}</b>${T.ini != null ? `<br><small>${expTxt(T)}</small>` : ''}</td><td class="n">${T.S.length}</td><td class="n">${N.naos.length || '—'}</td>
       <td class="n"><b>${pc(N.med)}</b></td><td class="n">${pc(N.medg)}</td><td class="n">${N.conc.length}</td><td class="n">${N.baixo.length || '—'}</td><td class="n">${N.inc.length || '—'}</td>
       <td class="n">${N.hes.length ? `<b style="color:#a86f00">${hmin(N.heTot)}</b><br><small>${N.hes.length} ${pl(N.hes.length, 'setor', 'setores')}</small>` : '0'}</td><td class="n">${N.semTot ? `${km(N.semTot)}${N.ruas ? `<br><small>${N.ruas} ${pl(N.ruas, 'rua', 'ruas')}</small>` : ''}` : '—'}</td>${PESA ? `<td class="n">${N.peso ? `${ton(N.peso)}<br><small>${N.pes.length} ${pl(N.pes.length, 'rota', 'rotas')}</small>` : '—'}</td>` : ''}</tr>`; });
-    if (GR.length > 1) lin.push(`<tr class="tt"><td>Dia</td><td class="n">${prog.length}</td><td class="n">${ND.naos.length || '—'}</td><td class="n">${pc(ND.med)}</td><td class="n">${pc(ND.medg)}</td><td class="n">${ND.conc.length}</td><td class="n">${ND.baixo.length || '—'}</td><td class="n">${ND.inc.length || '—'}</td><td class="n">${ND.hes.length ? hmin(ND.heTot) : '0'}</td><td class="n">${ND.semTot ? km(ND.semTot) : '—'}</td>${PESA ? `<td class="n">${ND.peso ? ton(ND.peso) : '—'}</td>` : ''}</tr>`);
-    B.push({ tab: true, tit: '<h2>Fechamento por turno</h2>', cab: '<tr><th>Turno</th><th class="n">Setores</th><th class="n">Não saíram</th><th class="n">Rastreio</th><th class="n">INLOG</th><th class="n">≥ 95%</th><th class="n">&lt; 80%</th><th class="n">Incompletas</th><th class="n">H. extra</th><th class="n">Sem coleta</th>' + (PESA ? '<th class="n">Peso</th>' : '') + '</tr>', linhas: lin,
+    if (GR.length > 1 && PREF) lin.push(`<tr class="tt"><td>Dia</td><td class="n">${prog.length}</td><td class="n">${ND.naos.length || '—'}</td><td class="n">${pc(ND.med)}</td><td class="n">${ND.conc.length}</td><td class="n">${ND.baixo.length || '—'}</td><td class="n">${ND.inc.length || '—'}</td>${PESA ? `<td class="n">${ND.peso ? ton(ND.peso) : '—'}</td>` : ''}</tr>`);
+    else if (GR.length > 1) lin.push(`<tr class="tt"><td>Dia</td><td class="n">${prog.length}</td><td class="n">${ND.naos.length || '—'}</td><td class="n">${pc(ND.med)}</td><td class="n">${pc(ND.medg)}</td><td class="n">${ND.conc.length}</td><td class="n">${ND.baixo.length || '—'}</td><td class="n">${ND.inc.length || '—'}</td><td class="n">${ND.hes.length ? hmin(ND.heTot) : '0'}</td><td class="n">${ND.semTot ? km(ND.semTot) : '—'}</td>${PESA ? `<td class="n">${ND.peso ? ton(ND.peso) : '—'}</td>` : ''}</tr>`);
+    B.push(PREF ? { tab: true, tit: '<h2>Fechamento por turno</h2>', cab: '<tr><th>Turno</th><th class="n">Setores</th><th class="n">Não saíram</th><th class="n">Conclusão</th><th class="n">≥ 95%</th><th class="n">&lt; 80%</th><th class="n">Incompletas</th>' + (PESA ? '<th class="n">Peso</th>' : '') + '</tr>', linhas: lin,
+      pos: `<div class="ob">Conclusão: média das rotas que saíram, pelo maior percentual entre o rastreio GPS dos caminhões e o sistema INLOG. Incompletas: rotas encerradas abaixo de 95%. ${EXP[CX.s] ? 'O turno de cada setor vem do horário em que o caminhão trabalhou. ' : ''}${PESA ? 'Peso: pesagem da balança lançada até a emissão; o total do dia soma todas as pesagens. ' : ''}O detalhe de cada turno está nas páginas seguintes.</div>` }
+      : { tab: true, tit: '<h2>Fechamento por turno</h2>', cab: '<tr><th>Turno</th><th class="n">Setores</th><th class="n">Não saíram</th><th class="n">Rastreio</th><th class="n">INLOG</th><th class="n">≥ 95%</th><th class="n">&lt; 80%</th><th class="n">Incompletas</th><th class="n">H. extra</th><th class="n">Sem coleta</th>' + (PESA ? '<th class="n">Peso</th>' : '') + '</tr>', linhas: lin,
       pos: `<div class="ob">Rastreio (GPS) e INLOG: conclusão média das rotas que saíram; o rastreio é a base. Incompletas: rotas encerradas abaixo de 95% pelo rastreio. ${EXP[CX.s] ? 'O turno de cada setor vem do horário em que o caminhão trabalhou, comparado com o expediente; hora extra é o tempo fora do expediente.' : `Hora extra: além da jornada de ${hmin(jor)}.`} ${PESA ? 'Peso: pesagem da balança lançada na INLOG até a emissão; o total do dia soma todas as pesagens, inclusive das rotas não programadas. ' : ''}O detalhe de cada turno, com todas as ruas sem coleta, está nas páginas seguintes.</div>` });
-    const mini = GR.filter(T => T.k !== 'X').map(T => { const m = mapa(T.S, todos, false); return m ? `<div><div class="mc"><b>${esc(T.n)}</b>${T.ini != null ? ' · ' + expTxt(T) : ''} · ${T.N.med == null ? '—' : n0(T.N.med) + '%'} pelo rastreio</div>${m}</div>` : ''; }).filter(Boolean);
+    const mini = GR.filter(T => T.k !== 'X').map(T => { const m = mapa(T.S, todos, false); return m ? `<div><div class="mc"><b>${esc(T.n)}</b>${T.ini != null ? ' · ' + expTxt(T) : ''} · ${T.N.med == null ? '—' : n0(T.N.med) + '%'} ${PREF ? 'de conclusão' : 'pelo rastreio'}</div>${m}</div>` : ''; }).filter(Boolean);
     if (mini.length > 1) B.push({ html: `<h2>Como cada turno encerrou</h2><div class="mm">${mini.join('')}</div>${LEG}` });
     GR.forEach(T => {
       B.push({ quebra: true, ctx: nomeT(T) });
@@ -541,6 +569,8 @@
 #rel .bar2 button{border:0;border-radius:999px;padding:9px 14px;font:inherit;font-weight:700;font-size:14px;background:#2f6b52;color:#fff}#rel .bar2 button.sec2{background:#e9f1ec;color:#14231c}
 #rel .tur{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%;align-items:center;color:#cfe3d8;font-size:13px}
 #rel .tur button{background:transparent;border:1.5px solid #5d8f77;color:#e9f1ec;padding:6px 12px;font-size:13px}#rel .tur button.on{background:${VERDE};border-color:${VERDE};color:#14231c}
+#rel .ver{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:100%;align-items:center;color:#cfe3d8;font-size:13px}
+#rel .ver button{background:transparent;border:1.5px solid #c9a24a;color:#f3e3bd;padding:6px 12px;font-size:13px}#rel .ver button.on{background:#e9b44c;border-color:#e9b44c;color:#14231c}
 #rel .msg{color:#cfe3d8;text-align:center;font-size:13px;padding:6px 10px 0}
 #rel .esc{padding:14px 0 40px}
 #rel .pgs{display:flex;flex-direction:column;align-items:center;gap:14px;background:transparent}
@@ -558,7 +588,7 @@
 .folha .sub{color:#52514e;font-size:12.5px;margin-bottom:12px}
 .folha .mm{display:grid;grid-template-columns:1fr 1fr;gap:10px}.folha .mc{font-size:11.5px;color:#52514e;margin-bottom:3px}.folha .mc b{color:#1d1d1b}
 .folha h2{font-size:15px;color:${ESC};margin:14px 0 7px}.folha h2 small{font-size:11px;color:#7a7a74;font-weight:400}
-.folha .kp{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.folha .kp{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.folha .kp.k3{grid-template-columns:repeat(3,1fr)}
 .folha .k{background:#f4f4f1;border-radius:5px;padding:7px 9px}.folha .k b{display:block;font-size:19px;line-height:1.15}.folha .k b small{font-size:12px;color:#52514e;font-weight:400}.folha .k span{display:block;font-size:10.5px;color:#52514e;line-height:1.25;margin-top:2px}
 .folha .dq{margin:0;padding-left:17px}.folha .dq li{margin:0 0 4px}
 .folha .lg{display:flex;flex-wrap:wrap;gap:12px;font-size:10.5px;color:#52514e;margin-top:6px}.folha .lg i,.folha td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
@@ -581,11 +611,12 @@
     if (!D || !D.S) return;
     DA = D.aterro || null;
     PESA = !!(D.pesa || D.S.some(s => s.peso));
+    try { PREF = localStorage.getItem('tc_rel_ver') === 'p'; } catch (e) { PREF = false; }   // abre na última versão usada neste aparelho
     if (!document.getElementById('relCss')) { const st = document.createElement('style'); st.id = 'relCss'; st.textContent = CSS; document.head.appendChild(st); }
     let el = document.getElementById('rel'); if (el) el.remove();
     el = document.createElement('div'); el.id = 'rel';
     const share = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] }));
-    el.innerHTML = `<div class="bar2"><div class="tur"></div><button id="rlImg">⬇ Baixar imagem</button>${share ? '<button id="rlSh">Compartilhar</button>' : ''}<button id="rlPr" class="sec2">Imprimir / PDF</button><button id="rlX" class="sec2">Fechar</button></div><div class="msg">Preparando o relatório…</div><div class="esc"><div class="pgs"></div></div>`;
+    el.innerHTML = `<div class="bar2"><div class="ver"><span>Versão:</span><button data-p="0">Interna (completa)</button><button data-p="1">Para a prefeitura</button></div><div class="tur"></div><button id="rlImg">⬇ Baixar imagem</button>${share ? '<button id="rlSh">Compartilhar</button>' : ''}<button id="rlPr" class="sec2">Imprimir / PDF</button><button id="rlX" class="sec2">Fechar</button></div><div class="msg">Preparando o relatório…</div><div class="esc"><div class="pgs"></div></div>`;
     document.body.appendChild(el); document.body.style.overflow = 'hidden';
     const fechar = () => { el.remove(); document.body.style.overflow = ''; window.removeEventListener('resize', ajusta); };
     el.querySelector('#rlX').onclick = fechar;
@@ -610,15 +641,17 @@
       pgs.innerHTML = '';
       paginar(blocos(D, CX, RS, GR, sel), pgs, `Fechamento da coleta · ${CX.n} · ${da}/${mo}/${y}`);
       el.querySelectorAll('.tur button').forEach(b => b.classList.toggle('on', b.dataset.t === sel));
+      el.querySelectorAll('.ver button').forEach(b => b.classList.toggle('on', (b.dataset.p === '1') === PREF));
       el.scrollTop = 0;
     };
     const tur = el.querySelector('.tur');
     const reais = GR.filter(T => T.k !== 'X');
     tur.innerHTML = reais.length > 1 ? `<span>Fechamento:</span><button data-t="">Dia completo</button>${reais.map(T => `<button data-t="${esc(T.k)}">${esc(T.n)}${T.ini != null ? ' · ' + expTxt(T) : ''}</button>`).join('')}` : '';
     tur.querySelectorAll('button').forEach(b => { b.onclick = () => { sel = b.dataset.t; desenha(); }; });
+    el.querySelectorAll('.ver button').forEach(b => { b.onclick = () => { PREF = b.dataset.p === '1'; try { localStorage.setItem('tc_rel_ver', PREF ? 'p' : 'i'); } catch (e) { } desenha(); }; });
     desenha();
     el.querySelector('.msg').remove();
-    const nome = () => `fechamento-${CX.s}-${D.dia}${sel ? '-' + slug((GR.find(T => T.k === sel) || {}).n || sel) : ''}.png`;
+    const nome = () => `fechamento-${CX.s}-${D.dia}${sel ? '-' + slug((GR.find(T => T.k === sel) || {}).n || sel) : ''}${PREF ? '-prefeitura' : '-interno'}.png`;
     const prontas = () => Promise.all([...el.querySelectorAll('.pgs img')].map(i => i.complete ? 0 : new Promise(ok => { i.addEventListener('load', ok); i.addEventListener('error', ok); setTimeout(ok, 10000); })));   // mapas carregados
     el.querySelector('#rlPr').onclick = async () => { await prontas(); window.print(); };
     const ocupado = (b, f) => async () => { const t = b.textContent; b.disabled = true; b.textContent = 'Gerando…'; try { await f(); b.textContent = t; } catch (e) { b.textContent = 'Erro ao gerar'; setTimeout(() => { b.textContent = t; }, 4000); } b.disabled = false; };
