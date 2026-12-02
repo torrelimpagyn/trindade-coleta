@@ -5,6 +5,8 @@ Variáveis de ambiente (cadastradas em Settings > Secrets and variables > Action
   SENHA_SITE                  -> senha que as pessoas digitam para abrir o site
   SENHA_SITE_ANTIGA (opcional) -> só na troca da senha do site: regrava o histórico com a senha nova (apague depois)
   LOG_DETALHADO (variável, opcional) = 1 -> log com detalhes de setores e caminhões (o log do GitHub é público)
+  ALERTAS_URL, ALERTAS_CHAVE (opcionais) -> endereço e chave da planilha Google das tratativas dos alertas (vão
+                                criptografados com a senha do site no arquivo dos alertas; sem eles o painel pede no aparelho)
 """
 import base64, datetime as dt, gzip, hashlib, json, math, os, re, sys, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +25,7 @@ PLANO = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarRotasPlanejad
 PASSAGENS = BASE + "/Rastreamento/Apresentacao/RastreamentoGeral/VeiculosGenerico/BuscarPassagens?latitude={la}&longitude={lo}&raio={r}&dataInicio={d}%2000:00:00&dataFim={d2}%2004:00:00"
 DETALHE = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarDetalhesPlanejamentoSetor?codigoSetor={c}&dt={d}&deslocamento=false"
 HISTV = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarHistoricoVeiculoPorData?codigoVeiculo={v}&dataHoraInicio={a}&dataHoraFim={b}"
+ALARMES = BASE + "/Rastreamento/Apresentacao/RastreamentoGeral/VeiculosGenerico/ConsultarAlarmesSinotico"   # consulta (a INLOG busca por POST; nada é alterado)
 DIAS = {0: ("SEG",), 1: ("TER",), 2: ("QUA",), 3: ("QUI",), 4: ("SEX",), 5: ("SAB", "SÁB"), 6: ("DOM",)}
 FILTRO = "TRINDADE"
 PARADA_MIN = 300   # segundos: paradas menores são as paradas normais de coleta
@@ -1893,6 +1896,105 @@ def proximo_dia_antigo(idx, dia, feitos):
     return None
 
 
+# ---------------------------------------------------------------- alertas da frota (telemetria e rotograma)
+ALERTAS_ARQ = os.path.join(AQUI, "..", "docs", "c", "alertas.enc.json")
+ALERTAS_HORAS = 30      # horas de alertas no arquivo (o turno da noite atravessa a meia-noite)
+# caminhão fora da grade de coleta: cidade pelo prefixo do identificador (sem pontos, traços e espaços)
+PREFIXO_CIDADE = (("PIRI", "pirenopolis"), ("LUZ", "luziania"), ("VAL", "valparaiso"), ("TD", "trindade"), ("AR", "araguari"),
+                  ("AQ", "ariquemes"), ("OC", "cidade-ocidental"), ("JD", "jandira"), ("JT", "jatai"), ("TM", "timoteo"))
+
+
+def buscar_alarmes(s, periodo):
+    """Alarmes pendentes do Sinótico de Veículos da INLOG num período (HOJE, ONTEM). Só consulta."""
+    itens, pag = [], 1
+    while True:
+        r = s.post(ALARMES, json={"ContextoOrigem": "VEICULOS", "Periodo": periodo, "DataInicial": None, "DataFinal": None,
+                                  "Pagina": pag, "TamanhoPagina": 500},
+                   headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"}, timeout=90)
+        j = r.json()
+        itens += j.get("Itens") or []
+        if pag >= (j.get("TotalPaginas") or 1) or pag >= 30:
+            return itens
+        pag += 1
+
+
+def cidade_dos_caminhoes():
+    """Caminhão -> cidade: grade da INLOG de hoje, de ontem e das últimas 2 semanas; senão, prefixo do identificador."""
+    chave = {norm(c["chave"]): slug for slug, c in CIDADES.items()}
+    idv = lambda v: re.sub(r"[^0-9A-Z]", "", norm(v))
+    m = {}
+    try:
+        for pares in json.load(open(os.path.join(CACHE, "frota_grade.json"))).values():
+            for c, v in pares:
+                if c in chave:
+                    m.setdefault(v, chave[c])
+    except Exception:
+        pass
+    for u, g in list(_RESP.items()):
+        if "CarregarGridPorData" not in u:
+            continue
+        for y in (g or {}).get("Data", {}).get("Data") or []:
+            c = norm(y.get("MacroSetor")).split(" - ")[0].strip()
+            if c in chave:
+                for k in ("Veiculo", "Placa"):
+                    if y.get(k):
+                        m[idv(y[k])] = chave[c]
+
+    def cid(ident, placa):
+        for v in (idv(ident), idv(placa)):
+            if v in m:
+                return m[v]
+        v = idv(ident)
+        if v.endswith("LOC"):
+            return "anapolis"
+        for p, slug in PREFIXO_CIDADE:
+            if v.startswith(p) and v[len(p):len(p) + 1].isdigit():
+                return slug
+        return ""
+    return cid
+
+
+def alertas(s):
+    """Arquivo dos alertas pendentes das últimas ALERTAS_HORAS horas para o painel de alertas (criptografado como os
+    dados). Sem o nome do motorista. O alarme de ontem muda pouco: é consultado de novo a cada 30 minutos."""
+    arq = os.path.join(CACHE, "alarmes_ontem.json")
+    hoje = dt.datetime.now(TZ).date().isoformat()
+    try:
+        c = json.load(open(arq))
+        ontem = c["itens"] if c.get("dia") == hoje and time.time() - c["t"] < 1800 else None
+    except Exception:
+        ontem = None
+    if ontem is None:
+        ontem = buscar_alarmes(s, "ONTEM")
+        os.makedirs(CACHE, exist_ok=True)
+        json.dump({"dia": hoje, "t": time.time(), "itens": ontem}, open(arq, "w"))
+    itens = buscar_alarmes(s, "HOJE") + ontem
+    limite = (time.time() - ALERTAS_HORAS * 3600) * 1000
+    cid = cidade_dos_caminhoes()
+    tipos, veics, A, vistos = {}, {}, [], set()
+    for x in itens:
+        m = re.search(r"-?\d+", str(x.get("DataHoraAlarme") or ""))
+        if not m or not x.get("IdAlarme") or x["IdAlarme"] in vistos:
+            continue
+        ms = int(m.group(0))
+        if ms < limite:
+            continue
+        vistos.add(x["IdAlarme"])
+        tp = (x.get("DescricaoAlarme") or "").strip() or "Alarme"
+        ident, placa = (x.get("IdentificadorVeiculo") or "").strip(), (x.get("Placa") or "").strip()
+        kv = (ident, placa)
+        if kv not in veics:
+            veics[kv] = len(veics)
+        A.append([x["IdAlarme"], ms, tipos.setdefault(tp, len(tipos)), 1 if x.get("Criticidade") == "CRITICO" else 0, veics[kv],
+                  (x.get("ExcessoCometido") or "").strip()])
+    A.sort(key=lambda a: a[1])
+    dados = {"at": dt.datetime.now(TZ).strftime("%H:%M"), "t": int(time.time() * 1000), "horas": ALERTAS_HORAS,
+             "url": os.environ.get("ALERTAS_URL") or "", "chave": os.environ.get("ALERTAS_CHAVE") or "",
+             "tipos": list(tipos), "veic": [[i, p, cid(i, p)] for i, p in veics], "A": A}
+    criptografar(json.dumps(dados, separators=(",", ":"), ensure_ascii=False).encode(), ALERTAS_ARQ, True)
+    print("alertas: %d nas últimas %d h" % (len(A), ALERTAS_HORAS))
+
+
 def main():
     global GPSX
     agora = dt.datetime.now(TZ)
@@ -1945,6 +2047,10 @@ def main():
                 print("dia", d, "falhou (%d):" % t, e)
                 idx["dias"][d] = {"s": "vazio", "v": versao(), "e": str(e)[:120]} if t >= 3 else {"s": "erro", "t": t}
             salvar_indice(idx, dia)
+    try:
+        alertas(s)   # por último: o arquivo sai com os alertas mais novos
+    except Exception as e:   # os alertas nunca derrubam a coleta
+        print("alertas: falhou (%s)" % type(e).__name__)
     print("tempo total: %.0f s" % (time.time() - _T0), "· setores com apoio pelo GPS: %d · com rastreio completo do caminhão: %d" % tuple(APOIOS),
           "· turno pelo nome do setor: %d" % TURNOS_NOME[0])
 
