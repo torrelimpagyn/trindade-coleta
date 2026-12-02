@@ -1,0 +1,302 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://script.google.com https://script.googleusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f5f45"><meta name="referrer" content="no-referrer">
+<title>Alertas da frota</title>
+<style>
+:root{--bg:#f1f5f3;--card:#fff;--ink:#14231c;--mut:#5d6b64;--line:#e2e9e5;--g:#1f5f45;--gbg:#eef7f2;--soft:#f6faf8;--ok:#1f9d55;--okT:#16804a;--okBg:#e3f5eb;--wa:#e0a100;--waT:#a86f00;--waBg:#fdf3dc;--ba:#d64541;--baT:#c0322e;--baBg:#fbe7e6;--ex:#2a6fdb;--exT:#2459b8;--exBg:#e7effc;--sh:0 1px 2px rgba(16,40,28,.06),0 4px 14px rgba(16,40,28,.06)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1411;--card:#17201b;--ink:#e9f1ec;--mut:#9fb0a7;--line:#26332c;--gbg:#183026;--soft:#1b2620;--okT:#5fd08f;--okBg:#173a27;--waT:#f0c050;--waBg:#3a2d10;--baT:#f08a85;--baBg:#3d1a19;--exT:#8fb4ff;--exBg:#17284a;--sh:0 1px 2px rgba(0,0,0,.3)}}
+:root[data-theme=dark]{--bg:#0e1411;--card:#17201b;--ink:#e9f1ec;--mut:#9fb0a7;--line:#26332c;--gbg:#183026;--soft:#1b2620;--okT:#5fd08f;--okBg:#173a27;--waT:#f0c050;--waBg:#3a2d10;--baT:#f08a85;--baBg:#3d1a19;--exT:#8fb4ff;--exBg:#17284a;--sh:0 1px 2px rgba(0,0,0,.3);color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,#1f5f45,#2f7a58);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+header h1{font-size:19px;margin:0}header .s{font-size:12.5px;opacity:.92;margin-top:2px}
+.hb{float:right;color:#fff;background:rgba(255,255,255,.16);border:0;border-radius:999px;padding:5px 11px;font:inherit;font-size:12.5px;font-weight:700;margin:-2px 0 0 6px;cursor:pointer;text-decoration:none}.hb[hidden]{display:none}.hb svg{width:14px;height:14px;vertical-align:-2px}
+.live{display:inline-block;margin-right:6px;vertical-align:1px;width:8px;height:8px;border-radius:50%;background:#7CFFB2;animation:pulso 1.8s infinite}@keyframes pulso{0%{box-shadow:0 0 0 0 rgba(124,255,178,.7)}70%{box-shadow:0 0 0 8px rgba(124,255,178,0)}100%{box-shadow:0 0 0 0 rgba(124,255,178,0)}}
+.atraso{background:#fff3cd;color:#7a4e0c;border-radius:6px;padding:1px 7px;font-weight:700}
+.wrap{max-width:1560px;margin:0 auto;padding:14px 16px 48px}
+.lock{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}.lock input{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:10px 0;background:var(--bg);color:var(--ink)}.lock button{width:100%;border:0;background:var(--g);color:#fff;border-radius:10px;padding:10px;font:inherit;font-weight:700}.err{color:var(--baT);font-size:13px;margin-top:8px}
+.lock .lem{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--mut);margin:0 0 12px}.lock .lem input{width:auto;margin:1px 0 0}
+.barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.quem{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 10px;font-size:13px;color:var(--mut)}.quem input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--bg);color:var(--ink);width:190px}.quem input:invalid{border-color:var(--ba)}
+.b{border:1px solid var(--g);background:var(--card);color:var(--g);border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}.b:disabled{opacity:.45;cursor:default}.b.p{background:var(--g);color:#fff}.b.dz{border-color:var(--ba);color:var(--baT)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .b:not(.p){color:#7fd3a8;border-color:#3d7a5d}}:root[data-theme=dark] .b:not(.p){color:#7fd3a8;border-color:#3d7a5d}
+.esp{flex:1}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}.kp div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--sh)}.kp b{display:block;font-size:28px;line-height:1.1}.kp small{color:var(--mut);font-size:12.5px}
+.fil{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px;display:flex;flex-direction:column;gap:9px}
+.fl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--mut)}.fl select,.fl input[type=search]{font:inherit;font-size:13.5px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px}.fl label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}.fl .fg{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}.chip b{margin-left:3px}.chip.off{opacity:.45;text-decoration:line-through}
+.sel{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 2px 8px;font-size:13px;color:var(--mut)}
+table.al{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--sh)}
+.al th{text-align:left;font-size:11.5px;letter-spacing:.3px;text-transform:uppercase;color:var(--mut);background:var(--soft);padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.al td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:14px}.al tr:last-child td{border-bottom:0}
+.al tr.cr td:first-child{box-shadow:inset 4px 0 0 var(--ba)}.al tr.marc td{background:var(--exBg)}
+.al input[type=checkbox]{width:18px;height:18px;cursor:pointer}
+.tm{font-variant-numeric:tabular-nums;font-weight:800;font-size:16px;white-space:nowrap}.tm.t1{color:var(--okT)}.tm.t2{color:var(--waT)}.tm.t3{color:var(--baT)}.tm small{display:block;font-size:10.5px;font-weight:600;color:var(--mut)}
+.tp{font-weight:700}.crit{display:inline-block;font-size:10.5px;font-weight:800;color:#fff;background:var(--ba);border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px}.qt{display:inline-block;font-size:11.5px;font-weight:800;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-left:6px}
+.vc b{display:block}.vc small,.dt small{color:var(--mut);font-size:12px}
+.vazio{text-align:center;color:var(--mut);padding:30px 10px;font-size:14px;background:var(--card);border:1px dashed var(--line);border-radius:14px}
+.note{color:var(--mut);font-size:12px;text-align:center;margin-top:14px}
+.av{background:var(--waBg);color:var(--waT);border-radius:10px;padding:9px 12px;font-size:13px;font-weight:600;margin-bottom:12px}
+.mais{display:block;margin:12px auto 0}
+dialog{border:0;border-radius:16px;padding:0;max-width:560px;width:calc(100% - 24px);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}dialog::backdrop{background:rgba(8,16,12,.55)}
+.dl{padding:18px 18px 14px}.dl h2{margin:0 0 6px;font-size:18px}.dl .rs{font-size:13px;color:var(--mut);margin-bottom:12px;max-height:120px;overflow:auto}
+.dl label.c{display:block;font-size:12.5px;font-weight:700;color:var(--mut);margin:10px 0 4px}.dl select,.dl input[type=text],.dl input[type=url],.dl input[type=datetime-local],.dl textarea{width:100%;font:inherit;font-size:14.5px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}.dl textarea{min-height:70px;resize:vertical}
+.rd{display:flex;gap:8px}.rd label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-weight:700;cursor:pointer}.rd input{accent-color:var(--g)}
+.per{display:flex;flex-direction:column;gap:6px}.per label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}.per small{color:var(--mut)}
+.bt{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px 16px;border-top:1px solid var(--line)}
+.msg{font-size:13px;margin-top:10px}.msg.e{color:var(--baT)}.msg.o{color:var(--okT)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#14231c;color:#fff;border-radius:999px;padding:10px 18px;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);z-index:80}.toast[hidden]{display:none}
+@media(max-width:900px){.kp{grid-template-columns:repeat(2,1fr)}.kp b{font-size:23px}
+ table.al,.al tbody,.al tr,.al td{display:block;width:100%}.al thead{display:none}.al tr{border-bottom:1px solid var(--line);padding:8px 10px 8px 42px;position:relative}.al tr:last-child{border-bottom:0}
+ .al td{border:0;padding:2px 0}.al td.ck{position:absolute;left:12px;top:12px;width:auto}.al td.ac{margin-top:6px}.al tr.cr{box-shadow:inset 4px 0 0 var(--ba)}.al tr.cr td:first-child{box-shadow:none}.quem input{width:150px}}
+@media(max-width:600px){.hbt{display:none}}
+</style>
+<script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body>
+<header><button class="hb" id="tema" title="Tema claro ou escuro" aria-label="Tema claro ou escuro"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg><span class="hbt"> Tema</span></button><button class="hb" id="sair" hidden title="Sair e apagar a senha deste aparelho">Sair</button><a class="hb" href="index.html">‹ Coleta</a>
+<h1>🚨 Alertas da frota</h1><div class="s" id="sub">Carregando…</div></header>
+<div class="lock" id="lock" hidden><b>Acesso restrito</b><div style="color:var(--mut);font-size:13px">Digite a senha para ver os alertas.</div><input id="pw" type="password" autocomplete="current-password" placeholder="Senha"><label class="lem"><input type="checkbox" id="lembra" checked><span>Lembrar neste aparelho por 30 dias<br>(desmarque em aparelho compartilhado)</span></label><button id="go">Entrar</button><div class="err" id="err"></div></div>
+<div class="wrap" id="app" hidden>
+ <div class="av" id="aviso" hidden></div>
+ <div class="barra"><div class="quem">Quem está tratando: <input id="quem" type="text" maxlength="60" placeholder="seu nome" required></div><span class="esp"></span><button class="b" id="bPlan">📊 Planilha do turno</button><button class="b" id="bCfg" title="Planilha Google das tratativas">⚙ Planilha Google</button></div>
+ <div class="kp" id="kp"></div>
+ <div class="fil">
+  <div class="fl"><span class="fg">Período <select id="fPer"><option value="turno">Turno atual</option><option value="12">Últimas 12 horas</option><option value="30">Últimas 30 horas</option></select></span><span class="fg">Cidade <select id="fCid"></select></span><span class="fg">Criticidade <select id="fCrit"><option value="">Todas</option><option value="1">Só críticos</option><option value="0">Só normais</option></select></span><input id="fBusca" type="search" placeholder="Buscar veículo ou placa"><span class="esp"></span><label title="Alertas do mesmo veículo e do mesmo tipo com até 15 minutos entre um e outro viram uma ocorrência só"><input type="checkbox" id="fAgr" checked> Agrupar repetidos (15 min)</label><span class="fg">Ordenar <select id="fOrd"><option value="ant">esperando há mais tempo</option><option value="rec">mais recentes</option><option value="crit">críticos primeiro</option></select></span></div>
+  <div class="chips" id="fTipos"></div>
+ </div>
+ <div class="sel" id="sel"></div>
+ <div id="lista"></div>
+ <div class="note">Alertas pendentes da INLOG (Sinótico de Veículos) do turno atual ou das últimas 12 ou 30 horas, atualizados a cada 5 minutos. O contador mostra há quanto tempo o alerta espera uma tratativa. Ao tratar, o alerta sai do painel de todos e vai para a planilha Google das tratativas. Nada é alterado na INLOG.</div>
+</div>
+<dialog id="dTrat"><div class="dl"><h2>Tratar alerta</h2><div class="rs" id="tRes"></div>
+ <label class="c" for="tAcao">Ação tomada</label><select id="tAcao"><option value="">Escolha…</option></select>
+ <label class="c">O alerta procede?</label><div class="rd"><label><input type="radio" name="tProc" value="Sim"> Sim, procede</label><label><input type="radio" name="tProc" value="Não"> Não procede</label></div>
+ <label class="c" for="tObs">Observação</label><textarea id="tObs" maxlength="500" placeholder="O que foi feito (opcional)"></textarea>
+ <label class="c" for="tQuem">Quem tratou</label><input id="tQuem" type="text" maxlength="60">
+ <div class="msg" id="tMsg"></div></div><div class="bt"><button class="b" id="tCanc">Cancelar</button><button class="b p" id="tOk">Confirmar tratativa</button></div></dialog>
+<dialog id="dPlan"><div class="dl"><h2>Planilha do turno</h2><div class="rs">Gera um arquivo Excel com todos os alertas do período: os tratados (com a tratativa) e os que ficaram sem tratativa.</div>
+ <div class="per" id="pPer"></div>
+ <div id="pCust" hidden><label class="c" for="pDe">De</label><input id="pDe" type="datetime-local"><label class="c" for="pAte">Até</label><input id="pAte" type="datetime-local"></div>
+ <div class="msg" id="pMsg"></div></div><div class="bt"><button class="b" id="pCanc">Fechar</button><button class="b p" id="pOk">Gerar planilha (.xlsx)</button></div></dialog>
+<dialog id="dCfg"><div class="dl"><h2>Planilha Google das tratativas</h2><div class="rs" id="cRes"></div>
+ <label class="c" for="cUrl">Endereço do app da planilha (termina em /exec)</label><input id="cUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec">
+ <label class="c" for="cChave">Chave</label><input id="cChave" type="text" autocomplete="off">
+ <div class="msg" id="cMsg"></div></div><div class="bt"><button class="b" id="cCanc">Fechar</button><button class="b" id="cTeste">Testar</button><button class="b p" id="cOk">Salvar neste aparelho</button></div></dialog>
+<div class="toast" id="toast" hidden></div>
+<script>
+// ------------------------------------------------ dados
+const BASE='https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/dados/',ARQ='c/alertas.enc.json';
+const CID={trindade:'Trindade',anapolis:'Anápolis',araguari:'Araguari',ariquemes:'Ariquemes','cidade-ocidental':'Cidade Ocidental',jandira:'Jandira',jatai:'Jataí',luziania:'Luziânia',pirenopolis:'Pirenópolis','santa-vitoria':'Santa Vitória',timoteo:'Timóteo',valparaiso:'Valparaíso'};
+const ACOES=['Motorista orientado (rádio/telefone)','Encarregado/supervisor acionado','Registrado para treinamento do motorista','Justificado pela operação','Falha de equipamento ou sinal','Outros (ver observação)'];
+const GAP=15*60000;   // alertas repetidos (mesmo veículo e tipo) com até 15 min entre um e outro: uma ocorrência
+const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=(v,d=0)=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const p2=v=>String(v).padStart(2,'0');
+const dh=ms=>{const d=new Date(ms);return `${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
+const hhmm=ms=>{const d=new Date(ms);return `${p2(d.getHours())}:${p2(d.getMinutes())}`};
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let DADOS=null,AL=[],TRAT=new Map(),LOCAL=new Map(),SEL=new Set(),OCC=[],VIS=[],LIM=150,PLAN_OK=null,ULT_PLAN=0;
+const F=Object.assign({per:'turno',cid:'',crit:'',busca:'',agr:true,ord:'ant',tiposOff:[]},ls.get('tc_alertas_filtro',{}));F.busca='';
+// início do período mostrado: turno do dia 04h–16h, da noite 16h–04h
+function iniPer(){const a=new Date(),h=a.getHours(),d=new Date(a);d.setMinutes(0,0,0);if(F.per==='12')return Date.now()-12*3600e3;if(F.per==='30')return 0;
+ if(h>=4&&h<16)d.setHours(4);else if(h>=16)d.setHours(16);else{d.setDate(d.getDate()-1);d.setHours(16)}return d.getTime()}
+const cfg=()=>{const c=ls.get('tc_alertas_cfg',{});return {url:(DADOS&&DADOS.url)||c.url||'',chave:(DADOS&&DADOS.chave)||c.chave||'',doServidor:!!(DADOS&&DADOS.url)}};
+
+// detalhe do alerta em texto curto (o texto da INLOG vai inteiro para a planilha)
+function det(tipo,t){t=t||'';let m;
+ if((m=/Velocidade parametrizada:\s*([\d,]+)\s*Velocidade executada:\s*([\d,]+)(?:.*?Forma:\s*(.+))?$/i.exec(t)))return `${m[2]} km/h (limite ${m[1]})${m[3]?' · '+m[3].trim():''}`;
+ if((m=/Vel\. Validar \(km\/h\):\s*([\d,]+).*?Excesso cometido:\s*([\d,]+)/i.exec(t)))return `${m[2]} km/h (limite ${m[1]})`;
+ if((m=/Desacelera\S+ \(km\/h\):\s*([\d,]+)\s*Desacelera\S+ Max \(km\/h\):\s*([\d,]+)/i.exec(t)))return `desaceleração ${m[2]} km/h por segundo (limite ${m[1]})`;
+ if((m=/Giro Validar \(rpm\):\s*(\d+).*?Giro M\S+ \(rpm\):\s*(\d+)/i.exec(t)))return `${m[2]} rpm (limite ${m[1]})`;
+ if((m=/^Tempo Validar \(s\):\s*(\d+);\s*(\d+)/i.exec(t))){const a=+m[1],b=+m[2],f=s=>s>=120?`${Math.floor(s/60)} min${s%60?' '+p2(s%60)+' s':''}`:`${s} s`;return /ocioso|parado/i.test(tipo)?`${f(b)} parado com motor ligado (limite ${f(a)})`:`${f(b)} (limite ${f(a)})`}
+ if((m=/Forma:\s*Grupo:\s*(.+?)\s*-\s*Forma:\s*(.+?)(?:\s*C\S+digo da Forma.*)?$/i.exec(t)))return m[2].trim();
+ return t}
+
+function decodifica(d){const V=d.veic||[],T=d.tipos||[];return (d.A||[]).map(a=>{const v=V[a[4]]||['','',''];return {id:a[0],ms:a[1],tipo:T[a[2]]||'Alarme',crit:a[3]===1,ident:v[0],placa:v[1],cid:v[2]||'',bruto:a[5]||''}})}
+// planilha Google das tratativas (app do Apps Script): POST com texto simples, sem pré-consulta CORS
+async function gs(corpo,url,chave){const c=cfg();const r=await fetch(url||c.url,{method:'POST',body:JSON.stringify(Object.assign({k:chave||c.chave},corpo)),cache:'no-store',credentials:'omit'});const j=await r.json();if(!j||!j.ok)throw new Error(j&&j.erro||'resposta inválida');return j}
+const tratado=id=>TRAT.has(id)||LOCAL.has(id);
+function ocorrencias(){const P=AL.filter(a=>!tratado(a.id)),O=[];
+ if(!F.agr)P.forEach(a=>O.push({k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto}));
+ else{const G=new Map();P.slice().sort((x,y)=>x.ms-y.ms).forEach(a=>{const k=a.ident+'|'+a.placa+'|'+a.tipo,g=G.get(k);
+  if(g&&a.ms-g.fim<=GAP){g.ids.push(a.id);g.fim=a.ms;g.n++;g.crit=g.crit||a.crit;g.bruto=a.bruto}
+  else{const o={k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto};G.set(k,o);O.push(o)}})}
+ O.forEach(o=>o.det=det(o.tipo,o.bruto));return O}
+
+// ------------------------------------------------ tela
+const $=id=>document.getElementById(id);
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3500)}
+function tempo(ms){const s=Math.max(0,Math.floor((Date.now()-ms)/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),ss=s%60;return h?`${h}:${p2(m)}:${p2(ss)}`:`${p2(m)}:${p2(ss)}`}
+const nivelT=ms=>{const m=(Date.now()-ms)/60000;return m<15?'t1':m<60?'t2':'t3'};
+function filtra(O){const b=F.busca.trim().toUpperCase().replace(/[^0-9A-Z]/g,''),off=new Set(F.tiposOff);
+ return O.filter(o=>(!F.cid||o.cid===F.cid||(F.cid==='-'&&!o.cid))&&(F.crit===''||String(+o.crit)===F.crit)&&!off.has(o.tipo)&&(!b||(o.ident+o.placa).toUpperCase().replace(/[^0-9A-Z]/g,'').includes(b)))}
+function ordena(O){const f=F.ord==='rec'?(a,b)=>b.ini-a.ini:F.ord==='crit'?(a,b)=>(b.crit-a.crit)||(a.ini-b.ini):(a,b)=>a.ini-b.ini;return O.sort(f)}
+function render(){const i0=iniPer();OCC=ocorrencias();const PO=OCC.filter(o=>o.fim>=i0),keys=new Set(PO.map(o=>o.k));[...SEL].forEach(k=>{if(!keys.has(k))SEL.delete(k)});
+ // cidades e tipos (com quantidades pendentes)
+ const cs=$('fCid'),cnt={};PO.forEach(o=>{cnt[o.cid||'-']=(cnt[o.cid||'-']||0)+1});
+ cs.innerHTML=`<option value="">Todas (${PO.length})</option>`+Object.keys(CID).filter(k=>cnt[k]).map(k=>`<option value="${k}">${esc(CID[k])} (${cnt[k]})</option>`).join('')+(cnt['-']?`<option value="-">Outras operações (${cnt['-']})</option>`:'');cs.value=F.cid;if(cs.value!==F.cid){F.cid='';cs.value=''}
+ const base=PO.filter(o=>(!F.cid||o.cid===F.cid||(F.cid==='-'&&!o.cid))),tc={};base.forEach(o=>{tc[o.tipo]=(tc[o.tipo]||0)+1});const off=new Set(F.tiposOff);
+ $('fTipos').innerHTML=Object.keys(tc).sort((a,b)=>tc[b]-tc[a]).map(t=>`<button class="chip${off.has(t)?' off':''}" data-t="${esc(t)}" title="Clique para ${off.has(t)?'mostrar':'esconder'} este tipo">${esc(t)}<b>${tc[t]}</b></button>`).join('');
+ VIS=ordena(filtra(PO));
+ const hj=new Date();hj.setHours(0,0,0,0);const trHoje=[...TRAT.values(),...LOCAL.values()].filter(x=>x>=hj.getTime()).length;
+ const crit=PO.filter(o=>o.crit).length,mais30=PO.filter(o=>Date.now()-o.ini>30*60000).length,fora=OCC.length-PO.length;
+ $('kp').innerHTML=`<div><b>${nf(PO.length)}</b><small>${F.agr?'ocorrências':'alertas'} aguardando tratativa${F.per==='turno'?' no turno':''}${F.agr?` · ${nf(PO.reduce((a,o)=>a+o.n,0))} alertas`:''}${fora?` · mais ${nf(fora)} de antes${F.per==='turno'?' do turno':''} (veja em Período)`:''}</small></div><div><b style="color:var(--baT)">${nf(crit)}</b><small>críticas</small></div><div><b style="color:${mais30?'var(--waT)':'inherit'}">${nf(mais30)}</b><small>esperando há mais de 30 min</small></div><div><b style="color:var(--okT)">${nf(trHoje)}</b><small>alertas tratados hoje</small></div>`;
+ const sv=VIS.filter(o=>SEL.has(o.k));
+ $('sel').innerHTML=VIS.length?`<label><input type="checkbox" id="selTodos"${sv.length&&sv.length===Math.min(VIS.length,LIM)?' checked':''}> marcar ${VIS.length>LIM?'os '+LIM+' primeiros':'todos'} da lista</label><span>${VIS.length} na lista${SEL.size?` · <b>${SEL.size} marcada${SEL.size>1?'s':''}</b>`:''}</span><button class="b p" id="tratSel"${SEL.size?'':' disabled'}>Tratar marcadas${SEL.size?' ('+SEL.size+')':''}</button>${SEL.size?'<button class="b" id="limpaSel">Desmarcar</button>':''}`:'';
+ const L=VIS.slice(0,LIM);
+ $('lista').innerHTML=!AL.length?'<div class="vazio">Nenhum alerta nas últimas horas.</div>':!VIS.length?`<div class="vazio">${PO.length?'Nenhum alerta pendente com estes filtros.':'✅ Nenhum alerta aguardando tratativa'+(F.per==='turno'?' neste turno.':'.')+(fora?` Há ${nf(fora)} de antes do período; veja em “Período”.`:'')}</div>`:
+  `<table class="al"><thead><tr><th></th><th>Aguardando</th><th>Alerta</th><th>Cidade</th><th>Veículo</th><th>Horário</th><th>Detalhe</th><th></th></tr></thead><tbody>${L.map(o=>`<tr class="${o.crit?'cr':''}${SEL.has(o.k)?' marc':''}" data-k="${o.k}">
+   <td class="ck"><input type="checkbox" data-k="${o.k}"${SEL.has(o.k)?' checked':''} aria-label="Marcar"></td>
+   <td><span class="tm ${nivelT(o.ini)}" data-ini="${o.ini}">${tempo(o.ini)}</span></td>
+   <td><span class="tp">${esc(o.tipo)}</span>${o.crit?'<span class="crit">CRÍTICO</span>':''}${o.n>1?`<span class="qt" title="${o.n} alertas repetidos">×${o.n}</span>`:''}</td>
+   <td>${esc(CID[o.cid]||'Outras operações')}</td>
+   <td class="vc"><b>${esc(o.ident||'—')}</b><small>${esc(o.placa)}</small></td>
+   <td class="dt">${hhmm(o.ini)}${o.n>1?`–${hhmm(o.fim)}`:''}<small> ${new Date(o.ini).toDateString()===new Date().toDateString()?'hoje':dh(o.ini).slice(0,5)}</small></td>
+   <td>${esc(o.det)}</td>
+   <td class="ac"><button class="b" data-tr="${o.k}">Tratar</button></td></tr>`).join('')}</tbody></table>${VIS.length>LIM?`<button class="b mais" id="mais">Mostrar mais ${Math.min(150,VIS.length-LIM)} (de ${VIS.length-LIM} restantes)</button>`:''}`;
+ const st=$('selTodos');if(st)st.onchange=()=>{L.forEach(o=>st.checked?SEL.add(o.k):SEL.delete(o.k));render()};
+ const ts=$('tratSel');if(ts)ts.onclick=()=>abrirTrat(OCC.filter(o=>SEL.has(o.k)));
+ const lp=$('limpaSel');if(lp)lp.onclick=()=>{SEL.clear();render()};
+ const mm=$('mais');if(mm)mm.onclick=()=>{LIM+=150;render()};
+ avisos()}
+function avisos(){const a=[],c=cfg();
+ if(!c.url||!c.chave)a.push('A planilha Google das tratativas ainda não está ligada: dá para ver os alertas, mas para tratar é preciso configurar em “⚙ Planilha Google”.');
+ else if(PLAN_OK===false)a.push('A planilha Google não respondeu na última conferência. As tratativas feitas neste aparelho continuam valendo; as de outros aparelhos aparecem quando ela voltar a responder.');
+ if(DADOS&&Date.now()-DADOS.t>20*60000)a.push(`Os alertas foram atualizados pela última vez às ${esc(DADOS.at)}: a coleta da INLOG pode estar atrasada.`);
+ const e=$('aviso');e.hidden=!a.length;e.innerHTML=a.join('<br>')}
+function cab(){$('sub').innerHTML=DADOS?`<span class="live"></span>alertas da INLOG atualizados às ${esc(DADOS.at)}${Date.now()-DADOS.t>20*60000?' <span class="atraso">atrasado</span>':''} · tratativas conferidas ${ULT_PLAN?'às '+hhmm(ULT_PLAN):'—'}`:'Carregando…'}
+
+// eventos da lista (delegados)
+$('lista').addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;e.target.checked?SEL.add(+k):SEL.delete(+k);render()});
+$('lista').addEventListener('click',e=>{const b=e.target.closest('[data-tr]');if(!b)return;const o=OCC.find(x=>x.k===+b.dataset.tr);if(o)abrirTrat([o])});
+$('fTipos').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t,s=new Set(F.tiposOff);s.has(t)?s.delete(t):s.add(t);F.tiposOff=[...s];salvaF();render()});
+const salvaF=()=>ls.set('tc_alertas_filtro',F);
+$('fCid').onchange=e=>{F.cid=e.target.value;salvaF();LIM=150;render()};$('fPer').onchange=e=>{F.per=e.target.value;salvaF();LIM=150;render()};$('fCrit').onchange=e=>{F.crit=e.target.value;salvaF();render()};
+$('fBusca').oninput=e=>{F.busca=e.target.value;render()};$('fAgr').onchange=e=>{F.agr=e.target.checked;SEL.clear();salvaF();render()};$('fOrd').onchange=e=>{F.ord=e.target.value;salvaF();render()};
+$('fCrit').value=F.crit;$('fPer').value=F.per;if(!$('fPer').value){F.per='turno';$('fPer').value='turno'}$('fAgr').checked=F.agr;$('fOrd').value=F.ord;
+const quem=$('quem');quem.value=ls.get('tc_operador','');quem.oninput=()=>ls.set('tc_operador',quem.value.trim());
+setInterval(()=>{document.querySelectorAll('.tm[data-ini]').forEach(e=>{const ms=+e.dataset.ini;e.textContent=tempo(ms);const n=nivelT(ms);if(!e.classList.contains(n)){e.classList.remove('t1','t2','t3');e.classList.add(n)}})},1000);
+
+// ------------------------------------------------ tratar
+let EM_TRAT=[];
+$('tAcao').innerHTML='<option value="">Escolha…</option>'+ACOES.map(a=>`<option>${esc(a)}</option>`).join('');
+function abrirTrat(L){if(!L.length)return;const c=cfg();if(!c.url||!c.chave){abrirCfg('Para tratar alertas, ligue antes a planilha Google das tratativas.');return}
+ EM_TRAT=L;const n=L.reduce((a,o)=>a+o.n,0),tp={};L.forEach(o=>{tp[o.tipo]=(tp[o.tipo]||0)+1});
+ $('tRes').innerHTML=L.length===1?`<b>${esc(L[0].tipo)}</b> · ${esc(L[0].ident)} (${esc(L[0].placa)}) · ${esc(CID[L[0].cid]||'Outras operações')}<br>${hhmm(L[0].ini)}${L[0].n>1?'–'+hhmm(L[0].fim)+' · '+L[0].n+' alertas':''} · ${esc(L[0].det)} · esperando há ${tempo(L[0].ini)}`:`<b>${L.length} ocorrências</b> (${n} alertas): ${Object.entries(tp).map(([t,q])=>`${esc(t)} ×${q}`).join(' · ')}`;
+ $('tQuem').value=quem.value.trim();$('tObs').value='';$('tAcao').value='';document.querySelectorAll('input[name=tProc]').forEach(r=>r.checked=false);$('tMsg').textContent='';$('tMsg').className='msg';$('tOk').disabled=false;$('dTrat').showModal()}
+$('tCanc').onclick=()=>$('dTrat').close();
+$('tOk').onclick=async()=>{const acao=$('tAcao').value,pr=document.querySelector('input[name=tProc]:checked'),qm=$('tQuem').value.trim(),obs=$('tObs').value.trim(),m=$('tMsg');
+ if(!acao||!pr||!qm){m.className='msg e';m.textContent=!acao?'Escolha a ação tomada.':!pr?'Marque se o alerta procede.':'Informe quem tratou.';return}
+ quem.value=qm;ls.set('tc_operador',qm);const c=cfg(),agora=Date.now();
+ const itens=EM_TRAT.map(o=>({ids:o.ids,cid:CID[o.cid]||'Outras operações',veic:o.ident,placa:o.placa,tipo:o.tipo,crit:o.crit?'Crítico':'Normal',qtd:o.n,ini:o.ini,fim:o.fim,det:o.det,bruto:o.bruto,aguardou:Math.round((agora-o.ini)/60000)}));
+ $('tOk').disabled=true;m.className='msg';m.textContent='Gravando na planilha…';
+ try{const j=await gs({acao:'tratar',quem:qm,acaoTomada:acao,procedente:pr.value,obs,itens});
+  EM_TRAT.forEach(o=>o.ids.forEach(id=>LOCAL.set(id,agora)));EM_TRAT.forEach(o=>SEL.delete(o.k));guardaLocal();$('dTrat').close();
+  toast(`${EM_TRAT.length>1?EM_TRAT.length+' ocorrências tratadas':'Alerta tratado'}${j.repetidos?` (${j.repetidos} já estava${j.repetidos>1?'m':''} tratado${j.repetidos>1?'s':''})`:''}`);render()}
+ catch(e){m.className='msg e';m.textContent='Não foi possível gravar na planilha ('+(e.message||e)+'). O alerta continua no painel; tente de novo.';$('tOk').disabled=false}};
+function guardaLocal(){const lim=Date.now()-36*3600e3;for(const [k,v] of LOCAL)if(v<lim)LOCAL.delete(k);try{sessionStorage.setItem('tc_alertas_local',JSON.stringify([...LOCAL]))}catch(e){}}
+try{(JSON.parse(sessionStorage.getItem('tc_alertas_local')||'[]')||[]).forEach(([k,v])=>LOCAL.set(k,v))}catch(e){}
+
+// tratativas de todos (planilha Google): a cada 45 s
+async function conferePlanilha(){const c=cfg();if(!c.url||!c.chave){PLAN_OK=null;return}
+ try{const j=await gs({acao:'ids',desde:Date.now()-((DADOS&&DADOS.horas)||30)*3600e3-3600e3});
+  TRAT=new Map((j.ids||[]).map(x=>[x[0],x[1]]));for(const k of [...LOCAL.keys()])if(TRAT.has(k))LOCAL.delete(k);guardaLocal();PLAN_OK=true;ULT_PLAN=Date.now()}
+ catch(e){PLAN_OK=false}
+ cab();render()}
+
+// ------------------------------------------------ configuração da planilha (quando não vem da coleta)
+function abrirCfg(msg){const c=cfg(),l=ls.get('tc_alertas_cfg',{});$('cRes').innerHTML=(msg?`<b>${esc(msg)}</b><br>`:'')+(c.doServidor?'A planilha já vem configurada pela coleta (secrets ALERTAS_URL e ALERTAS_CHAVE do GitHub). O que for salvo aqui só vale se a coleta deixar de enviar.':'Cole o endereço do app da planilha e a chave que estão no passo a passo. Fica guardado só neste aparelho; o mais prático é cadastrar os secrets ALERTAS_URL e ALERTAS_CHAVE no GitHub, que valem para todos.');
+ $('cUrl').value=l.url||'';$('cChave').value=l.chave||'';$('cMsg').textContent='';$('dCfg').showModal()}
+$('bCfg').onclick=()=>abrirCfg('');$('cCanc').onclick=()=>$('dCfg').close();
+$('cOk').onclick=()=>{const u=$('cUrl').value.trim(),k=$('cChave').value.trim();if(u&&!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)){$('cMsg').className='msg e';$('cMsg').textContent='O endereço deve ser https://script.google.com/macros/s/…/exec';return}
+ ls.set('tc_alertas_cfg',{url:u,chave:k});$('dCfg').close();conferePlanilha();toast('Planilha salva neste aparelho')};
+$('cTeste').onclick=async()=>{const u=$('cUrl').value.trim()||cfg().url,k=$('cChave').value.trim()||cfg().chave,m=$('cMsg');m.className='msg';m.textContent='Testando…';
+ try{const j=await gs({acao:'ping'},u,k);m.className='msg o';m.textContent='Planilha respondendo: '+(j.planilha||'ok')}
+ catch(e){m.className='msg e';m.textContent='Sem resposta ('+(e.message||e)+'). Confira o endereço, a chave e se o app foi implantado para “Qualquer pessoa”.'}};
+
+// ------------------------------------------------ planilha do turno (.xlsx)
+function turnos(){const a=new Date(),h=a.getHours(),d0=new Date(a);d0.setHours(0,0,0,0);const H=3600e3,D=24*H;
+ const t=h>=4&&h<16?[d0.getTime()+4*H,d0.getTime()+16*H,'Turno do dia (04h às 16h)']:h>=16?[d0.getTime()+16*H,d0.getTime()+28*H,'Turno da noite (16h às 04h)']:[d0.getTime()-8*H,d0.getTime()+4*H,'Turno da noite (16h às 04h)'];
+ const ant=[t[0]-12*H,t[0],t[2].includes('dia')?'Turno da noite anterior (16h às 04h)':'Turno do dia (04h às 16h)'];
+ return [['atual','Turno atual: '+t[2],t[0],t[1]],['ant',ant[2],ant[0],ant[1]],['hoje','Hoje (00h às 24h)',d0.getTime(),d0.getTime()+D],['cust','Outro período',null,null]]}
+const iso=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`};
+$('bPlan').onclick=()=>{const T=turnos();$('pPer').innerHTML=T.map((t,i)=>`<label><input type="radio" name="pPer" value="${t[0]}"${i===0?' checked':''}> ${esc(t[1])}${t[2]!=null?` <small>${dh(t[2])} a ${dh(t[3])}</small>`:''}</label>`).join('');
+ $('pDe').value=iso(T[0][2]);$('pAte').value=iso(Math.min(T[0][3],Date.now()));$('pCust').hidden=true;$('pMsg').textContent='';
+ document.querySelectorAll('input[name=pPer]').forEach(r=>r.onchange=()=>{$('pCust').hidden=r.value!=='cust'||!r.checked});$('dPlan').showModal()};
+$('pCanc').onclick=()=>$('dPlan').close();
+$('pOk').onclick=async()=>{const m=$('pMsg'),v=(document.querySelector('input[name=pPer]:checked')||{}).value,t=turnos().find(x=>x[0]===v);let de,ate,nome;
+ if(v==='cust'){de=new Date($('pDe').value).getTime();ate=new Date($('pAte').value).getTime();nome='periodo'}else{de=t[2];ate=t[3];nome=v==='hoje'?'dia':'turno'}
+ if(!(de<ate)){m.className='msg e';m.textContent='Confira o período.';return}
+ m.className='msg';m.textContent='Buscando as tratativas…';$('pOk').disabled=true;
+ let linhas=[],semPlan=false;const c=cfg();
+ if(c.url&&c.chave){try{linhas=(await gs({acao:'linhas',de,ate})).linhas||[]}catch(e){semPlan=true}}else semPlan=true;
+ try{const blob=planilha(de,ate,linhas,semPlan),a=document.createElement('a');a.href=URL.createObjectURL(blob);const d=new Date(de);a.download=`alertas-${nome}-${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}-${p2(d.getHours())}h.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  m.className=semPlan?'msg e':'msg o';m.textContent=semPlan?'Planilha gerada SEM as tratativas: a planilha Google não respondeu. Gere de novo quando ela voltar.':'Planilha gerada.'+(Date.now()-de>((DADOS&&DADOS.horas)||30)*3600e3+600e3?' Os alertas sem tratativa só aparecem para as últimas 30 horas.':'')}
+ catch(e){m.className='msg e';m.textContent='Erro ao gerar a planilha: '+(e.message||e)}
+ $('pOk').disabled=false};
+function planilha(de,ate,linhas,semPlan){
+ const CAB=['Situação','Início do alerta','Fim do alerta','Cidade','Veículo','Placa','Tipo de alerta','Criticidade','Qtd. alertas','Detalhe','Tratado em','Esperou (min)','Quem tratou','Ação tomada','Procedente','Observação','Detalhe na INLOG','IDs na INLOG'];
+ const R=[],vistos=new Set(),D=ms=>ms?{d:+ms}:'';   // D: data de verdade no Excel (ordena e filtra)
+ linhas.forEach(l=>{(String(l.ids||'').split(/[,; ]+/)).forEach(i=>i&&vistos.add(+i));R.push({ord:l.ini,row:['Tratado',D(l.ini),D(l.fim||l.ini),l.cid,l.veic,l.placa,l.tipo,l.crit,+l.qtd||1,l.det,D(l.em),+l.aguardou||0,l.quem,l.acao,l.proc,l.obs,l.bruto,String(l.ids||'')]})});
+ // os que ficaram sem tratativa no período (mesmo agrupamento do painel)
+ const ocs=ocorrencias().filter(o=>o.ini>=de&&o.ini<ate&&!o.ids.some(i=>vistos.has(i)));
+ ocs.forEach(o=>R.push({ord:o.ini,row:['Sem tratativa',D(o.ini),D(o.fim),CID[o.cid]||'Outras operações',o.ident,o.placa,o.tipo,o.crit?'Crítico':'Normal',o.n,o.det,'',Math.round((Math.min(Date.now(),ate)-o.ini)/60000),'','','','',o.bruto,o.ids.join(',')]}));
+ R.sort((a,b)=>a.ord-b.ord);
+ const rows=[CAB].concat(R.map(r=>r.row));
+ // resumo por tipo, por cidade e por quem tratou
+ const res=(nome,f)=>{const M=new Map();R.forEach(r=>{const k=f(r.row)||'—',x=M.get(k)||{t:0,ok:0,s:0,p:0,n:0};x.t++;x.n+=r.row[8];r.row[0]==='Tratado'?x.ok++:x.s++;if(r.row[14]==='Sim')x.p++;M.set(k,x)});
+  return [[nome,'Ocorrências','Alertas','Tratadas','Sem tratativa','Procedentes']].concat([...M.entries()].sort((a,b)=>b[1].t-a[1].t).map(([k,x])=>[k,x.t,x.n,x.ok,x.s,x.p]))};
+ const Rt=res('Tipo de alerta',r=>r[6]),Rc=res('Cidade',r=>r[3]),Rq=res('Quem tratou',r=>r[0]==='Tratado'?r[12]:'(sem tratativa)');
+ const tot=R.length,ok=R.filter(r=>r.row[0]==='Tratado').length,esp=R.filter(r=>r.row[0]==='Tratado').map(r=>r.row[11]),med=esp.length?Math.round(esp.reduce((a,b)=>a+b,0)/esp.length):'';
+ const resumo=[['Planilha de alertas do turno',''],['Período',`${dh(de)} a ${dh(ate)}`],['Gerada em',dh(Date.now())],['Ocorrências',tot],['Tratadas',ok],['Sem tratativa',tot-ok],['Tempo médio até a tratativa (min)',med],semPlan?['Atenção','A planilha Google não respondeu: as tratativas não entraram.']:['',''],['','']].concat(Rt,[['']],Rc,[['']],Rq);
+ return xlsx([{nome:'Alertas',rows,larg:[14,17,17,16,12,11,34,11,9,40,17,10,18,32,11,36,60,24],filtro:true},{nome:'Resumo',rows:resumo,larg:[40,14,12,12,14,13],cab:false}])}
+
+// arquivo .xlsx sem biblioteca: planilhas em XML dentro de um zip sem compressão
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+ files.forEach(([nome,txt])=>{const n=enc.encode(nome),d=enc.encode(txt),c=crc32(d),h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,n.length,true);
+  parts.push(new Uint8Array(h.buffer),n,d);const e=new DataView(new ArrayBuffer(46));e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint32(16,c,true);e.setUint32(20,d.length,true);e.setUint32(24,d.length,true);e.setUint16(28,n.length,true);e.setUint32(42,off,true);
+  cen.push(new Uint8Array(e.buffer),n);off+=30+n.length+d.length});
+ const cl=cen.reduce((a,x)=>a+x.length,0),f=new DataView(new ArrayBuffer(22));f.setUint32(0,0x06054b50,true);f.setUint16(8,files.length,true);f.setUint16(10,files.length,true);f.setUint32(12,cl,true);f.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(f.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xlsx(abas){const x=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const col=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+ const ws=abas.map(a=>{const nc=Math.max(...a.rows.map(r=>r.length));
+  const linhas=a.rows.map((r,ri)=>`<row r="${ri+1}">${r.map((v,ci)=>{if(v==null||v==='')return '';const ref=col(ci)+(ri+1),s=ri===0&&a.cab!==false?' s="1"':'';if(typeof v==='object'&&v.d){const o=new Date(v.d).getTimezoneOffset();return `<c r="${ref}" s="2"><v>${((v.d-o*60000)/864e5+25569).toFixed(6)}</v></c>`}return typeof v==='number'&&isFinite(v)?`<c r="${ref}"${s}><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${x(v)}</t></is></c>`}).join('')}</row>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${a.cab===false?'':'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'}</sheetView></sheetViews><cols>${(a.larg||[]).map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${linhas}</sheetData>${a.filtro&&a.rows.length>1?`<autoFilter ref="A1:${col(nc-1)}${a.rows.length}"/>`:''}</worksheet>`});
+ const def=abas.map((a,i)=>a.filtro&&a.rows.length>1?`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${a.nome}'!$A$1:$${col(Math.max(...a.rows.map(r=>r.length))-1)}$${a.rows.length}</definedName>`:'').join('');
+ return zip([['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${abas.map((a,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+  ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+  ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a,i)=>`<sheet name="${x(a.nome)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets>${def?`<definedNames>${def}</definedNames>`:''}</workbook>`],
+  ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((a,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${abas.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+  ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F5F45"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']].concat(ws.map((w,i)=>[`xl/worksheets/sheet${i+1}.xml`,w])))}
+
+// ------------------------------------------------ senha (a mesma do painel da coleta) e carga
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));const KC=new Map();
+async function chave(pw,e){const it=Math.min(Math.max(+e.it||200000,100000),5000000),id=e.sal+'|'+it,c=KC.get(id);if(c&&c.pw===pw)return c.k;
+ const k=(async()=>{const k0=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(e.sal),iterations:it,hash:'SHA-256'},k0,{name:'AES-GCM',length:256},false,['decrypt'])})();
+ if(KC.size>10)KC.clear();KC.set(id,{pw,k});try{return await k}catch(x){KC.delete(id);throw x}}
+let ULT_IV='';
+async function abrir(pw){let e=null;try{const r=await fetch(BASE+ARQ+'?t='+Date.now(),{cache:'no-store'});if(r.ok)e=await r.json()}catch(x){}
+ if(!e){const r=await fetch(ARQ+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('sem arquivo');e=await r.json()}
+ if(DADOS&&e.iv===ULT_IV)return DADOS;   // arquivo igual ao último: não decifra de novo
+ const k=await chave(pw,e);let raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(e.iv)},k,b64(e.dados));if(e.z)raw=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const d=JSON.parse(new TextDecoder().decode(raw));ULT_IV=e.iv;return d}
+const PWD=30*864e5;let PWM=null;
+function senha(){try{const s=sessionStorage.getItem('tc_pw');if(s)return s}catch(e){}try{const p=localStorage.getItem('tc_pw');if(p){const x=+localStorage.getItem('tc_pw_exp')||0;if(x&&Date.now()<x)return p;if(x){esquecer();return null}return p}}catch(e){}return PWM}
+function esquecer(){PWM=null;KC.clear();try{localStorage.removeItem('tc_pw');localStorage.removeItem('tc_pw_exp')}catch(e){}try{sessionStorage.removeItem('tc_pw')}catch(e){}}
+async function carregar(){const pw=senha();$('sair').hidden=!pw;if(!pw){$('app').hidden=true;$('lock').hidden=false;$('sub').textContent='Acesso restrito';return}
+ try{DADOS=await abrir(pw);AL=decodifica(DADOS);$('lock').hidden=true;$('app').hidden=false;cab();render();if(!ULT_PLAN&&PLAN_OK!==false)conferePlanilha()}
+ catch(e){if(e&&e.name==='OperationError'){esquecer();$('sair').hidden=true;$('app').hidden=true;$('lock').hidden=false;$('err').textContent='Senha incorreta.';return}
+  $('lock').hidden=true;$('app').hidden=false;$('sub').textContent='Os alertas ainda não estão disponíveis. Volte em alguns minutos.';$('lista').innerHTML='<div class="vazio">Os alertas ainda não foram publicados pela coleta.</div>'}}
+$('go').onclick=()=>{const i=$('pw'),v=i.value;if(!v)return;esquecer();PWM=v;i.value='';try{if($('lembra').checked){localStorage.setItem('tc_pw',v);localStorage.setItem('tc_pw_exp',Date.now()+PWD)}else sessionStorage.setItem('tc_pw',v)}catch(e){}$('err').textContent='';carregar()};
+$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+$('sair').onclick=()=>{esquecer();location.reload()};
+$('tema').onclick=()=>{const r=document.documentElement,esc0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=esc0?'light':'dark';try{localStorage.setItem('tc_tema',r.dataset.theme)}catch(e){}};
+const aberto=()=>$('dTrat').open||$('dPlan').open||$('dCfg').open;
+setInterval(()=>{if(!aberto()&&!document.hidden&&DADOS)carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
+setInterval(()=>{if(!document.hidden&&DADOS)conferePlanilha()},45000);            // tratativas feitas em outros aparelhos
+setInterval(cab,30000);
+carregar();
+</script></body></html>
