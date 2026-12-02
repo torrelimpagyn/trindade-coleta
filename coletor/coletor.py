@@ -1495,7 +1495,9 @@ def montar(s, dia, cad, at):
         te = dt.datetime.fromisoformat(o["_ent"][:19]) if o.get("_ent") else None
         cand = sorted(p for tr in trilhas.values() for p in tr if te is None or p[0] >= te)
         noset = [p for p in cand if o["ring"] and any(dentro(p[1], r) for r in o["ring"])]
-        p = (noset or (cand if te else []) or [None])[0]
+        # o pátio da garagem pode ficar dentro do setor (Pirenópolis 2000): parado lá ainda não é o início da rota
+        fora_g = [p for p in noset if not (gar and dist_m(p[1], gar) <= RAIO_GARAGEM)]
+        p = (fora_g or noset or (cand if te else []) or [None])[0]
         if p:
             o["ini"] = [round(p[1][0], 5), round(p[1][1], 5), p[0].strftime("%H:%M")]
         o["dist"] = sum(km_pt.values())
@@ -1601,6 +1603,12 @@ def montar(s, dia, cad, at):
         if o.get("saida") and ent is not None and m24(o["saida"]) > ent:   # saída da garagem depois do 1º ponto do GPS dentro do setor: não pode
             print("   ", o["s"], "saída da garagem", o["saida"], "depois da entrada no setor → descartada")
             o.pop("saida")
+        if o.get("saida") and o.get("entrada") and m24(o["entrada"]) < m24(o["saida"]):
+            # A INLOG abriu o controle com o caminhão ainda na garagem (o pátio pode ficar dentro do setor): a entrada no
+            # setor passa a ser o 1º ponto do GPS no setor fora da garagem, e o horário da INLOG fica à parte.
+            o["einlog"] = o["entrada"]
+            o["entrada"] = ini_[2] if ini_ and m24(ini_[2]) >= m24(o["saida"]) else None
+            print("   ", o["s"], "entrada da INLOG", o["einlog"], "antes da saída da garagem", o["saida"], "→ entrada pelo GPS", o["entrada"])
         fim = m24(o.get("uset"))
         if o.get("volta") and fim is not None and m24(o["volta"]) < fim - 5:   # retorno antes do último ponto no setor: não pode
             print("   ", o["s"], "retorno à garagem", o["volta"], "antes do último ponto no setor → descartado")
