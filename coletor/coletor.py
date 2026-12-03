@@ -51,8 +51,16 @@ REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7}   # 14: trechos de passage
 # Setor que a operação roda em outro turno que o do cadastro da INLOG. Araguari 4001 (SEG/TER): está como DIURNO na INLOG,
 # mas sai a partir das 16h25 junto com as rotas da noite (definido pela Torre de Controle em 18/11/2026).
 TURNO_FIXO = {"araguari": {"4001": "NOTURNO"}}
+# Turno da INLOG que a operação da cidade conta como outro. Anápolis: os setores marcados INTEGRAL na INLOG rodam à noite
+# (saem por volta das 19h e vão até a madrugada, como os noturnos): entram no turno noturno (Torre de Controle, 03/12/2026).
+TURNO_CIDADE = {"anapolis": {"INTEGRAL": "NOTURNO"}}
 REV_CIDADE = {"araguari": 1, "pirenopolis": 1, "timoteo": 2}   # sobe quando muda algo só de uma cidade: os últimos 7 dias dela são refeitos
 # (pirenopolis e timoteo: dias marcados vazios em 01/12 pela coleta que ainda usava o usuário antigo da INLOG)
+
+
+def turno_cidade(t):
+    """Turno como a operação da cidade conta (TURNO_CIDADE)."""
+    return TURNO_CIDADE.get((CID or {}).get("slug"), {}).get(t, t) if t else t
 
 
 def versao():
@@ -1389,7 +1397,7 @@ def montar(s, dia, cad, at):
         elif cod in emprestado:
             extra = emprestado[cod]   # hoje o setor tem registro e também uma coleta de hoje lançada na agenda de ontem: junta os dois
         info = cad["setores"].get(cod, {}) if cad.get("setores") else {}
-        o = {"s": cod, "turno": TURNO_FIXO.get(CID.get("slug"), {}).get(cod) or turno_do_setor(x, rot_turno), "sit": (x.get("Situacao") or "").strip(), "pct": x.get("PorcentagemRound") or 0,
+        o = {"s": cod, "turno": TURNO_FIXO.get(CID.get("slug"), {}).get(cod) or turno_cidade(turno_do_setor(x, rot_turno)), "sit": (x.get("Situacao") or "").strip(), "pct": x.get("PorcentagemRound") or 0,
              "ult": x.get("DisplayUltimoPeriodico"), "pos": [x["Latitude"] / 1e6, x["Longitude"] / 1e6] if x.get("Latitude") else None,
              "veic": list(veics.get(cod) or ([x["Veiculo"]] if x.get("Veiculo") else [])), "entrada": None, "dist": 0, "vel": None, "stop": 0, "par": [], "lin": [],
              "ring": [[[round(a, 5), round(b, 5)] for a, b in dec(r)] for r in info.get("aneis", [])] if info else [r for r in aneis.get(str(x.get("CodigoSetor")), []) if len(r) > 2]}
