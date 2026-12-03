@@ -25,6 +25,7 @@ PLANO = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarRotasPlanejad
 PASSAGENS = BASE + "/Rastreamento/Apresentacao/RastreamentoGeral/VeiculosGenerico/BuscarPassagens?latitude={la}&longitude={lo}&raio={r}&dataInicio={d}%2000:00:00&dataFim={d2}%2004:00:00"
 DETALHE = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarDetalhesPlanejamentoSetor?codigoSetor={c}&dt={d}&deslocamento=false"
 HISTV = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarHistoricoVeiculoPorData?codigoVeiculo={v}&dataHoraInicio={a}&dataHoraFim={b}"
+ATIV = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarAtividadesSetor?codigo={c}"   # apontamentos do setor realizado (traz o PESO de cada descarga)
 ALARMES = BASE + "/Rastreamento/Apresentacao/RastreamentoGeral/VeiculosGenerico/ConsultarAlarmesSinotico"   # consulta (a INLOG busca por POST; nada é alterado)
 DIAS = {0: ("SEG",), 1: ("TER",), 2: ("QUA",), 3: ("QUI",), 4: ("SEX",), 5: ("SAB", "SÁB"), 6: ("DOM",)}
 FILTRO = "TRINDADE"
@@ -1287,12 +1288,12 @@ def inicio_controle(c):
 
 
 def pct_gps(o):
-    """Percentual que vale no painel: o do rastreio (rota programada × GPS); sem rota programada, o da INLOG."""
-    return o["pgps"] if o.get("pgps") is not None else o["pct"]
+    """Percentual que vale no painel e no relatório: o maior entre o rastreio (rota programada × GPS) e a INLOG."""
+    return max(o["pgps"] if o.get("pgps") is not None else 0, o.get("pct") or 0)
 
 
 def encerrou(o, fim=False):
-    """Setor incompleto: saiu e terminou abaixo de 95% pelo rastreio (no dia em andamento, só os que a INLOG já fechou)."""
+    """Setor incompleto: saiu e terminou abaixo de 95% (maior percentual; no dia em andamento, só os que a INLOG já fechou)."""
     return (o["sit"] != "AGUARDANDO" or bool(o["pct"])) and pct_gps(o) < 95 and (fim or o["sit"] != "ATIVO")
 
 
@@ -1344,6 +1345,11 @@ def montar(s, dia, cad, at):
     # Fica uma linha por setor: a que tem coleta ativa; senão a executada; senão a aguardando.
     prio = {"ATIVO": 0, "EXECUTADO": 1, "AGUARDANDO": 2}
     pesos = pesos_grade(linhas)   # pesagem da balança lançada na INLOG, somando os caminhões do setor
+    try:
+        pdia = pesagens(s, linhas) or {}   # e o peso de cada viagem (uma pesagem por descarga no aterro)
+    except Exception as e:
+        print("  pesagem por viagem falhou:", type(e).__name__)
+        pdia = {}
     melhor, veics = {}, {}
     for x in linhas:
         cod = codigo(x.get("Setor"))
@@ -1403,6 +1409,8 @@ def montar(s, dia, cad, at):
              "ring": [[[round(a, 5), round(b, 5)] for a, b in dec(r)] for r in info.get("aneis", [])] if info else [r for r in aneis.get(str(x.get("CodigoSetor")), []) if len(r) > 2]}
         if cod in pesos:
             o["peso"], o["pv"] = pesos[cod]["kg"], pesos[cod]["pv"]
+            if pdia.get(cod):
+                o["pd"] = pdia[cod]   # [[hora, kg, caminhão], ...]
         if not norm(x.get("Turno") or "") and turno_no_nome(x):
             o["fp"] = 1   # a grade traz o setor sem turno: ele não está na programação deste dia (repasse ou controle aberto no setor errado)
         pontos, t0, t1, trilhas, km_pt, trv = [], None, None, {}, {}, {}
@@ -1732,6 +1740,55 @@ def pesos_grade(linhas):
     return P
 
 
+_PES = {"n": 0}   # consultas de pesagem por viagem feitas nesta execução
+
+
+def pesagens(s, linhas, teto=None):
+    """Peso de cada viagem ao aterro: a INLOG registra no setor realizado um apontamento PESO por descarga (o ticket da
+    balança) e a grade só traz a soma. Devolve {setor: [[hora, kg, caminhão], ...]} dos setores pesados. Cada setor
+    realizado é consultado uma vez para cada peso da grade (fica em cache). Com teto: se faltarem mais consultas que
+    isso, não consulta nada e devolve None (fica para a próxima execução)."""
+    arq = os.path.join(CACHE, "pesagens.json")
+    try:
+        memo = json.load(open(arq))
+    except Exception:
+        memo = {}
+    alvo = []
+    for x in linhas:
+        kg, csr = x.get("Peso"), x.get("CodigoSetorRealizado")
+        if isinstance(kg, (int, float)) and kg > 0 and csr:
+            alvo.append((codigo(x.get("Setor")), x.get("Veiculo") or "?", "%s|%d" % (csr, round(kg))))
+    falta = list(dict.fromkeys(k for _, _, k in alvo if k not in memo))
+    if teto is not None and len(falta) > max(teto, 0):
+        return None
+    urls = {k: ATIV.format(c=k.split("|")[0]) for k in falta}
+    buscar_varios(s, list(urls.values()), n=6)
+    num = lambda v: float(str(v).strip().replace(",", "."))
+    for k, u in urls.items():
+        j = _RESP.pop(u, None)
+        _PES["n"] += 1
+        if not isinstance(j, list):
+            continue
+        L = []
+        for a in j:
+            try:
+                if norm(a.get("Descricao")) == "PESO" and num(a.get("ValorString")) > 0:
+                    L.append([(a.get("DataHora") or "")[11:16], int(round(num(a["ValorString"])))])
+            except (TypeError, ValueError):
+                pass
+        memo[k] = sorted(L)
+    out = {}
+    for cod, v, k in alvo:
+        for h, kg in memo.get(k) or []:
+            out.setdefault(cod, []).append([h, kg, v])
+    try:
+        os.makedirs(CACHE, exist_ok=True)
+        json.dump(memo, open(arq, "w"))
+    except OSError:
+        pass
+    return {c: sorted(L, key=lambda p: (p[0] < "04:00", p[0])) for c, L in out.items()}
+
+
 def assinatura(P):
     """Resumo curto dos pesos do dia, para saber se a INLOG lançou ou mudou alguma pesagem."""
     t = json.dumps({c: [p["kg"], sorted(p["pv"].items())] for c, p in P.items()}, sort_keys=True)
@@ -1744,20 +1801,24 @@ def cidade_pesa(idx, dia):
     return any(isinstance(v, dict) and (v.get("p") or 0) > 0 for d, v in idx["dias"].items() if d >= d0)
 
 
-def pesos_no_dia(dados, P, idx):
-    """Põe os pesos nos setores do dia e marca se a cidade tem balança (o painel e o relatório mostram o peso)."""
+def pesos_no_dia(dados, P, idx, PD=None):
+    """Põe os pesos nos setores do dia (e o de cada viagem, PD) e marca se a cidade tem balança."""
     for x in dados.get("S") or []:
         x.pop("peso", None); x.pop("pv", None)
+        if PD is not None:
+            x.pop("pd", None)
         p = P.get(x.get("s"))
         if p:
             x["peso"], x["pv"] = p["kg"], p["pv"]
+            if PD and PD.get(x.get("s")):
+                x["pd"] = PD[x["s"]]
     dados["ph"] = assinatura(P)
     if cidade_pesa(idx, dados["dia"]) or any(x.get("peso") for x in dados.get("S") or []):
         dados["pesa"] = 1
 
 
-def regravar_pesos(d, P, idx):
-    """Abre o dia guardado no histórico, troca os pesos e grava de novo (só quando a pesagem mudou na INLOG)."""
+def abrir_dia(d):
+    """Dados de um dia guardado no histórico da cidade (a cópia local ou a publicada no ramo dados)."""
     local = os.path.join(HIST, d + ".enc.json")
     if os.path.exists(local):
         e = json.load(open(local))
@@ -1767,11 +1828,28 @@ def regravar_pesos(d, P, idx):
         r.raise_for_status()
         e = r.json()
     raw, _ = decifrar(e, [os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")])
-    dados = json.loads(raw)
-    pesos_no_dia(dados, P, idx)
+    return json.loads(raw)
+
+
+def medias_dia(dados, v, sit):
+    """Média e incompletos do dia no índice (calendário), pelo maior percentual de cada setor."""
+    S = [x for x in dados["S"] if (x["sit"] != "AGUARDANDO" or x["pct"]) and not x.get("fp")]
+    v["m"] = round(sum(pct_gps(x) for x in S) / len(S)) if S else None
+    v["i"] = sum(1 for x in dados["S"] if encerrou(x, sit == "final") and not x.get("fp"))
+    v["mx"] = 1
+
+
+def regravar_pesos(d, P, idx, PD=None):
+    """Abre o dia guardado no histórico, troca os pesos (e o de cada viagem) e grava de novo."""
+    local = os.path.join(HIST, d + ".enc.json")
+    dados = abrir_dia(d)
+    pesos_no_dia(dados, P, idx, PD)
     v = idx["dias"][d]
     v["p"] = sum(x.get("peso") or 0 for x in dados["S"])
     v["ph"] = dados["ph"]
+    if PD is not None:
+        v["pd"] = 1
+    medias_dia(dados, v, situacao(v))
     os.makedirs(HIST, exist_ok=True)
     criptografar(json.dumps(dados, separators=(",", ":")).encode(), local, True)
 
@@ -1790,7 +1868,7 @@ def atualizar_pesos(s, dia):
     antigos = []
     if time.time() - _T0 < ORCAMENTO - 20:
         antigos = sorted({d for ix in idxs.values() for d, v in ix["dias"].items() if lim <= d < recentes[-1]
-                          and situacao(v) in ("final", "parcial") and "ph" not in v}, reverse=True)[:PESO_ANTIGOS]
+                          and situacao(v) in ("final", "parcial") and ("ph" not in v or (v.get("p") and not v.get("pd")))}, reverse=True)[:PESO_ANTIGOS]
     datas = recentes + antigos
     buscar_varios(s, [GRID.format(d=d) for d in datas], n=4)
     n = {"dias": 0, "falhas": 0}
@@ -1807,9 +1885,10 @@ def atualizar_pesos(s, dia):
             if situacao(v) not in ("final", "parcial"):
                 continue
             usar_cidade(slug)
-            P = pesos_grade([x for x in linhas if da_cidade(x.get("MacroSetor"), x.get("Setor"))])
+            lin_c = [x for x in linhas if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
+            P = pesos_grade(lin_c)
             ph = assinatura(P)
-            if v.get("ph") == ph:
+            if v.get("ph") == ph and (v.get("pd") or not P):   # pesagem igual e já com o peso de cada viagem
                 continue
             mudou.add(slug)
             if not P and "ph" not in v:   # dia sem pesagem e ainda sem conferência: só marca como conferido
@@ -1817,8 +1896,11 @@ def atualizar_pesos(s, dia):
                 continue
             if n["dias"] >= 20:   # muitos dias de uma vez (primeira execução): o resto fica para a próxima
                 continue
+            PD = pesagens(s, lin_c, teto=80 - _PES["n"]) if P else {}
+            if PD is None:   # muitas consultas nesta execução: o peso de cada viagem deste dia fica para a próxima
+                continue
             try:
-                regravar_pesos(d, P, idxs[slug])
+                regravar_pesos(d, P, idxs[slug], PD)
                 n["dias"] += 1
             except Exception:
                 n["falhas"] += 1
@@ -1830,7 +1912,35 @@ def atualizar_pesos(s, dia):
     for slug in mudou:
         usar_cidade(slug)
         salvar_indice(idxs[slug], dia)
-    print("pesos da balança: %(dias)d dias regravados, %(falhas)d falhas" % n)
+    print("pesos da balança: %(dias)d dias regravados, %(falhas)d falhas" % n, "· pesagens por viagem consultadas: %d" % _PES["n"])
+
+
+def refazer_medias(dia, teto=30):
+    """Média e incompletos do calendário dos dias guardados antes da regra do maior percentual: abre alguns dias por
+    execução (só o índice muda; o arquivo do dia fica como está)."""
+    feitos = 0
+    for slug in CIDADES:
+        if feitos >= teto or time.time() - _T0 >= ORCAMENTO - 30:
+            break
+        usar_cidade(slug)
+        idx = indice_hist()
+        mudou = False
+        for d, v in sorted(idx["dias"].items(), reverse=True):
+            if feitos >= teto or time.time() - _T0 >= ORCAMENTO - 30:
+                break
+            if d >= dia or not isinstance(v, dict) or situacao(v) not in ("final", "parcial") or v.get("mx"):
+                continue
+            feitos += 1
+            try:
+                medias_dia(abrir_dia(d), v, situacao(v))
+                mudou = True
+            except Exception:
+                v["mx"] = 1   # arquivo do dia com problema: fica a média antiga
+                mudou = True
+        if mudou:
+            salvar_indice(idx, dia)
+    if feitos:
+        print("médias do calendário refeitas pelo maior percentual:", feitos, "dias")
 
 
 def indice_hist():
@@ -1863,7 +1973,7 @@ def guardar_dia(dados, sit, idx):
     S = [x for x in S if not x.get("fp")]   # setor fora da programação do dia não entra na média nem na contagem do dia
     inc = sum(1 for x in dados["S"] if encerrou(x, sit == "final") and not x.get("fp"))
     idx["dias"][dados["dia"]] = {"s": sit, "m": round(sum(pct_gps(x) for x in S) / len(S)) if S else None, "n": len(S), "i": inc, "v": versao(),
-                                 "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph")}   # sem rota programada: sem média (não é 0%)
+                                 "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph"), "pd": 1, "mx": 1}   # sem rota programada: sem média (não é 0%)
 
 
 def cad_cidade():
@@ -2038,6 +2148,10 @@ def main():
         atualizar_pesos(s, dia)
     except Exception as e:   # o peso nunca derruba a coleta
         print("pesos da balança: falhou (%s)" % type(e).__name__)
+    try:
+        refazer_medias(dia)
+    except Exception as e:
+        print("médias do calendário: falhou (%s)" % type(e).__name__)
     # 2) dias anteriores: fecha o de ontem e completa o histórico aos poucos, em rodízio, enquanto houver tempo
     feitos = {slug: 0 for slug in CIDADES}
     andou = True
