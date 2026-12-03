@@ -78,7 +78,7 @@ def setores_da_cidade(s, hoje):
                 continue
             e = sec.setdefault(cod, {"cs": x["CodigoSetor"], "desc": x.get("Setor") or "", "turnos": collections.Counter(), "vistos": collections.Counter()})
             e["cs"], e["desc"] = x["CodigoSetor"], x.get("Setor") or e["desc"]      # fica o cadastro mais novo
-            e["turnos"][K.norm(x.get("Turno")) or "DIURNO"] += 1
+            e["turnos"][K.turno_cidade(K.norm(x.get("Turno")) or "DIURNO")] += 1   # Anápolis: integral conta como noturno
             e["vistos"][dt.date.fromisoformat(dia).weekday()] += 1
             if x.get("Controle") and k > 0:
                 corridas.append((cod, x["CodigoSetor"], dia))
