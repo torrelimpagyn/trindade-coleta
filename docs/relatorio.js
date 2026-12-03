@@ -142,7 +142,8 @@
       return G.concat([X, F]).filter(T => T.S.length);
     }
     const M = new Map();   // demais cidades: turno da INLOG
-    S.forEach(s => { const t = s.fp ? 'FP' : (s.turno || 'OUTROS'); if (!M.has(t)) M.set(t, { k: t, n: tlab(t), S: [], fechado: D.at === 'final' }); M.get(t).S.push(s); });
+    const TROCA = { anapolis: { INTEGRAL: 'NOTURNO' } }[CX.s] || {};   // Anápolis: integral da INLOG conta como noturno
+    S.forEach(s => { const t = s.fp ? 'FP' : (TROCA[s.turno] || s.turno || 'OUTROS'); if (!M.has(t)) M.set(t, { k: t, n: tlab(t), S: [], fechado: D.at === 'final' }); M.get(t).S.push(s); });
     const ix = t => { const i = TORD.indexOf(t); return i < 0 ? 99 : i; };
     return [...M.values()].sort((a, b) => ix(a.k) - ix(b.k));
   }
