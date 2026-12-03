@@ -92,6 +92,9 @@
   const ton = kg => n0(kg / 1000, 1) + ' t';
   const terminada = s => ['fi', 'in'].includes(stk(s));   // rota encerrada (finalizada ou incompleta)
   const nat = s => (DA || []).filter(x => (x.s || []).includes(s.s)).length;
+  const pvia = s => s.peso && nat(s) ? s.peso / nat(s) : null;   // peso por viagem ao aterro: pesagem da rota ÷ viagens dela ao aterro
+  const npar = s => (s.par || []).length;   // paradas longas no setor (5 min ou mais), com o tempo parado em s.stop (segundos)
+  const parTxt = s => npar(s) ? `${npar(s)} · ${hmin((s.stop || 0) / 60)}` : (saiu(s) ? '0' : '—');
   const slug = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   // ------------------------------------------------------------ turnos
@@ -342,7 +345,9 @@
     const semF = F.reduce((a, s) => a + (r(s).tot || 0), 0), semN = naos.reduce((a, s) => a + (r(s).tot || 0), 0);
     const ruas = S.reduce((a, s) => a + (r(s).lista || []).length, 0);
     return { F, naos, med, medg, conc: F.filter(s => pg(s) >= 95), baixo: F.filter(s => pg(s) < 80), inc: S.filter(enc), ex, hes, heTot, heMed: ex.length ? heTot / ex.length : null, semF, semN, semTot: semF + semN, ruas,
-      pes: S.filter(s => s.peso), peso: S.reduce((a, s) => a + (s.peso || 0), 0), aguard: S.filter(s => terminada(s) && !s.peso), nSaiu: F.length };
+      pes: S.filter(s => s.peso), peso: S.reduce((a, s) => a + (s.peso || 0), 0), aguard: S.filter(s => terminada(s) && !s.peso), nSaiu: F.length,
+      pvKg: S.reduce((a, s) => a + (pvia(s) ? s.peso : 0), 0), pvN: S.reduce((a, s) => a + (pvia(s) ? nat(s) : 0), 0),
+      par: S.reduce((a, s) => a + npar(s), 0), parT: S.reduce((a, s) => a + (s.stop || 0), 0) };
   }
   const kpi = (v, l, c) => `<div class="k"><b${c ? ` style="color:${c}"` : ''}>${v}</b><span>${l}</span></div>`;
   function cartoes(N, fechado, T) {
@@ -356,7 +361,7 @@
     </div>${PESA ? `<div class="kp" style="margin-top:7px">
       ${kpi(N.peso ? ton(N.peso) : '—', 'peso coletado (balança)', N.peso ? ESC : null)}
       ${kpi(`${N.pes.length}<small> de ${N.nSaiu}</small>`, 'rotas com pesagem')}
-      ${kpi(N.pes.length ? ton(N.peso / N.pes.length) : '—', 'peso médio por rota pesada')}
+      ${kpi(N.pvN ? ton(N.pvKg / N.pvN) : '—', `peso médio por viagem ao aterro${N.pvN ? ` · ${N.pvN} ${pl(N.pvN, 'viagem', 'viagens')}` : ''}`)}
       ${kpi(N.aguard.length, 'rotas encerradas aguardando pesagem', N.aguard.length ? '#a86f00' : null)}</div>` : ''}`;
     const heL = T && T.ini != null ? `hora extra média por setor (fora de ${expTxt(T)})` : 'hora extra média por setor';
     return `<div class="kp">
@@ -370,7 +375,7 @@
       ${kpi(N.semTot ? km(N.semTot) : '—', `de rota sem coleta${N.ruas ? ` · ${N.ruas} ${pl(N.ruas, 'rua', 'ruas')}` : ''}`, N.semTot ? '#c9302c' : null)}
       ${PESA ? `${kpi(N.peso ? ton(N.peso) : '—', 'peso coletado (balança da INLOG)', N.peso ? ESC : null)}
       ${kpi(`${N.pes.length}<small> de ${N.nSaiu}</small>`, 'rotas com pesagem lançada')}
-      ${kpi(N.pes.length ? ton(N.peso / N.pes.length) : '—', 'peso médio por rota pesada')}
+      ${kpi(N.pvN ? ton(N.pvKg / N.pvN) : '—', `peso médio por viagem ao aterro${N.pvN ? ` · ${N.pvN} ${pl(N.pvN, 'viagem', 'viagens')}` : ''}`)}
       ${kpi(N.aguard.length, 'rotas encerradas aguardando pesagem', N.aguard.length ? '#a86f00' : null)}` : ''}
     </div>`;
   }
@@ -407,26 +412,32 @@
       : `<b>Peso:</b> nenhuma pesagem lançada na INLOG até a emissão${N.aguard.length ? ` (${N.aguard.length} ${pl(N.aguard.length, 'rota encerrada aguardando', 'rotas encerradas aguardando')})` : ''}.`);
     B.push({ lista: true, tit: '<h2>Destaques</h2>', itens: li });
     if (PREF) {   // versão da prefeitura: tabela dos setores e fim (sem ruas a realizar e sem mapas do que falta)
-      const cabP = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th>' : '') + '</tr>';
+      const cabP = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th><th class="n">Peso/viagem</th>' : '') + '</tr>';
       const linP = S.map(s => `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
         <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b></td><td>${esc(situ(s))}</td>
-        <td class="n">${s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—'}</td><td class="n">${nat(s) || '—'}</td>${PESA ? `<td class="n">${s.peso ? ton(s.peso) : terminada(s) ? '<small>aguardando</small>' : '—'}</td>` : ''}</tr>`);
-      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP, pos: `<div class="ob">Finalizada: 95% ou mais de conclusão; Incompleta: menos de 95%. Aterro: viagens ao aterro pelo GPS.${PESA ? ' Peso: pesagem da balança (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido.' : ''}</div>` });
+        <td class="n">${s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—'}</td><td class="n">${nat(s) || '—'}</td>${PESA ? `<td class="n">${s.peso ? ton(s.peso) : terminada(s) ? '<small>aguardando</small>' : '—'}</td><td class="n">${pvia(s) ? ton(pvia(s)) : '—'}</td>` : ''}</tr>`);
+      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP, pos: `<div class="ob">Finalizada: 95% ou mais de conclusão; Incompleta: menos de 95%. Aterro: viagens ao aterro pelo GPS.${PESA ? ' Peso: pesagem da balança (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido. Peso/viagem: peso da rota dividido pelas viagens dela ao aterro.' : ''}</div>` });
       return B;
     }
     // setores
-    const cab = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th>' : '') + '<th class="n">H. extra</th><th class="n">Sem coleta</th></tr>';
+    const cab = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th><th class="n">Peso/viagem</th>' : '') + '<th class="n">Paradas</th><th class="n">H. extra</th><th class="n">Sem coleta</th></tr>';
     const linhas = S.map(s => {
       const e = extra(s, T, jor), r = RS[s.s];
       return `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
         <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b>${saiu(s) && s.agd ? `<br><small>agenda ${s.agd.slice(8, 10)}/${s.agd.slice(5, 7)}</small>` : ''}</td><td>${esc(situ(s))}</td>
         <td class="n">${s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—'}</td>
-        <td class="n">${nat(s) || '—'}</td>${PESA ? `<td class="n">${s.peso ? ton(s.peso) : terminada(s) ? '<small>aguardando</small>' : '—'}</td>` : ''}
+        <td class="n">${nat(s) || '—'}</td>${PESA ? `<td class="n">${s.peso ? ton(s.peso) : terminada(s) ? '<small>aguardando</small>' : '—'}</td><td class="n">${pvia(s) ? ton(pvia(s)) : '—'}</td>` : ''}
+        <td class="n">${parTxt(s)}</td>
         <td class="n">${e ? (e.he ? '<b style="color:#a86f00">' + hmin(e.he) + '</b>' : '0') : '—'}</td>
         <td class="n">${r && r.tot ? km(r.tot) : '—'}</td></tr>`;
     });
     const heObs = T.ini != null ? `Hora extra: tempo fora da garagem antes das ${hora(T.ini)} ou depois das ${hora(T.fim)} (expediente do turno).` : `Hora extra: tempo entre a saída e o retorno à garagem além da jornada de ${hmin(jor)}.`;
-    B.push({ tab: true, tit: '<h2>Setores</h2>', cab, linhas, pos: `<div class="ob">Finalizada: saiu do setor com 95% ou mais de conclusão; Incompleta: saiu com menos de 95%. ${heObs} Aterro: viagens ao aterro pelo GPS. Sem coleta: extensão da rota programada sem passagem do caminhão.${PESA ? ' Peso: pesagem da balança lançada na INLOG (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido.' : ''}</div>` });
+    B.push({ tab: true, tit: '<h2>Setores</h2>', cab, linhas, pos: `<div class="ob">Finalizada: saiu do setor com 95% ou mais de conclusão; Incompleta: saiu com menos de 95%. ${heObs} Aterro: viagens ao aterro pelo GPS. Sem coleta: extensão da rota programada sem passagem do caminhão. Paradas: paradas de 5 minutos ou mais dentro do setor (quantidade · tempo parado).${PESA ? ' Peso: pesagem da balança lançada na INLOG (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido. Peso/viagem: peso da rota dividido pelas viagens dela ao aterro.' : ''}</div>` });
+    // paradas longas: cada parada de cada setor, com o horário e o tempo
+    const LP = S.filter(s => npar(s)).map(s => `<tr><td><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td><td class="n">${npar(s)}</td><td class="n"><b>${hmin((s.stop || 0) / 60)}</b></td>
+        <td>${s.par.slice().sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(p => `${esc(p[0] || '?')}–${esc(p[1] || '?')} <small>(${Math.round((p[2] || 0) / 60)} min)</small>`).join(', ')}</td></tr>`);
+    if (LP.length) B.push({ tab: true, tit: `<h2>Paradas longas no setor <small>· ${N.par} ${pl(N.par, 'parada', 'paradas')}, ${hmin(N.parT / 60)} parados</small></h2>`, cab: '<tr><th>Setor</th><th>Veículo</th><th class="n">Paradas</th><th class="n">Tempo</th><th>Horários (início–fim)</th></tr>', linhas: LP,
+      pos: '<div class="ob">Paradas de 5 minutos ou mais com o caminhão dentro do setor. As paradas curtas de coleta não entram.</div>' });
     // ruas sem coleta: todas, por setor
     const L2 = [];
     S.forEach(s => {
@@ -478,7 +489,7 @@
     ND.ex = []; ND.hes = []; ND.heTot = 0;
     GR.forEach(T => { const N = numeros(T.S, T, RS, jor); ND.ex.push(...N.ex); ND.hes.push(...N.hes); ND.heTot += N.heTot; T.N = N; });
     ND.heMed = ND.ex.length ? ND.heTot / ND.ex.length : null;
-    if (PESA) { const NT = numeros(todos, null, RS, jor); Object.assign(ND, { pes: NT.pes, peso: NT.peso, aguard: NT.aguard, nSaiu: NT.F.length }); }   // o peso do dia soma todas as pesagens, inclusive das rotas não programadas
+    if (PESA) { const NT = numeros(todos, null, RS, jor); Object.assign(ND, { pes: NT.pes, peso: NT.peso, aguard: NT.aguard, nSaiu: NT.F.length, pvKg: NT.pvKg, pvN: NT.pvN }); }   // o peso do dia soma todas as pesagens, inclusive das rotas não programadas
     B.push({ html: `<h2>O dia na cidade</h2>${cartoes(ND, fechadoDia, null)}` });
     const pc = v => v == null ? '—' : n0(v) + '%';
     const lin = PREF ? GR.map(T => { const N = T.N; return `<tr><td><b>${esc(T.n)}</b>${T.ini != null ? `<br><small>${expTxt(T)}</small>` : ''}</td><td class="n">${T.S.length}</td><td class="n">${N.naos.length || '—'}</td><td class="n"><b>${pc(N.med)}</b></td><td class="n">${N.conc.length}</td><td class="n">${N.baixo.length || '—'}</td><td class="n">${N.inc.length || '—'}</td>${PESA ? `<td class="n">${N.peso ? `${ton(N.peso)}<br><small>${N.pes.length} ${pl(N.pes.length, 'rota', 'rotas')}</small>` : '—'}</td>` : ''}</tr>`; })
