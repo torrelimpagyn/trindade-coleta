@@ -1,5 +1,5 @@
 // Relatório do fechamento (uma cidade), no papel timbrado da Quebec Ambiental (Planejamento e Controle).
-// Duas versões: interna (completa) e para a prefeitura (sem ruas a realizar, mapas do que falta, km sem coleta e hora extra).
+// Duas versões: interna (completa) e para a prefeitura (só a tabela dos setores e o mapa de cada turno).
 // Nas duas vale o maior percentual entre o rastreio e a INLOG, sem dizer de onde veio. Fechamento do dia completo (resumo e uma seção por turno) ou de um turno só; folhas A4 com a barra verde e a logo.
 // Baixa como imagem, compartilha ou imprime/salva em PDF. Usa os dados do dia abertos no painel (D) e,
 // quando existem, as funções do index.html (stK: status pelo rastreio; TLAB).
@@ -75,7 +75,7 @@
   const km = m => m >= 1000 ? n0(m / 1000, 1) + ' km' : n0(m) + ' m';
   const pl = (n, a, b) => n === 1 ? a : b;
   // Percentual: o maior entre o rastreio (GPS) e a INLOG, nas duas versões; o status vem do painel (stK: Em execução, Aguardando)
-  let PREF = false;   // versão para a prefeitura: sem ruas a realizar, sem km sem coleta e sem hora extra
+  let PREF = false;   // versão para a prefeitura: só a tabela dos setores (com o peso de cada viagem) e o mapa de cada turno
   const pg0 = s => s.pgps != null ? s.pgps : (s.pct || 0);
   const pg = s => Math.max(pg0(s), s.pct || 0);
   const NOME = { ex: 'Em execução', fi: 'Finalizada', in: 'Incompleta', ag: 'Aguardando' };
@@ -152,7 +152,7 @@
     return [...M.values()].sort((a, b) => ix(a.k) - ix(b.k));
   }
   const expTxt = T => T.ini != null ? `${hora(T.ini)}–${hora(T.fim)}` : '';
-  const nomeT = T => T.k === 'X' ? T.n : `Turno da ${T.n.toLowerCase()}`;
+  const nomeT = T => ['X', 'FP', 'OUTROS'].includes(T.k) ? T.n : /^(diurno|noturno|integral|matutino|vespertino)$/i.test(T.n) ? `Turno ${T.n.toLowerCase()}` : `Turno da ${T.n.toLowerCase()}`;
   function extra(s, T, jor) {   // hora extra: fora do expediente do turno (ou além da jornada, nas cidades sem expediente cadastrado)
     let a = min(s.saida), b = min(s.volta);
     if (a == null || b == null) return null;
@@ -384,8 +384,17 @@
   // ------------------------------------------------------------ seção de um turno (cartões, mapa, destaques, setores, ruas)
   function secao(T, D, RS, todos, comCartoes) {
     const S = T.S, jor = D.jornada || 440, N = numeros(S, T, RS, jor), fechado = T.fechado, B = [];
-    if (comCartoes) B.push({ html: cartoes(N, fechado, T) });
     const mp = mapa(S, todos);
+    if (PREF) {   // versão da prefeitura: só a tabela dos setores e o mapa do turno
+      const cabP = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th>' + (PESA ? '<th class="n">Peso por viagem</th>' : '') + '</tr>';
+      const linP = S.map(s => `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
+        <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b></td><td>${esc(situ(s))}</td>
+        <td class="n">${s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—'}</td>${PESA ? `<td class="n">${pvTxt(s)}</td>` : ''}</tr>`);
+      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP });
+      if (mp) B.push({ html: `<h2>${fechado ? 'Como o turno encerrou' : 'Como está o turno (até ' + esc(D.at) + ')'}</h2>${mp}${LEG}` });
+      return B;
+    }
+    if (comCartoes) B.push({ html: cartoes(N, fechado, T) });
     if (mp) B.push({ html: `<h2>${fechado ? 'Como o turno encerrou' : 'Como está o turno (até ' + esc(D.at) + ')'}</h2>${mp}${LEG}` });
     // destaques
     const li = [];
@@ -412,14 +421,6 @@
       ? `<b>Peso coletado (balança):</b> ${ton(N.peso)} em ${N.pes.length} ${pl(N.pes.length, 'rota', 'rotas')}, média de ${ton(N.peso / N.pes.length)} por rota${N.aguard.length ? `; ${N.aguard.length} ${pl(N.aguard.length, 'rota encerrada aguarda', 'rotas encerradas aguardam')} a pesagem na INLOG: ${N.aguard.map(s => esc(s.s)).join(', ')}` : ''}.`
       : `<b>Peso:</b> nenhuma pesagem lançada na INLOG até a emissão${N.aguard.length ? ` (${N.aguard.length} ${pl(N.aguard.length, 'rota encerrada aguardando', 'rotas encerradas aguardando')})` : ''}.`);
     B.push({ lista: true, tit: '<h2>Destaques</h2>', itens: li });
-    if (PREF) {   // versão da prefeitura: tabela dos setores e fim (sem ruas a realizar e sem mapas do que falta)
-      const cabP = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th><th class="n">Peso por viagem</th>' : '') + '</tr>';
-      const linP = S.map(s => `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
-        <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b></td><td>${esc(situ(s))}</td>
-        <td class="n">${s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—'}</td><td class="n">${nat(s) || '—'}</td>${PESA ? `<td class="n">${s.peso ? ton(s.peso) : terminada(s) ? '<small>aguardando</small>' : '—'}</td><td class="n">${pvTxt(s)}</td>` : ''}</tr>`);
-      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP, pos: `<div class="ob">Finalizada: 95% ou mais de conclusão; Incompleta: menos de 95%. Aterro: viagens ao aterro pelo GPS.${PESA ? ' Peso: pesagem da balança (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido. Peso por viagem: a pesagem de cada viagem no aterro (ticket da balança), com a hora.' : ''}</div>` });
-      return B;
-    }
     // setores
     const cab = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th><th class="n">Peso por viagem</th>' : '') + '<th class="n">Paradas</th><th class="n">H. extra</th><th class="n">Sem coleta</th></tr>';
     const linhas = S.map(s => {
@@ -479,7 +480,7 @@
         <div class="tno">${esc(nomeT(T1))}${T1.ini != null ? ` <small>expediente ${expTxt(T1)}</small>` : ''}</div>
         <div class="sub">${wd}, ${data} · ${estado(T1)} · emitido em ${ger}</div>` });
       secao(T1, D, RS, todos, true).forEach(b => B.push(b));
-      B.push(fonte);
+      if (!PREF) B.push(fonte);
       return B;
     }
     // dia completo: resumo por turno e uma seção por turno
@@ -491,6 +492,14 @@
     GR.forEach(T => { const N = numeros(T.S, T, RS, jor); ND.ex.push(...N.ex); ND.hes.push(...N.hes); ND.heTot += N.heTot; T.N = N; });
     ND.heMed = ND.ex.length ? ND.heTot / ND.ex.length : null;
     if (PESA) { const NT = numeros(todos, null, RS, jor); Object.assign(ND, { pes: NT.pes, peso: NT.peso, aguard: NT.aguard, nSaiu: NT.F.length, pvKg: NT.pvKg, pvN: NT.pvN }); }   // o peso do dia soma todas as pesagens, inclusive das rotas não programadas
+    if (PREF) {   // prefeitura: cada turno com a tabela dos setores e o mapa, um depois do outro
+      GR.forEach((T, i) => {
+        if (i) B.push({ quebra: true, ctx: nomeT(T) });
+        B.push({ html: `<div class="tsec"><div class="tag">Fechamento por turno</div><div class="tno">${esc(nomeT(T))}${T.ini != null ? ` <small>expediente ${expTxt(T)}</small>` : ''}</div>${i ? `<div class="sub">${esc(CX.n)} · ${wd}, ${data} · ${estado(T)}</div>` : ''}</div>` });
+        secao(T, D, RS, todos, false).forEach(b => B.push(b));
+      });
+      return B;
+    }
     B.push({ html: `<h2>O dia na cidade</h2>${cartoes(ND, fechadoDia, null)}` });
     const pc = v => v == null ? '—' : n0(v) + '%';
     const lin = PREF ? GR.map(T => { const N = T.N; return `<tr><td><b>${esc(T.n)}</b>${T.ini != null ? `<br><small>${expTxt(T)}</small>` : ''}</td><td class="n">${T.S.length}</td><td class="n">${N.naos.length || '—'}</td><td class="n"><b>${pc(N.med)}</b></td><td class="n">${N.conc.length}</td><td class="n">${N.baixo.length || '—'}</td><td class="n">${N.inc.length || '—'}</td>${PESA ? `<td class="n">${N.peso ? `${ton(N.peso)}<br><small>${N.pes.length} ${pl(N.pes.length, 'rota', 'rotas')}</small>` : '—'}</td>` : ''}</tr>`; })
