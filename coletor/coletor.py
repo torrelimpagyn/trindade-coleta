@@ -214,10 +214,29 @@ def falha(msg):
 
 
 # ---------------------------------------------------------------- INLOG
+LOGIN_RECUSADO = os.path.join(CACHE, "login_recusado.json")   # logins recusados seguidos (para não bloquear o usuário na INLOG)
+
+
+def mensagem_login(html):
+    """O aviso que a INLOG mostra na tela de login (senha inválida, expirada, usuário bloqueado...), sem nenhum dado nosso."""
+    m = re.search(r'class="[^"]*(?:validation-summary-errors|field-validation-error|text-danger|alert-danger|alert-warning)[^"]*"[^>]*>(.*?)</(?:div|span|ul|p)>', html, re.S)
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", m.group(1))).strip() if m else ""
+    return t[:120]
+
+
 def entrar():
     u, p = os.environ.get("INLOG_USUARIO"), os.environ.get("INLOG_SENHA")
     if not u or not p:
         falha("cadastre os secrets INLOG_USUARIO e INLOG_SENHA")
+    try:
+        rec = json.load(open(LOGIN_RECUSADO))
+    except Exception:
+        rec = {"n": 0, "t": 0}
+    if rec.get("n"):   # login recusado nas últimas tentativas: espaça as novas (5, 10, 20 e depois 30 min)
+        espera = min(30, 5 * 2 ** (rec["n"] - 1)) * 60
+        if time.time() - rec["t"] < espera - 30:
+            prox = dt.datetime.fromtimestamp(rec["t"] + espera, TZ).strftime("%H:%M")
+            falha("login recusado pela INLOG %d vez(es) seguidas; nova tentativa às %s (confira usuário e senha)" % (rec["n"], prox))
     s = requests.Session()
     s.headers["User-Agent"] = "Mozilla/5.0 (coletor-trindade)"
     r = s.get(LOGIN, timeout=60)
@@ -228,7 +247,15 @@ def entrar():
              "UsuarioAutenticador": "", "UrlAutenticador": "", "EsqueceuSenha": "False", "entrar": "Entrar"}
     r = s.post(LOGIN, data=dados, timeout=60, allow_redirects=True)
     if "name=\"Password\"" in r.text and "Account/Login" in r.url:
-        falha("login recusado pela INLOG (confira usuário e senha)")
+        aviso = mensagem_login(r.text)
+        os.makedirs(CACHE, exist_ok=True)
+        json.dump({"n": rec.get("n", 0) + 1, "t": time.time()}, open(LOGIN_RECUSADO, "w"))
+        falha("login recusado pela INLOG (confira usuário e senha)" + (" · aviso da INLOG: " + aviso if aviso else ""))
+    if rec.get("n"):
+        try:
+            os.remove(LOGIN_RECUSADO)
+        except OSError:
+            pass
     return s
 
 
