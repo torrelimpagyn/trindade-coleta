@@ -58,6 +58,7 @@ jobs:
           path: docs
       - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
         if: steps.hora.outputs.fora != '1'
+        continue-on-error: true   # se a publicação do site falhar (erro passageiro do GitHub), a coleta segue mesmo assim
       - name: Coletar dados da INLOG (a cada 5 min)
         run: |
           publicar() {
