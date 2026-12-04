@@ -228,7 +228,7 @@
   }
 
   // ------------------------------------------------------------ mapa (setores do turno em cor; os demais em cinza claro)
-  function mapa(S, todos, rot = true) {
+  function mapa(S, todos, rot = true) {   // prefeitura: o rótulo leva só o nome da rota (sem o percentual)
     const P = todos.filter(s => (s.ring || []).length), dest = new Set(S.map(s => s.s));
     const pts = P.flatMap(s => s.ring.flat());
     if (!pts.length || !S.some(s => (s.ring || []).length)) return '';
@@ -246,7 +246,7 @@
       const r0 = s.ring.reduce((a, r) => r.length > a.length ? r : a, []);
       const cx = X(r0.reduce((a, p) => a + p[1], 0) / r0.length), cy = Y(r0.reduce((a, p) => a + p[0], 0) / r0.length);
       const lx = r0.map(p => X(p[1])), ly = r0.map(p => Y(p[0])), grande = Math.max(...lx) - Math.min(...lx) > 46 && Math.max(...ly) - Math.min(...ly) > 30;
-      if (rot) t += `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" font-size="${grande ? 11 : 9}" font-weight="700" fill="#14231c" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(s.s)}${grande ? `<tspan x="${cx.toFixed(1)}" dy="12" font-size="10" font-weight="600">${saiu(s) ? n0(pg(s)) + '%' : '—'}</tspan>` : ''}</text>`;
+      if (rot) t += `<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" font-size="${grande ? 11 : 9}" font-weight="700" fill="#14231c" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(s.s)}${grande && !PREF ? `<tspan x="${cx.toFixed(1)}" dy="12" font-size="10" font-weight="600">${saiu(s) ? n0(pg(s)) + '%' : '—'}</tspan>` : ''}</text>`;
     });
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;background:#f3f6f4;border-radius:6px">${g0}${g}${t}</svg>`;
   }
