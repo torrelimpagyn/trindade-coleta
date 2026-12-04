@@ -1,7 +1,7 @@
 // Relatório do fechamento (uma cidade), no papel timbrado da Quebec Ambiental (Planejamento e Controle).
 // Duas versões: interna (completa) e para a prefeitura (só a tabela dos setores e o mapa de cada turno).
 // Nas duas vale o maior percentual entre o rastreio e a INLOG, sem dizer de onde veio. Fechamento do dia completo (resumo e uma seção por turno) ou de um turno só; folhas A4 com a barra verde e a logo.
-// Baixa como imagem, compartilha ou imprime/salva em PDF. Usa os dados do dia abertos no painel (D) e,
+// Baixa como imagem, compartilha ou imprime/salva em PDF; a versão da prefeitura também sai em Word (.docx) para editar. Usa os dados do dia abertos no painel (D) e,
 // quando existem, as funções do index.html (stK: status pelo rastreio; TLAB).
 (function () {
   const LOGO = 'data:image/webp;base64,' +
@@ -629,6 +629,144 @@
     finally { es.style.zoom = z; }
   }
 
+  // ------------------------------------------------------------ Word (.docx) da versão da prefeitura: textos e tabelas editáveis, mapa do turno como imagem
+  // Gerado aqui mesmo no navegador (nada sai do aparelho): papel timbrado (barra verde e logo), uma seção por turno com o nome no cabeçalho.
+  const XE = t => String(t == null ? '' : t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = u => { let c = 0xffffffff; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  function zipar(arqs) {   // .zip sem compressão (o Word abre normalmente): [[nome, texto ou bytes], ...]
+    const te = new TextEncoder(), loc = [], cen = [], d = new Date();
+    const dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    let pos = 0;
+    arqs.forEach(([nome, dado]) => {
+      const n = te.encode(nome), u = typeof dado === 'string' ? te.encode(dado) : dado, c = crc32(u);
+      const h = new DataView(new ArrayBuffer(30)), g = new DataView(new ArrayBuffer(46));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(10, tm, true); h.setUint16(12, dt, true);
+      h.setUint32(14, c, true); h.setUint32(18, u.length, true); h.setUint32(22, u.length, true); h.setUint16(26, n.length, true);
+      g.setUint32(0, 0x02014b50, true); g.setUint16(4, 20, true); g.setUint16(6, 20, true); g.setUint16(8, 0x0800, true); g.setUint16(12, tm, true); g.setUint16(14, dt, true);
+      g.setUint32(16, c, true); g.setUint32(20, u.length, true); g.setUint32(24, u.length, true); g.setUint16(28, n.length, true); g.setUint32(42, pos, true);
+      loc.push(h.buffer, n, u); cen.push(g.buffer, n); pos += 30 + n.length + u.length;
+    });
+    const tam = cen.reduce((a, x) => a + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, arqs.length, true); e.setUint16(10, arqs.length, true); e.setUint32(12, tam, true); e.setUint32(16, pos, true);
+    return new Blob(loc.concat(cen, [e.buffer]), { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  }
+  const pngDe = (src, w, h, fundo) => new Promise((ok, er) => {   // imagem (SVG, WebP...) desenhada num canvas e salva em PNG (o Word não lê WebP nem SVG antigo)
+    const i = new Image();
+    i.onload = () => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); if (fundo) { x.fillStyle = fundo; x.fillRect(0, 0, w, h); }
+      x.drawImage(i, 0, 0, w, h);
+      c.toBlob(b => b ? b.arrayBuffer().then(a => ok(new Uint8Array(a)), er) : er(new Error('png')), 'image/png');
+    };
+    i.onerror = () => er(new Error('imagem'));
+    i.src = src;
+  });
+  const NSW = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  const XH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const RT = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+  const wR = (t, o = {}) => `<w:r><w:rPr>${o.b ? '<w:b/><w:bCs/>' : ''}${o.caps ? '<w:caps/>' : ''}${o.c ? `<w:color w:val="${o.c}"/>` : ''}${o.sp ? `<w:spacing w:val="${o.sp}"/>` : ''}${o.sz ? `<w:sz w:val="${o.sz}"/><w:szCs w:val="${o.sz}"/>` : ''}${o.shd ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.shd}"/>` : ''}</w:rPr><w:t xml:space="preserve">${XE(t)}</w:t></w:r>`;
+  const wP = (runs, o = {}) => `<w:p><w:pPr>${o.st ? `<w:pStyle w:val="${o.st}"/>` : ''}${o.kn ? '<w:keepNext/>' : ''}${o.bl || o.bb ? `<w:pBdr>${o.bl ? `<w:left w:val="single" w:sz="36" w:space="6" w:color="${o.bl}"/>` : ''}${o.bb ? `<w:bottom w:val="single" w:sz="4" w:space="3" w:color="${o.bb}"/>` : ''}</w:pBdr>` : ''}<w:spacing w:before="${o.a || 0}" w:after="${o.d || 0}"/>${o.ind ? `<w:ind w:left="${o.ind}"/>` : ''}${o.jc ? `<w:jc w:val="${o.jc}"/>` : ''}${o.rsz ? `<w:rPr><w:sz w:val="${o.rsz}"/><w:szCs w:val="${o.rsz}"/></w:rPr>` : ''}${o.sect || ''}</w:pPr>${runs || ''}</w:p>`;
+  const wPic = (rid, id, cx, cy, nome) => `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${nome}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>`;
+  const wImg = (rid, id, cx, cy, nome) => `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${id}" name="${nome}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>${wPic(rid, id, cx, cy, nome)}</wp:inline></w:drawing></w:r>`;
+  const wFixa = (rid, id, x, y, cx, cy, nome) => `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${id}" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>${x}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${y}</wp:posOffset></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="${nome}"/><wp:cNvGraphicFramePr/>${wPic(rid, id, cx, cy, nome)}</wp:anchor></w:drawing></w:r>`;
+  async function word(D, CX, GR, sel) {
+    const LW = 9416, PX = 9525;   // largura útil da folha (twips) e EMU por pixel da folha do site (794 px = 210 mm)
+    const [y, mo, da] = D.dia.split('-'), wd = WD[new Date(+y, mo - 1, +da).getDay()], data = `${da}/${mo}/${y}`;
+    const ag = new Date(), p2 = v => String(v).padStart(2, '0'), ger = `${p2(ag.getDate())}/${p2(ag.getMonth() + 1)}/${ag.getFullYear()} ${p2(ag.getHours())}:${p2(ag.getMinutes())}`;
+    const estado = T => D.at === 'final' ? 'dia encerrado' : T && T.fechado ? 'turno encerrado' : 'parcial até ' + D.at;
+    const hx = c => String(c).replace('#', '').toUpperCase();
+    const ctx0 = `Fechamento da coleta · ${CX.n} · ${data}`;
+    let nid = 0;
+    const arqs = [], rels = [], tipos = [];
+    const rel = (tipo, alvo) => { const r = 'rId' + (rels.length + 1); rels.push(`<Relationship Id="${r}" Type="${RT}${tipo}" Target="${alvo}"/>`); return r; };
+    const relsXml = L => `${XH}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${L.join('')}</Relationships>`;
+    rel('styles', 'styles.xml'); rel('settings', 'settings.xml');
+    // papel timbrado: barra verde à esquerda (cabeçalho) e logo embaixo à direita (rodapé), as duas atrás do texto
+    const barra = await pngDe('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${VERDE}"/></svg>`), 8, 8);
+    const logo = await pngDe(LOGO, 260, 296);
+    arqs.push(['word/media/barra.png', barra], ['word/media/logo.png', logo]);
+    const LCX = 138 * PX, LCY = Math.round(LCX * 296 / 260);
+    const fixaBarra = () => wFixa('rId1', ++nid, 0, 0, 42 * PX, 10692000, 'Barra');
+    const fixaLogo = () => wFixa('rId1', ++nid, (794 - 38 - 138) * PX, (1123 - 30) * PX - LCY, LCX, LCY, 'Quebec Ambiental');
+    const parte = (nome, xml, alvo) => { arqs.push(['word/' + nome, xml], ['word/_rels/' + nome + '.rels', relsXml([`<Relationship Id="rId1" Type="${RT}image" Target="media/${alvo}"/>`])]); tipos.push(nome); };
+    const cab = (nome, txt) => { parte(nome, `${XH}<w:hdr ${NSW}>${wP(fixaBarra() + (txt ? wR(txt, { sz: 16, c: '7A7A74' }) : ''), txt ? { bb: 'E3E3DE' } : {})}</w:hdr>`, 'barra.png'); return rel('header', nome); };
+    const pe = { sz: 15, c: '9A9A94' }, campo = ins => `<w:fldSimple w:instr=" ${ins} ">${wR('1', pe)}</w:fldSimple>`;
+    const rod = nome => { parte(nome, `${XH}<w:ftr ${NSW}>${wP(fixaLogo() + wR('Página ', pe) + campo('PAGE') + wR(' de ', pe) + campo('NUMPAGES'))}</w:ftr>`, 'logo.png'); return rel('footer', nome); };
+    const H1 = cab('header1.xml', ''), F1 = rod('footer1.xml'), F2 = rod('footer2.xml');
+    const secao = (hd, prim) => `<w:sectPr>${prim ? `<w:headerReference w:type="first" r:id="${H1}"/>` : ''}<w:headerReference w:type="default" r:id="${hd}"/>${prim ? `<w:footerReference w:type="first" r:id="${F2}"/>` : ''}<w:footerReference w:type="default" r:id="${F1}"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="900" w:right="795" w:bottom="2970" w:left="1695" w:header="390" w:footer="450" w:gutter="0"/><w:cols w:space="708"/>${prim ? '<w:titlePg/>' : ''}</w:sectPr>`;
+    // blocos do texto
+    const tag = t => wP(wR(' ' + t + ' ', { caps: true, c: 'FFFFFF', sp: 9, sz: 15, shd: '1F5F45' }), { d: 135 });
+    const tno = (T, g) => wP(wR(nomeT(T), { b: true, sz: g ? 36 : 32 }) + (T.ini != null ? wR('   expediente ' + expTxt(T), { sz: 19, c: '52514E' }) : ''), { bl: '8DC62B', ind: 170, a: 60, d: 30, kn: true });
+    const sub = t => wP(wR(t, { c: '52514E' }), { d: 180 });
+    const h2 = t => wP(wR(t), { st: 'Ttulo2' });
+    const cel = (xml, w, f) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${f ? `<w:shd w:val="clear" w:color="auto" w:fill="${f}"/>` : ''}</w:tcPr>${xml}</w:tc>`;
+    function tabela(cabs, linhas, larg, dir) {
+      const p = (r, j) => wP(r, { jc: dir.includes(j) ? 'right' : null, ind: j === 3 ? 140 : 0 });   // Situação afastada da Conclusão (alinhada à direita)
+      const th = cabs.map((t, j) => cel(p(wR(t, { b: true, c: 'FFFFFF', sz: 16 }), j), larg[j], '1F5F45')).join('');
+      const tr = linhas.map(l => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${l.map((c, j) => cel([].concat(c).map(r => p(r, j)).join(''), larg[j])).join('')}</w:tr>`).join('');
+      const bd = `<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="DEDED8"/><w:right w:val="nil"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="DEDED8"/><w:insideV w:val="nil"/></w:tblBorders>`;
+      return `<w:tbl><w:tblPr><w:tblW w:w="${LW}" w:type="dxa"/>${bd}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="75" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="75" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${larg.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid><w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${th}</w:tr>${tr}</w:tbl>`;
+    }
+    const tx = (t, o) => wR(t, Object.assign({ sz: 17 }, o));
+    const linha = s => {
+      const L = [wR('■ ', { c: hx(cor(s)), sz: 17 }) + tx(s.s, { b: true }), tx((s.veic || []).join(', ') || '—'), tx(saiu(s) ? n0(pg(s)) + '%' : '—', { b: true }), tx(situ(s) || '—'),
+        tx(s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—')];
+      if (PESA) L.push(pviag(s).length ? pviag(s).map(p => tx(ton(p[1])) + (p[0] ? wR('  ' + p[0], { sz: 15, c: '6B6A65' }) : '')) : tx('—'));
+      return L;
+    };
+    const legenda = wP([['4FB37F', '95% ou mais (meta)'], ['E9B44C', '80 a 94%'], ['E06B62', 'abaixo de 80%'], ['C9D0CC', 'não saiu'], ['B4BEB8', 'outro turno', '□']]
+      .map(([c, t, ch]) => wR((ch || '■') + ' ', { c, sz: 16 }) + wR(t + '      ', { sz: 16, c: '52514E' })).join(''), { a: 60 });
+    let nm = 0;
+    async function mapaImg(T) {   // mapa do turno (o mesmo do relatório) em PNG, na largura da folha
+      const m = mapa(T.S, D.S);
+      if (!m) return '';
+      const svg = m.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" font-family="Calibri,Carlito,'Segoe UI',Roboto,Arial,sans-serif" `).replace('width="100%"', 'width="700" height="380"');
+      try {
+        const b = await pngDe('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), 2100, 1140, '#f3f6f4');
+        const nome = `mapa${++nm}.png`; arqs.push(['word/media/' + nome, b]);
+        const cx = LW * 635, cy = Math.round(cx * 380 / 700);
+        return wP(wImg(rel('image', 'media/' + nome), ++nid, cx, cy, 'Mapa ' + nomeT(T)), { kn: true });
+      } catch (e) { return ''; }
+    }
+    const larg = PESA ? [1250, 2200, 1150, 1500, 1666, 1650] : [1450, 2766, 1500, 1800, 1900], dir = PESA ? [2, 4, 5] : [2, 4];
+    const cabs = ['Setor', 'Veículo', 'Conclusão', 'Situação', 'Saída – retorno'].concat(PESA ? ['Peso por viagem'] : []);
+    const T1 = GR.find(T => T.k === sel), TT = T1 ? [T1] : GR, corpo = [];
+    corpo.push(tag('Planejamento e Controle'), wP(wR('Fechamento da coleta domiciliar'), { st: 'Ttulo1' }), wP(wR(CX.n, { b: true, sz: 40, c: '1F5F45' }), { a: 30, d: 45 }));
+    if (T1) corpo.push(tno(T1, false));
+    corpo.push(sub(`${wd}, ${data} · ${estado(T1 || null)} · emitido em ${ger}`));
+    let hd = cab('header2.xml', ctx0), prim = true, nh = 2;
+    for (let i = 0; i < TT.length; i++) {
+      const T = TT[i];
+      if (!T1) {
+        if (i) { corpo.push(wP('', { rsz: 2, sect: secao(hd, prim) })); prim = false; hd = cab(`header${++nh}.xml`, ctx0 + ' · ' + nomeT(T)); }
+        corpo.push(tag('Fechamento por turno'), tno(T, true));
+        if (i) corpo.push(sub(`${CX.n} · ${wd}, ${data} · ${estado(T)}`));
+      }
+      corpo.push(h2('Setores'), tabela(cabs, T.S.map(linha), larg, dir));
+      const mi = await mapaImg(T);
+      if (mi) corpo.push(h2(T.fechado ? 'Como o turno encerrou' : `Como está o turno (até ${D.at})`), mi, legenda);
+    }
+    corpo.push(wP('', { rsz: 2 }));
+    const doc = `${XH}<w:document ${NSW}><w:body>${corpo.join('')}${secao(hd, prim)}</w:body></w:document>`;
+    const estilos = `${XH}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:color w:val="1D1D1B"/><w:sz w:val="19"/><w:szCs w:val="19"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>`
+      + `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>`
+      + `<w:style w:type="paragraph" w:styleId="Ttulo1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:bCs/><w:color w:val="1F5F45"/><w:sz w:val="33"/><w:szCs w:val="33"/></w:rPr></w:style>`
+      + `<w:style w:type="paragraph" w:styleId="Ttulo2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:unhideWhenUsed/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="210" w:after="105"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:bCs/><w:color w:val="1F5F45"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:style>`
+      + `<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:uiPriority w:val="99"/><w:semiHidden/><w:unhideWhenUsed/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`;
+    const ajustes = `${XH}<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="708"/><w:hyphenationZone w:val="425"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
+    const titulo = `${ctx0}${T1 ? ' · ' + nomeT(T1) : ''} · Prefeitura`;
+    const nucleo = `${XH}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${XE(titulo)}</dc:title><dc:creator>Quebec Ambiental · Planejamento e Controle</dc:creator><dc:language>pt-BR</dc:language><dcterms:created xsi:type="dcterms:W3CDTF">${ag.toISOString().replace(/\.\d+Z$/, 'Z')}</dcterms:created></cp:coreProperties>`;
+    const CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.';
+    const tiposXml = `${XH}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>`
+      + `<Override PartName="/word/document.xml" ContentType="${CT}document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${CT}styles+xml"/><Override PartName="/word/settings.xml" ContentType="${CT}settings+xml"/>`
+      + tipos.map(n => `<Override PartName="/word/${n}" ContentType="${CT}${n.startsWith('header') ? 'header' : 'footer'}+xml"/>`).join('')
+      + `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
+    return zipar([['[Content_Types].xml', tiposXml],
+      ['_rels/.rels', relsXml([`<Relationship Id="rId1" Type="${RT}officeDocument" Target="word/document.xml"/>`, `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>`])],
+      ['docProps/core.xml', nucleo], ['word/document.xml', doc], ['word/_rels/document.xml.rels', relsXml(rels)], ['word/styles.xml', estilos], ['word/settings.xml', ajustes]].concat(arqs));
+  }
+
   window.relatorio = async function (D, CX) {
     if (!D || !D.S) return;
     DA = D.aterro || null;
@@ -638,7 +776,7 @@
     let el = document.getElementById('rel'); if (el) el.remove();
     el = document.createElement('div'); el.id = 'rel';
     const share = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] }));
-    el.innerHTML = `<div class="bar2"><div class="ver"><span>Versão:</span><button data-p="0">Interna (completa)</button><button data-p="1">Para a prefeitura</button></div><div class="tur"></div><button id="rlImg">⬇ Baixar imagem</button>${share ? '<button id="rlSh">Compartilhar</button>' : ''}<button id="rlPr" class="sec2">Imprimir / PDF</button><button id="rlX" class="sec2">Fechar</button></div><div class="msg">Preparando o relatório…</div><div class="esc"><div class="pgs"></div></div>`;
+    el.innerHTML = `<div class="bar2"><div class="ver"><span>Versão:</span><button data-p="0">Interna (completa)</button><button data-p="1">Para a prefeitura</button></div><div class="tur"></div><button id="rlImg">⬇ Baixar imagem</button><button id="rlDoc">⬇ Word (editável)</button>${share ? '<button id="rlSh">Compartilhar</button>' : ''}<button id="rlPr" class="sec2">Imprimir / PDF</button><button id="rlX" class="sec2">Fechar</button></div><div class="msg">Preparando o relatório…</div><div class="esc"><div class="pgs"></div></div>`;
     document.body.appendChild(el); document.body.style.overflow = 'hidden';
     const fechar = () => { el.remove(); document.body.style.overflow = ''; window.removeEventListener('resize', ajusta); };
     el.querySelector('#rlX').onclick = fechar;
@@ -664,6 +802,7 @@
       paginar(blocos(D, CX, RS, GR, sel), pgs, `Fechamento da coleta · ${CX.n} · ${da}/${mo}/${y}`);
       el.querySelectorAll('.tur button').forEach(b => b.classList.toggle('on', b.dataset.t === sel));
       el.querySelectorAll('.ver button').forEach(b => b.classList.toggle('on', (b.dataset.p === '1') === PREF));
+      el.querySelector('#rlDoc').style.display = PREF ? '' : 'none';   // Word: só a versão da prefeitura
       el.scrollTop = 0;
     };
     const tur = el.querySelector('.tur');
@@ -678,7 +817,10 @@
     el.querySelector('#rlPr').onclick = async () => { await prontas(); window.print(); };
     const ocupado = (b, f) => async () => { const t = b.textContent; b.disabled = true; b.textContent = 'Gerando…'; try { await f(); b.textContent = t; } catch (e) { b.textContent = 'Erro ao gerar'; setTimeout(() => { b.textContent = t; }, 4000); } b.disabled = false; };
     const bi = el.querySelector('#rlImg');
-    bi.onclick = ocupado(bi, async () => { await prontas(); const b = await imagem(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nome(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+    const baixa = (b, n) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+    bi.onclick = ocupado(bi, async () => { await prontas(); baixa(await imagem(), nome()); });
+    const bd = el.querySelector('#rlDoc');
+    bd.onclick = ocupado(bd, async () => baixa(await word(D, CX, GR, sel), nome().replace(/\.png$/, '.docx')));
     const bs = el.querySelector('#rlSh');
     if (bs) bs.onclick = ocupado(bs, async () => { await prontas(); const b = await imagem(); const f = new File([b], nome(), { type: 'image/png' }); try { await navigator.share({ files: [f], title: `Fechamento da coleta · ${CX.n}` }); } catch (e) { if (e.name !== 'AbortError') throw e; } });
     carregaLib().catch(() => {});
