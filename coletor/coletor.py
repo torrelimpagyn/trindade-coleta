@@ -1346,10 +1346,10 @@ def montar(s, dia, cad, at):
     prio = {"ATIVO": 0, "EXECUTADO": 1, "AGUARDANDO": 2}
     pesos = pesos_grade(linhas)   # pesagem da balança lançada na INLOG, somando os caminhões do setor
     try:
-        pdia = pesagens(s, linhas) or {}   # e o peso de cada viagem (uma pesagem por descarga no aterro)
+        pviag = pesagens(s, linhas) or {}   # e o peso de cada viagem (uma pesagem por descarga no aterro)
     except Exception as e:
         print("  pesagem por viagem falhou:", type(e).__name__)
-        pdia = {}
+        pviag = {}
     melhor, veics = {}, {}
     for x in linhas:
         cod = codigo(x.get("Setor"))
@@ -1409,8 +1409,8 @@ def montar(s, dia, cad, at):
              "ring": [[[round(a, 5), round(b, 5)] for a, b in dec(r)] for r in info.get("aneis", [])] if info else [r for r in aneis.get(str(x.get("CodigoSetor")), []) if len(r) > 2]}
         if cod in pesos:
             o["peso"], o["pv"] = pesos[cod]["kg"], pesos[cod]["pv"]
-            if pdia.get(cod):
-                o["pd"] = pdia[cod]   # [[hora, kg, caminhão], ...]
+            if pviag.get(cod):   # (pdia é outra coisa aqui: o percentual do registro do dia)
+                o["pd"] = pviag[cod]   # [[hora, kg, caminhão], ...]
         if not norm(x.get("Turno") or "") and turno_no_nome(x):
             o["fp"] = 1   # a grade traz o setor sem turno: ele não está na programação deste dia (repasse ou controle aberto no setor errado)
         pontos, t0, t1, trilhas, km_pt, trv = [], None, None, {}, {}, {}
@@ -2016,7 +2016,8 @@ def proximo_dia_antigo(idx, dia, feitos):
     for k in range(1, CID.get("dias_busca", DIAS_BUSCA) + 1):
         d = (dt.date.fromisoformat(dia) - dt.timedelta(days=k)).isoformat()
         v = idx["dias"].get(d)
-        if isinstance(v, dict) and v.get("s") in ("vazio", "final") and (v.get("v", 1) >= versao() or k > REFAZ_DIAS.get(int(v.get("v", 1)), 10 ** 6)):   # versões antigas (e dias vazios antigos) são refeitas
+        if isinstance(v, dict) and v.get("s") in ("vazio", "final") and (v.get("v", 1) >= versao() or k > REFAZ_DIAS.get(int(v.get("v", 1)), 10 ** 6)) \
+                and not (v.get("e") and not v.get("re") and k <= 10):   # versões antigas são refeitas; dia que falhou: mais uma tentativa
             continue
         return d
     return None
@@ -2175,7 +2176,7 @@ def main():
                 ant = idx["dias"].get(d)
                 t = (ant.get("t", 0) if isinstance(ant, dict) else 0) + 1
                 print("dia", d, "falhou (%d):" % t, e)
-                idx["dias"][d] = {"s": "vazio", "v": versao(), "e": str(e)[:120]} if t >= 3 else {"s": "erro", "t": t}
+                idx["dias"][d] = {"s": "vazio", "v": versao(), "e": str(e)[:120], "re": 1} if t >= 3 else {"s": "erro", "t": t, "re": 1}
             salvar_indice(idx, dia)
     try:
         alertas(s)   # por último: o arquivo sai com os alertas mais novos
