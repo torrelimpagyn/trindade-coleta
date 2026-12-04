@@ -1,5 +1,5 @@
 // Relatório do fechamento (uma cidade), no papel timbrado da Quebec Ambiental (Planejamento e Controle).
-// Duas versões: interna (completa) e para a prefeitura (só a tabela dos setores e o mapa de cada turno).
+// Duas versões: interna (completa) e para a prefeitura (só a tabela dos setores e o mapa de cada turno, sem os setores não programados).
 // Nas duas vale o maior percentual entre o rastreio e a INLOG, sem dizer de onde veio. Fechamento do dia completo (resumo e uma seção por turno) ou de um turno só; folhas A4 com a barra verde e a logo.
 // Baixa como imagem, compartilha ou imprime/salva em PDF; a versão da prefeitura também sai em Word (.docx) para editar. Usa os dados do dia abertos no painel (D) e,
 // quando existem, as funções do index.html (stK: status pelo rastreio; TLAB).
@@ -471,7 +471,7 @@
     const [y, mo, da] = D.dia.split('-'), wd = WD[new Date(+y, mo - 1, +da).getDay()], data = `${da}/${mo}/${y}`;
     const agora = new Date(), p2 = v => String(v).padStart(2, '0');
     const ger = `${p2(agora.getDate())}/${p2(agora.getMonth() + 1)}/${agora.getFullYear()} ${p2(agora.getHours())}:${p2(agora.getMinutes())}`;
-    const todos = D.S, jor = D.jornada || 440, fechadoDia = D.at === 'final', B = [];
+    const todos = PREF ? D.S.filter(s => !s.fp) : D.S, jor = D.jornada || 440, fechadoDia = D.at === 'final', B = [];   // prefeitura: só os setores programados (também no mapa)
     const estado = T => fechadoDia ? 'dia encerrado' : T && T.fechado ? 'turno encerrado' : 'parcial até ' + esc(D.at);
     const fonte = { html: PREF ? `<div class="ft">Fonte: rastreamento GPS dos caminhões e sistema INLOG · Quebec Ambiental · Planejamento e Controle</div>` : `<div class="ft">Fonte: INLOG (setores e rastreamento GPS dos caminhões) · Torre de Controle · torrelimpagyn.github.io/trindade-coleta</div>` };
     const T1 = GR.find(T => T.k === sel);
@@ -493,6 +493,7 @@
     ND.heMed = ND.ex.length ? ND.heTot / ND.ex.length : null;
     if (PESA) { const NT = numeros(todos, null, RS, jor); Object.assign(ND, { pes: NT.pes, peso: NT.peso, aguard: NT.aguard, nSaiu: NT.F.length, pvKg: NT.pvKg, pvN: NT.pvN }); }   // o peso do dia soma todas as pesagens, inclusive das rotas não programadas
     if (PREF) {   // prefeitura: cada turno com a tabela dos setores e o mapa, um depois do outro
+      if (!GR.length) B.push({ html: '<div class="ob">Nenhum setor programado neste dia.</div>' });
       GR.forEach((T, i) => {
         if (i) B.push({ quebra: true, ctx: nomeT(T) });
         B.push({ html: `<div class="tsec"><div class="tag">Fechamento por turno</div><div class="tno">${esc(nomeT(T))}${T.ini != null ? ` <small>expediente ${expTxt(T)}</small>` : ''}</div>${i ? `<div class="sub">${esc(CX.n)} · ${wd}, ${data} · ${estado(T)}</div>` : ''}</div>` });
@@ -719,7 +720,7 @@
       .map(([c, t, ch]) => wR((ch || '■') + ' ', { c, sz: 16 }) + wR(t + '      ', { sz: 16, c: '52514E' })).join(''), { a: 60 });
     let nm = 0;
     async function mapaImg(T) {   // mapa do turno (o mesmo do relatório) em PNG, na largura da folha
-      const m = mapa(T.S, D.S);
+      const m = mapa(T.S, D.S.filter(s => !s.fp));   // sem os setores não programados
       if (!m) return '';
       const svg = m.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" font-family="Calibri,Carlito,'Segoe UI',Roboto,Arial,sans-serif" `).replace('width="100%"', 'width="700" height="380"');
       try {
@@ -747,6 +748,7 @@
       const mi = await mapaImg(T);
       if (mi) corpo.push(h2(T.fechado ? 'Como o turno encerrou' : `Como está o turno (até ${D.at})`), mi, legenda);
     }
+    if (!TT.length) corpo.push(wP(wR('Nenhum setor programado neste dia.', { c: '6B6A65' }), { a: 120 }));
     corpo.push(wP('', { rsz: 2 }));
     const doc = `${XH}<w:document ${NSW}><w:body>${corpo.join('')}${secao(hd, prim)}</w:body></w:document>`;
     const estilos = `${XH}<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:color w:val="1D1D1B"/><w:sz w:val="19"/><w:szCs w:val="19"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>`
@@ -796,19 +798,25 @@
       } catch (e) { }
     }));
     const [y, mo, da] = D.dia.split('-');
-    let sel = GR.length === 1 ? GR[0].k : '';
+    const grp = () => PREF ? GR.filter(T => T.k !== 'FP') : GR;   // prefeitura: sem a seção "Não programados"
+    let escolha = '', sel = '';
+    const tur = el.querySelector('.tur');
+    const botoes = G => {   // turnos para escolher (mudam com a versão)
+      const reais = G.filter(T => T.k !== 'X');
+      tur.innerHTML = reais.length > 1 ? `<span>Fechamento:</span><button data-t="">Dia completo</button>${reais.map(T => `<button data-t="${esc(T.k)}">${esc(T.n)}${T.ini != null ? ' · ' + expTxt(T) : ''}</button>`).join('')}` : '';
+      tur.querySelectorAll('button').forEach(b => { b.onclick = () => { escolha = b.dataset.t; desenha(); }; });
+    };
     const desenha = () => {
+      const G = grp();
+      sel = G.length === 1 ? G[0].k : G.some(T => T.k === escolha) ? escolha : '';
+      botoes(G);
       pgs.innerHTML = '';
-      paginar(blocos(D, CX, RS, GR, sel), pgs, `Fechamento da coleta · ${CX.n} · ${da}/${mo}/${y}`);
+      paginar(blocos(D, CX, RS, G, sel), pgs, `Fechamento da coleta · ${CX.n} · ${da}/${mo}/${y}`);
       el.querySelectorAll('.tur button').forEach(b => b.classList.toggle('on', b.dataset.t === sel));
       el.querySelectorAll('.ver button').forEach(b => b.classList.toggle('on', (b.dataset.p === '1') === PREF));
       el.querySelector('#rlDoc').style.display = PREF ? '' : 'none';   // Word: só a versão da prefeitura
       el.scrollTop = 0;
     };
-    const tur = el.querySelector('.tur');
-    const reais = GR.filter(T => T.k !== 'X');
-    tur.innerHTML = reais.length > 1 ? `<span>Fechamento:</span><button data-t="">Dia completo</button>${reais.map(T => `<button data-t="${esc(T.k)}">${esc(T.n)}${T.ini != null ? ' · ' + expTxt(T) : ''}</button>`).join('')}` : '';
-    tur.querySelectorAll('button').forEach(b => { b.onclick = () => { sel = b.dataset.t; desenha(); }; });
     el.querySelectorAll('.ver button').forEach(b => { b.onclick = () => { PREF = b.dataset.p === '1'; try { localStorage.setItem('tc_rel_ver', PREF ? 'p' : 'i'); } catch (e) { } desenha(); }; });
     desenha();
     el.querySelector('.msg').remove();
@@ -820,7 +828,7 @@
     const baixa = (b, n) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
     bi.onclick = ocupado(bi, async () => { await prontas(); baixa(await imagem(), nome()); });
     const bd = el.querySelector('#rlDoc');
-    bd.onclick = ocupado(bd, async () => baixa(await word(D, CX, GR, sel), nome().replace(/\.png$/, '.docx')));
+    bd.onclick = ocupado(bd, async () => baixa(await word(D, CX, grp(), sel), nome().replace(/\.png$/, '.docx')));
     const bs = el.querySelector('#rlSh');
     if (bs) bs.onclick = ocupado(bs, async () => { await prontas(); const b = await imagem(); const f = new File([b], nome(), { type: 'image/png' }); try { await navigator.share({ files: [f], title: `Fechamento da coleta · ${CX.n}` }); } catch (e) { if (e.name !== 'AbortError') throw e; } });
     carregaLib().catch(() => {});
