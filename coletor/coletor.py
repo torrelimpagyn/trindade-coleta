@@ -1054,6 +1054,23 @@ def ruas_faltando(amostra, raio=25, minimo=40):
 
 
 # ---------------------------------------------------------------- garagem
+def saida_setor(sai):
+    """Saída e retorno à garagem do setor pelos rastreios dos controles: [(saída, retorno, 1º ponto, veículo), ...], um por
+    caminhão. A saída é a do 1º caminhão a sair. Se um caminhão já rodava antes dela com o rastreio começando fora da
+    garagem (ex.: Trindade 2004 em 07/12: AR-003 abriu o controle às 05:22 longe da garagem e o TD-05 só saiu às 11:03),
+    a saída dele não está nesse rastreio: o setor fica sem saída aqui e o histórico completo do caminhão (garagem_hist)
+    acha a saída verdadeira. Antes valia a saída do TD-05 (11:03), que depois era descartada por ser posterior à entrada
+    no setor, e o card ficava sem saída. Devolve (saída, retorno, 1º ponto do GPS), em HH:MM."""
+    com = sorted([x for x in sai if x[0]], key=lambda x: x[0])
+    antes = [x for x in sai if not x[0] and x[2] and com and x[2] < com[0][0]]
+    if com and not antes:
+        vs = [x[1] for x in sai]   # retorno só quando todos os caminhões que rodaram no setor voltaram à garagem
+        return com[0][0].strftime("%H:%M"), (max(vs).strftime("%H:%M") if vs and all(vs) else None), None
+    if sai:
+        return None, None, min(x[2] for x in sai if x[2]).strftime("%H:%M")   # GPS já começou fora da garagem
+    return None, None, None
+
+
 def garagem(trilha, gar):
     """Saída e retorno à garagem a partir do GPS do veículo (lista de (hora, (lat, lon)))."""
     trilha = sorted(trilha)
@@ -1576,13 +1593,11 @@ def montar(s, dia, cad, at):
             if c0:
                 print("   ", cod, v, "1º ponto %s a %d m da garagem" % (c0.strftime("%H:%M"), dist_m(sorted(tr)[0][1], gar)),
                       "· saída", a and a.strftime("%H:%M"), "· retorno", b and b.strftime("%H:%M"))
-        com = sorted([x for x in sai if x[0]], key=lambda x: x[0])
-        if com:
-            o["saida"] = com[0][0].strftime("%H:%M")
-            vs = [x[1] for x in sai]   # retorno só quando todos os caminhões que rodaram no setor voltaram à garagem
-            o["volta"] = max(vs).strftime("%H:%M") if vs and all(vs) else None
-        elif sai:
-            o["rast0"] = min(x[2] for x in sai).strftime("%H:%M")   # GPS já começou fora da garagem
+        sd, vt, r0 = saida_setor(sai)
+        if sd:
+            o["saida"], o["volta"] = sd, vt
+        elif r0:
+            o["rast0"] = r0   # GPS já começou fora da garagem: a saída vem do histórico completo do caminhão (garagem_hist)
         if t0 and t1 and t1 > t0:
             o["vel"] = round(o["dist"] / ((t1 - t0).total_seconds() / 3600), 1)
         o["dist"] = round(o["dist"], 1)
