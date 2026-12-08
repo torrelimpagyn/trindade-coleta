@@ -2028,7 +2028,7 @@ def base_conclusao():
             e = json.load(open(arq_conclusao()))
         else:
             repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-            r = requests.get("https://raw.githubusercontent.com/%s/dados/c/%s/conclusao.enc.json?t=%d" % (repo, slug, time.time()), timeout=30)
+            r = requests.get("https://raw.githubusercontent.com/%s/dados/c/%s/conclusao.enc.json?t=%d" % (repo, slug, time.time()), timeout=15)
             if r.status_code == 200:
                 e = r.json()
     except Exception:
@@ -2042,6 +2042,11 @@ def base_conclusao():
     if not isinstance(C, dict) or C.get("v") != CONCL_V:
         C = {"v": CONCL_V, "d": {}}
     _CONCL[slug] = C
+    if not os.path.exists(arq_conclusao()):   # guarda a cópia local: as próximas execuções deste job não baixam de novo
+        try:
+            criptografar(json.dumps(C, separators=(",", ":")).encode(), arq_conclusao(), True)
+        except Exception:
+            pass
     return C
 
 
@@ -2366,6 +2371,11 @@ def main():
     agora = dt.datetime.now(TZ)
     dia = (agora - dt.timedelta(hours=4)).date().isoformat()   # até 04h ainda conta o dia anterior (turno da noite)
     s = entrar()
+    ET, te = {"login": time.time() - _T0}, time.time()   # duração de cada etapa (só o total vai para o log)
+    def etapa(nome):
+        nonlocal te
+        ET[nome] = ET.get(nome, 0) + time.time() - te
+        te = time.time()
     arq_gps = os.path.join(CACHE, "gpsx.json")
     try:
         GPSX = {k: v for k, v in json.load(open(arq_gps)).items() if k.split("|")[1] >= (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()}
@@ -2378,6 +2388,7 @@ def main():
             hoje_cidade(s, dia, agora)
         except (SystemExit, Exception) as e:   # uma cidade com problema não derruba as outras
             print("cidade", CID["nome"], "falhou:", e)
+    etapa("hoje")
     os.makedirs(CACHE, exist_ok=True)
     json.dump(GPSX, open(arq_gps, "w"))
     try:
@@ -2388,14 +2399,17 @@ def main():
         atualizar_pesos(s, dia)
     except Exception as e:   # o peso nunca derruba a coleta
         print("pesos da balança: falhou (%s)" % type(e).__name__)
+    etapa("pesos")
     try:
         refazer_medias(dia)
     except Exception as e:
         print("médias do calendário: falhou (%s)" % type(e).__name__)
+    etapa("médias")
     try:
         atualizar_conclusao(dia)
     except Exception as e:
         print("horário de conclusão das rotas: falhou (%s)" % type(e).__name__)
+    etapa("conclusão")
     # 2) dias anteriores: fecha o de ontem e completa o histórico aos poucos, em rodízio, enquanto houver tempo
     feitos = {slug: 0 for slug in CIDADES}
     andou = True
@@ -2421,12 +2435,14 @@ def main():
                 print("dia", d, "falhou (%d):" % t, e)
                 idx["dias"][d] = {"s": "vazio", "v": versao(), "e": str(e)[:120], "re": 1} if t >= 3 else {"s": "erro", "t": t, "re": 1}
             salvar_indice(idx, dia)
+    etapa("histórico")
     try:
         alertas(s)   # por último: o arquivo sai com os alertas mais novos
     except Exception as e:   # os alertas nunca derrubam a coleta
         print("alertas: falhou (%s)" % type(e).__name__)
+    etapa("alertas")
     print("tempo total: %.0f s" % (time.time() - _T0), "· setores com apoio pelo GPS: %d · com rastreio completo do caminhão: %d" % tuple(APOIOS),
-          "· turno pelo nome do setor: %d" % TURNOS_NOME[0])
+          "· turno pelo nome do setor: %d" % TURNOS_NOME[0], "· etapas (s): " + ", ".join("%s %.0f" % kv for kv in ET.items()))
 
 
 def chave_de(senha, sal, it):
