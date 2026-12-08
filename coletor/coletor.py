@@ -2092,13 +2092,15 @@ def conclusoes_dia(dados, gar=None):
 
 
 def media_conclusao(C, dia):
-    """Média do horário de conclusão de cada rota nos últimos CONCL_DIAS dias: dos dias em que ela foi concluída (95% ou
-    mais); com menos de 3 desses, de todos os dias em que rodou. {setor: [HH:MM, dias, "c" concluídos | "t" todos]}."""
+    """Média do horário de conclusão de cada rota no mesmo dia da semana do dia de referência (as segundas com as segundas
+    etc.), nos últimos CONCL_DIAS dias: dos dias em que ela foi concluída (95% ou mais); com menos de 3 desses, de todos
+    os dias em que rodou. {setor: [HH:MM, dias, "c" concluídos | "t" todos]}."""
     m24 = lambda hm: int(hm[:2]) * 60 + int(hm[3:5]) + (1440 if hm < "04:00" else 0)   # turno da noite passa da meia-noite
     lim = (dt.date.fromisoformat(dia) - dt.timedelta(days=CONCL_DIAS)).isoformat()
+    sem = dt.date.fromisoformat(dia).weekday()
     por = {}
     for d, sets in C.get("d", {}).items():
-        if not (lim <= d < dia):
+        if not (lim <= d < dia) or dt.date.fromisoformat(d).weekday() != sem:
             continue
         for cod, (h, p) in sets.items():
             por.setdefault(cod, []).append((m24(h), p))
