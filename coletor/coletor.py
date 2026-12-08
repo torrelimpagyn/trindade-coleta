@@ -2003,6 +2003,103 @@ def situacao(v):
     return v.get("s") if isinstance(v, dict) else v
 
 
+# ---------------------------------------------------------------- horário de conclusão de cada rota (média dos últimos 6 meses)
+CONCL_DIAS = 183       # janela da média
+CONCL_LOTE = 40        # dias do histórico abertos por execução para montar a base (o resto fica para as próximas)
+_CONCL = {}            # base de cada cidade já aberta nesta execução
+
+
+def arq_conclusao():
+    """Base com o horário em que cada rota terminou em cada dia (criptografada, publicada no ramo dados)."""
+    return os.path.join(AQUI, "..", "docs", "c", CID["slug"], "conclusao.enc.json")
+
+
+def base_conclusao():
+    """{"d": {dia: {setor: [HH:MM em que saiu do setor, maior percentual]}}}: a cópia desta execução, a local ou a publicada."""
+    slug = CID["slug"]
+    if slug in _CONCL:
+        return _CONCL[slug]
+    e = None
+    try:
+        if os.path.exists(arq_conclusao()):
+            e = json.load(open(arq_conclusao()))
+        else:
+            repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+            r = requests.get("https://raw.githubusercontent.com/%s/dados/c/%s/conclusao.enc.json?t=%d" % (repo, slug, time.time()), timeout=30)
+            if r.status_code == 200:
+                e = r.json()
+    except Exception:
+        e = None
+    C = {"d": {}}
+    if e:
+        try:
+            C = json.loads(decifrar(e, [os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")])[0])
+        except Exception:
+            C = {"d": {}}
+    _CONCL[slug] = C
+    return C
+
+
+def conclusoes_dia(dados):
+    """Horário em que cada rota do dia saiu do setor (último ponto do GPS no setor) e o maior percentual dela."""
+    out = {}
+    for x in dados.get("S") or []:
+        if x.get("fp") or not x.get("uset") or (x.get("sit") == "AGUARDANDO" and not pct_gps(x)):
+            continue
+        out[x["s"]] = [x["uset"], round(pct_gps(x))]
+    return out
+
+
+def media_conclusao(C, dia):
+    """Média do horário de conclusão de cada rota nos últimos CONCL_DIAS dias: dos dias em que ela foi concluída (95% ou
+    mais); com menos de 3 desses, de todos os dias em que rodou. {setor: [HH:MM, dias, "c" concluídos | "t" todos]}."""
+    m24 = lambda hm: int(hm[:2]) * 60 + int(hm[3:5]) + (1440 if hm < "04:00" else 0)   # turno da noite passa da meia-noite
+    lim = (dt.date.fromisoformat(dia) - dt.timedelta(days=CONCL_DIAS)).isoformat()
+    por = {}
+    for d, sets in C.get("d", {}).items():
+        if not (lim <= d < dia):
+            continue
+        for cod, (h, p) in sets.items():
+            por.setdefault(cod, []).append((m24(h), p))
+    out = {}
+    for cod, L in por.items():
+        ok = [m for m, p in L if p >= 95]
+        usa, tipo = (ok, "c") if len(ok) >= 3 else ([m for m, _ in L], "t")
+        if len(usa) >= 3:
+            m = round(sum(usa) / len(usa)) % 1440
+            out[cod] = ["%02d:%02d" % (m // 60, m % 60), len(usa), tipo]
+    return out
+
+
+def atualizar_conclusao(dia):
+    """Completa a base do horário de conclusão com os dias fechados do histórico (os mais recentes primeiro), aos poucos."""
+    feitos = 0
+    for slug in CIDADES:
+        if feitos >= CONCL_LOTE or time.time() - _T0 >= ORCAMENTO - 45:
+            break
+        usar_cidade(slug)
+        C = base_conclusao()
+        lim = (dt.date.fromisoformat(dia) - dt.timedelta(days=CONCL_DIAS)).isoformat()
+        falta = sorted([d for d, v in indice_hist()["dias"].items() if lim <= d < dia and situacao(v) == "final" and d not in C["d"]], reverse=True)
+        mudou = False
+        for d in falta:
+            if feitos >= CONCL_LOTE or time.time() - _T0 >= ORCAMENTO - 45:
+                break
+            feitos += 1
+            try:
+                C["d"][d] = conclusoes_dia(abrir_dia(d))
+            except Exception:
+                C["d"][d] = {}   # arquivo do dia com problema: fica sem esse dia
+            mudou = True
+        velhos = [d for d in C["d"] if d < lim]
+        for d in velhos:
+            del C["d"][d]
+        if mudou or velhos:
+            criptografar(json.dumps(C, separators=(",", ":")).encode(), arq_conclusao(), True)
+    if feitos:
+        print("horário de conclusão das rotas: %d dias do histórico lidos" % feitos)
+
+
 def guardar_dia(dados, sit, idx):
     S = [x for x in dados["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
     if not S and sit == "final":   # dia sem coleta registrada na INLOG
@@ -2039,6 +2136,10 @@ def salvar_indice(idx, dia):
 def hoje_cidade(s, dia, agora):
     cad = cad_cidade()
     dados, gps_dia = montar(s, dia, cad, agora.strftime("%H:%M"))
+    try:
+        dados["cm"] = media_conclusao(base_conclusao(), dia)   # horário médio de conclusão de cada rota (6 meses)
+    except Exception as e:   # nunca derruba o painel
+        print("conclusão média indisponível (%s)" % type(e).__name__)
     idx = indice_hist()
     guardar_dia(dados, "parcial", idx)
     if CID.get("ruas") or os.path.exists(arq_consulta()):
@@ -2195,6 +2296,10 @@ def main():
         refazer_medias(dia)
     except Exception as e:
         print("médias do calendário: falhou (%s)" % type(e).__name__)
+    try:
+        atualizar_conclusao(dia)
+    except Exception as e:
+        print("horário de conclusão das rotas: falhou (%s)" % type(e).__name__)
     # 2) dias anteriores: fecha o de ontem e completa o histórico aos poucos, em rodízio, enquanto houver tempo
     feitos = {slug: 0 for slug in CIDADES}
     andou = True
