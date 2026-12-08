@@ -2005,7 +2005,8 @@ def situacao(v):
 
 # ---------------------------------------------------------------- horário de conclusão de cada rota (média dos últimos 6 meses)
 CONCL_DIAS = 183       # janela da média
-CONCL_LOTE = 40        # dias do histórico abertos por execução para montar a base (o resto fica para as próximas)
+CONCL_LOTE = 60        # dias do histórico abertos por execução para montar a base (o resto fica para as próximas)
+CONCL_V = 2            # versão da base (a 1ª só lia a hora do dia ao vivo, que os dias fechados não guardam: refaz tudo)
 _CONCL = {}            # base de cada cidade já aberta nesta execução
 
 
@@ -2030,23 +2031,63 @@ def base_conclusao():
                 e = r.json()
     except Exception:
         e = None
-    C = {"d": {}}
+    C = None
     if e:
         try:
             C = json.loads(decifrar(e, [os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")])[0])
         except Exception:
-            C = {"d": {}}
+            C = None
+    if not isinstance(C, dict) or C.get("v") != CONCL_V:
+        C = {"v": CONCL_V, "d": {}}
     _CONCL[slug] = C
     return C
 
 
-def conclusoes_dia(dados):
+def saida_do_setor(x, gar):
+    """Hora (HH:MM) do último ponto do rastreio guardado com o dia que ficou dentro do setor (polígono ou a até 100 m da
+    borda) e fora da garagem, entre todos os caminhões da rota: é quando a rota terminou. Rastreio: [veículo, início, fim,
+    pontos, horas], com as horas em segundos desde a meia-noite do dia (passa de 24h no turno da noite)."""
+    aneis = [list(r) + [r[0]] for r in x.get("ring") or [] if len(r) > 2]
+    if not aneis:
+        return None
+    la = [q[0] for r in aneis for q in r]
+    lo = [q[1] for r in aneis for q in r]
+    caixa = (min(la) - .0015, max(la) + .0015, min(lo) - .0015, max(lo) + .0015)
+    melhor = None
+    for g in x.get("gps") or []:
+        if len(g) < 5 or not g[3] or not g[4]:
+            continue
+        pts, seg, t = dec(g[3]), [], 0
+        for v in str(g[4]).split(","):
+            t += int(v, 36)
+            seg.append(t)
+        for i in range(min(len(pts), len(seg)) - 1, -1, -1):
+            if melhor is not None and seg[i] <= melhor:
+                break
+            p = pts[i]
+            if not (caixa[0] <= p[0] <= caixa[1] and caixa[2] <= p[1] <= caixa[3]) or (gar and dist_m(p, gar) <= RAIO_GARAGEM):
+                continue
+            if any(dentro(p, r) for r in aneis) or any(dist_linha(p, r) <= 100 for r in aneis):
+                melhor = seg[i]
+                break
+    if melhor is None:
+        return None
+    m = melhor // 60
+    return "%02d:%02d" % ((m // 60) % 24, m % 60)
+
+
+def conclusoes_dia(dados, gar=None):
     """Horário em que cada rota do dia saiu do setor (último ponto do GPS no setor) e o maior percentual dela."""
     out = {}
     for x in dados.get("S") or []:
-        if x.get("fp") or not x.get("uset") or (x.get("sit") == "AGUARDANDO" and not pct_gps(x)):
+        if x.get("fp") or (x.get("sit") == "AGUARDANDO" and not pct_gps(x)):
             continue
-        out[x["s"]] = [x["uset"], round(pct_gps(x))]
+        try:
+            h = saida_do_setor(x, gar) or x.get("uset")
+        except Exception:
+            h = x.get("uset")
+        if h:
+            out[x["s"]] = [h, round(pct_gps(x))]
     return out
 
 
@@ -2072,32 +2113,48 @@ def media_conclusao(C, dia):
 
 
 def atualizar_conclusao(dia):
-    """Completa a base do horário de conclusão com os dias fechados do histórico (os mais recentes primeiro), aos poucos."""
-    feitos = 0
+    """Completa a base do horário de conclusão com os dias fechados do histórico (os mais recentes primeiro), em rodízio
+    entre as cidades e aos poucos, no tempo que sobra de cada execução."""
+    lim = (dt.date.fromisoformat(dia) - dt.timedelta(days=CONCL_DIAS)).isoformat()
+    fila, gars, mudou = {}, {}, set()
     for slug in CIDADES:
-        if feitos >= CONCL_LOTE or time.time() - _T0 >= ORCAMENTO - 45:
-            break
         usar_cidade(slug)
         C = base_conclusao()
-        lim = (dt.date.fromisoformat(dia) - dt.timedelta(days=CONCL_DIAS)).isoformat()
-        falta = sorted([d for d, v in indice_hist()["dias"].items() if lim <= d < dia and situacao(v) == "final" and d not in C["d"]], reverse=True)
-        mudou = False
-        for d in falta:
-            if feitos >= CONCL_LOTE or time.time() - _T0 >= ORCAMENTO - 45:
-                break
-            feitos += 1
-            try:
-                C["d"][d] = conclusoes_dia(abrir_dia(d))
-            except Exception:
-                C["d"][d] = {}   # arquivo do dia com problema: fica sem esse dia
-            mudou = True
         velhos = [d for d in C["d"] if d < lim]
         for d in velhos:
             del C["d"][d]
-        if mudou or velhos:
-            criptografar(json.dumps(C, separators=(",", ":")).encode(), arq_conclusao(), True)
-    if feitos:
-        print("horário de conclusão das rotas: %d dias do histórico lidos" % feitos)
+        if velhos:
+            mudou.add(slug)
+        fila[slug] = sorted([d for d, v in indice_hist()["dias"].items() if lim <= d < dia and situacao(v) == "final" and d not in C["d"]], reverse=True)
+        cad = cad_cidade()
+        gars[slug] = tuple(cad["garagem"]) if cad.get("garagem") else None
+    lidos = falhas = 0
+    acabou = lambda: lidos >= CONCL_LOTE or time.time() - _T0 >= ORCAMENTO - 45
+    while not acabou() and any(fila.values()):
+        for slug in CIDADES:
+            if acabou():
+                break
+            if not fila[slug]:
+                continue
+            d = fila[slug].pop(0)
+            usar_cidade(slug)
+            lidos += 1
+            try:
+                dados = abrir_dia(d)
+            except Exception as e:
+                falhas += 1
+                if isinstance(e, ValueError) or getattr(getattr(e, "response", None), "status_code", 0) == 404:
+                    base_conclusao()["d"][d] = {}   # arquivo do dia com problema: fica sem esse dia
+                    mudou.add(slug)
+                continue   # erro de rede: tenta de novo na próxima execução
+            base_conclusao()["d"][d] = conclusoes_dia(dados, gars[slug])
+            mudou.add(slug)
+    for slug in CIDADES:
+        if slug in mudou:
+            usar_cidade(slug)
+            criptografar(json.dumps(base_conclusao(), separators=(",", ":")).encode(), arq_conclusao(), True)
+    if lidos:
+        print("horário de conclusão das rotas: %d dias lidos, faltam %d, %d falhas" % (lidos, sum(len(f) for f in fila.values()), falhas))
 
 
 def guardar_dia(dados, sit, idx):
