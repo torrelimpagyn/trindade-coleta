@@ -328,10 +328,10 @@ function renderCol(){const S0=D.S.filter(s=>tno(s)===TURNO),S=S0.slice();
  document.querySelectorAll('.btn[data-m]').forEach(b=>b.onclick=e=>{e.stopPropagation();openMap(b.dataset.m)});
  document.querySelectorAll('.btn[data-t]').forEach(b=>b.onclick=e=>{e.stopPropagation();openTruck(b.dataset.t)});
  S.forEach(s=>{PREV[s.s]=Math.min(100,pg(s))});anima()}
-function card(s){const k=stK(s),p=pg(s),lv=nivel(p),g=s.pgps!=null,ag=k==='ag',w0=PREV[s.s]??0,ve=[...new Set([...(s.veic||[]),...(s.gps||[]).map(x=>nv(x[0]))].map(nv))].filter(v=>v&&v!=='?');
+function card(s){const cm=(D.cm||{})[s.s],k=stK(s),p=pg(s),lv=nivel(p),g=s.pgps!=null,ag=k==='ag',w0=PREV[s.s]??0,ve=[...new Set([...(s.veic||[]),...(s.gps||[]).map(x=>nv(x[0]))].map(nv))].filter(v=>v&&v!=='?');
  const cl=`k-${k} l-${lv}`,cor=ag?HEX.ag:HEX[lv];
  return `<div class="sec ${cl} ${OPEN.has(s.s)?'open':''}" data-c="${esc(s.s)}">
-  <div class="sh"><span class="nm">${esc(s.s)}</span><div class="mid"><span class="stp ${k} ${k==='in'?(lv==='ok'?'wa':lv):''}"><span class="dt"></span>${ST[k]}${k!=='ag'&&p>=META?'<span class="bdg">🏆 meta</span>':''}</span>${s.fp?'<span class="vei">📌 fora da programação deste dia</span>':''}${ve.length?`<span class="vei">🚛 ${esc(ve.join(' · '))}</span>`:''}${k==='ex'?apoio(s).filter(x=>x.ativo).map(x=>`<span class="apo">🤝 apoio ${esc(x.v)}${x.gps?' (GPS)':''} · há ${hm((idade(hora(x.a))??0)*60)}</span>`).join(''):''}${atS(s).length?`<span class="vei">⛰ ${atS(s).length} ${atS(s).length>1?'viagens':'viagem'} ao aterro</span>`:''}${s.peso?`<span class="vei">⚖️ ${tn(s.peso)}${(s.pd||[]).length>1?` (${s.pd.map(p=>nf(p[1]/1000,1)).join(' + ')})`:''}</span>`:''}</div>
+  <div class="sh"><span class="nm">${esc(s.s)}</span><div class="mid"><span class="stp ${k} ${k==='in'?(lv==='ok'?'wa':lv):''}"><span class="dt"></span>${ST[k]}${k!=='ag'&&p>=META?'<span class="bdg">🏆 meta</span>':''}</span>${s.fp?'<span class="vei">📌 fora da programação deste dia</span>':''}${ve.length?`<span class="vei">🚛 ${esc(ve.join(' · '))}</span>`:''}${k==='ex'?apoio(s).filter(x=>x.ativo).map(x=>`<span class="apo">🤝 apoio ${esc(x.v)}${x.gps?' (GPS)':''} · há ${hm((idade(hora(x.a))??0)*60)}</span>`).join(''):''}${atS(s).length?`<span class="vei">⛰ ${atS(s).length} ${atS(s).length>1?'viagens':'viagem'} ao aterro</span>`:''}${cm?`<span class="vei" title="Média do horário em que a rota terminou (saída do setor) nos últimos 6 meses: ${cm[1]} dias ${cm[2]==='c'?'em que foi concluída (95% ou mais)':'em que rodou'}">🏁 conclusão média ${esc(cm[0])}</span>`:''}${s.peso?`<span class="vei">⚖️ ${tn(s.peso)}${(s.pd||[]).length>1?` (${s.pd.map(p=>nf(p[1]/1000,1)).join(' + ')})`:''}</span>`:''}</div>
   <span class="pc" style="color:${ag?'var(--mut)':CT[lv]}">${ag?'—':nf(p)+'%'}</span><span class="ch">▼</span></div>
   <div class="bar"><span data-w="${ag?0:Math.min(100,p)}" style="width:${ag?0:w0}%;background:${cor}"></span><i class="meta"></i></div>
   <div style="height:6px"></div>${k==='ex'?etaHtml(s,p):''}
@@ -342,6 +342,7 @@ function card(s){const k=stK(s),p=pg(s),lv=nivel(p),g=s.pgps!=null,ag=k==='ag',w
    <div class="kv"><span>Saída da garagem</span><b>${s.saida||(s.rast0?'GPS desde '+s.rast0:'—')}</b></div>
    ${(([en,ei])=>`<div class="kv"><span>Entrada no setor</span><b>${esc(en||'—')}</b></div>${ei?`<div class="kv" title="A INLOG abriu o controle com o caminhão ainda na garagem. A entrada no setor acima é a do GPS."><span>Início do controle na INLOG</span><b>${esc(ei)}</b></div>`:''}`)(entS(s))}
    ${s.uset&&k!=='ag'?`<div class="kv"><span>${k==='ex'?'No setor (último ponto do GPS)':'Saiu do setor (último ponto no setor)'}</span><b>${s.uset}</b></div>`:s.sit==='GPS'&&s.fim_gps?`<div class="kv"><span>Último ponto coletando no setor</span><b>${s.fim_gps}</b></div>`:''}
+   ${cm?`<div class="kv"><span>Conclusão média (6 meses)</span><b>${esc(cm[0])} <small style="font-weight:400;color:var(--mut)">${cm[1]} ${cm[2]==='c'?'dias concluídos':'dias'}</small></b></div>`:''}
    ${s.volta?`<div class="kv"><span>Retorno à garagem</span><b>${s.volta}</b></div>`:''}
    ${(ve.length?ve:['—']).map((v,i)=>`<div class="kv"><span>Caminhão ${i+1}</span><b>${esc(v)}</b></div>`).join('')}
    <div class="kv"><span>Distância percorrida</span><b>${s.dist?nf(s.dist,1)+' km':'—'}</b></div>
@@ -551,7 +552,7 @@ document.getElementById('cid').addEventListener('change',ajustaCid);addEventList
 document.getElementById('sair').onclick=()=>{esquecer();location.reload()};
 document.getElementById('tema').onclick=()=>{const r=document.documentElement,esc0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=esc0?'light':'dark';try{localStorage.setItem('tc_tema',r.dataset.theme)}catch(e){}};   // tema claro/escuro (sem escolha: o do aparelho)
 document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};
-const VERSAO='2026-12-04.6';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-08.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(DIA||document.getElementById('rel')||document.getElementById('sheet').classList.contains('open'))return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO)location.reload()}catch(e){}},600000);
 cidades();carregar();setInterval(()=>{if(!DIA&&!HOME)indice()},900000);setInterval(()=>{if((HOME||D&&!DIA)&&!document.getElementById('sheet').classList.contains('open')&&!document.getElementById('rel'))carregar()},120000);
