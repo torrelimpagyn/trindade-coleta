@@ -2008,6 +2008,7 @@ CONCL_DIAS = 183       # janela da média
 CONCL_LOTE = 60        # dias do histórico abertos por execução para montar a base (o resto fica para as próximas)
 CONCL_V = 3            # versão da base (v3: hora do último trecho coletado da rota, não mais o último ponto no setor: refaz tudo)
 CONCL_FRACAO = .98     # conclusão = hora em que 98% do que a rota teve de coletado já estava feito
+CONCL_MIN = 12         # dias do histórico lidos por execução mesmo sem tempo sobrando (a base não fica parada nos horários de pico)
 _CONCL = {}            # base de cada cidade já aberta nesta execução
 
 
@@ -2148,8 +2149,9 @@ def media_conclusao(C, dia):
 
 
 def atualizar_conclusao(dia):
-    """Completa a base do horário de conclusão com os dias fechados do histórico (os mais recentes primeiro), em rodízio
-    entre as cidades e aos poucos, no tempo que sobra de cada execução."""
+    """Completa a base do horário de conclusão com os dias fechados do histórico, em rodízio entre as cidades e aos poucos:
+    primeiro os do mesmo dia da semana de hoje (é a média que o painel mostra agora), depois os dos dias seguintes,
+    os mais recentes primeiro. Lê no mínimo CONCL_MIN dias por execução; com tempo sobrando, até CONCL_LOTE."""
     lim = (dt.date.fromisoformat(dia) - dt.timedelta(days=CONCL_DIAS)).isoformat()
     fila, gars, mudou = {}, {}, set()
     for slug in CIDADES:
@@ -2160,11 +2162,13 @@ def atualizar_conclusao(dia):
             del C["d"][d]
         if velhos:
             mudou.add(slug)
-        fila[slug] = sorted([d for d, v in indice_hist()["dias"].items() if lim <= d < dia and situacao(v) == "final" and d not in C["d"]], reverse=True)
+        sem = dt.date.fromisoformat(dia).weekday()
+        falta = [d for d, v in indice_hist()["dias"].items() if lim <= d < dia and situacao(v) == "final" and d not in C["d"]]
+        fila[slug] = sorted(sorted(falta, reverse=True), key=lambda d: (dt.date.fromisoformat(d).weekday() - sem) % 7)
         cad = cad_cidade()
         gars[slug] = tuple(cad["garagem"]) if cad.get("garagem") else None
     lidos = falhas = 0
-    acabou = lambda: lidos >= CONCL_LOTE or time.time() - _T0 >= ORCAMENTO - 45
+    acabou = lambda: lidos >= CONCL_LOTE or (lidos >= CONCL_MIN and time.time() - _T0 >= ORCAMENTO - 45) or time.time() - _T0 >= 270
     while not acabou() and any(fila.values()):
         for slug in CIDADES:
             if acabou():
