@@ -2006,7 +2006,8 @@ def situacao(v):
 # ---------------------------------------------------------------- horário de conclusão de cada rota (média dos últimos 6 meses)
 CONCL_DIAS = 183       # janela da média
 CONCL_LOTE = 60        # dias do histórico abertos por execução para montar a base (o resto fica para as próximas)
-CONCL_V = 2            # versão da base (a 1ª só lia a hora do dia ao vivo, que os dias fechados não guardam: refaz tudo)
+CONCL_V = 3            # versão da base (v3: hora do último trecho coletado da rota, não mais o último ponto no setor: refaz tudo)
+CONCL_FRACAO = .98     # conclusão = hora em que 98% do que a rota teve de coletado já estava feito
 _CONCL = {}            # base de cada cidade já aberta nesta execução
 
 
@@ -2043,49 +2044,81 @@ def base_conclusao():
     return C
 
 
-def saida_do_setor(x, gar):
-    """Hora (HH:MM) do último ponto do rastreio guardado com o dia que ficou dentro do setor (polígono ou a até 100 m da
-    borda) e fora da garagem, entre todos os caminhões da rota: é quando a rota terminou. Rastreio: [veículo, início, fim,
-    pontos, horas], com as horas em segundos desde a meia-noite do dia (passa de 24h no turno da noite)."""
-    aneis = [list(r) + [r[0]] for r in x.get("ring") or [] if len(r) > 2]
-    if not aneis:
+def hora_conclusao(x, gar):
+    """Hora (HH:MM) em que a rota foi concluída: quando o caminhão coletou o último trecho novo da rota programada.
+    Pelo rastreio guardado com o dia ([veículo, início, fim, pontos, horas], de todos os caminhões da rota), cada pedaço
+    da rota recebe a hora em que o GPS passou nele pela primeira vez em ritmo de coleta (até VEL_COLETA, fora da garagem).
+    A conclusão é a hora em que CONCL_FRACAO do que foi coletado já estava feito: a volta para o aterro ou para a garagem
+    passando por um pedaço da rota não empurra a hora. Sem rota programada, não há hora de conclusão."""
+    lin = x.get("lin") or []
+    if not lin:
         return None
-    la = [q[0] for r in aneis for q in r]
-    lo = [q[1] for r in aneis for q in r]
-    caixa = (min(la) - .0015, max(la) + .0015, min(lo) - .0015, max(lo) + .0015)
-    melhor = None
+    xy = lambda p: (p[1] * 111320 * C, p[0] * 110574)
+    G = 25.0   # metros: grade em que o GPS marca a rota (a célula e as vizinhas, como o raio do rastreio)
+    g0 = xy(gar) if gar else None
+    cel = {}
     for g in x.get("gps") or []:
         if len(g) < 5 or not g[3] or not g[4]:
             continue
-        pts, seg, t = dec(g[3]), [], 0
+        seg, t = [], 0
         for v in str(g[4]).split(","):
             t += int(v, 36)
             seg.append(t)
-        for i in range(min(len(pts), len(seg)) - 1, -1, -1):
-            if melhor is not None and seg[i] <= melhor:
-                break
-            p = pts[i]
-            if not (caixa[0] <= p[0] <= caixa[1] and caixa[2] <= p[1] <= caixa[3]) or (gar and dist_m(p, gar) <= RAIO_GARAGEM):
-                continue
-            if any(dentro(p, r) for r in aneis) or any(dist_linha(p, r) <= 100 for r in aneis):
-                melhor = seg[i]
-                break
-    if melhor is None:
+        P = [xy(p) for p in dec(g[3])][:len(seg)]
+        for k in range(len(P) - 1):
+            a, b, ta = P[k], P[k + 1], seg[k]
+            dt_ = seg[k + 1] - ta
+            d = math.hypot(b[0] - a[0], b[1] - a[1])
+            if dt_ <= 0 or dt_ > 600 or d / dt_ * 3.6 > VEL_COLETA:
+                continue   # buraco no GPS ou caminhão andando rápido (só passando)
+            n = max(1, int(d // G))
+            for jj in range(n + 1):
+                f = jj / n
+                q = (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+                if g0 and math.hypot(q[0] - g0[0], q[1] - g0[1]) <= RAIO_GARAGEM:
+                    continue
+                tq, ci, cj = ta + dt_ * f, int(q[0] // G), int(q[1] // G)
+                for di in (-1, 0, 1):
+                    for dj in (-1, 0, 1):
+                        c_ = (ci + di, cj + dj)
+                        if tq < cel.get(c_, 1e12):
+                            cel[c_] = tq
+    if not cel:
         return None
-    m = melhor // 60
+    feitos, tot = [], 0.0
+    for _, pts in lin:
+        P = [xy(q) for q in pts]
+        for a, b in zip(P, P[1:]):
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            n = max(1, int(math.ceil(L / G)))
+            for jj in range(n):
+                q = (a[0] + (b[0] - a[0]) * (jj + .5) / n, a[1] + (b[1] - a[1]) * (jj + .5) / n)
+                tq = cel.get((int(q[0] // G), int(q[1] // G)))
+                if tq is not None:
+                    feitos.append((tq, L / n))
+                    tot += L / n
+    if not feitos or tot < 200:   # menos de 200 m de rota coletada: sem hora confiável
+        return None
+    feitos.sort()
+    acc, alvo = 0.0, CONCL_FRACAO * tot
+    for tq, l in feitos:
+        acc += l
+        if acc >= alvo:
+            break
+    m = int(tq) // 60
     return "%02d:%02d" % ((m // 60) % 24, m % 60)
 
 
 def conclusoes_dia(dados, gar=None):
-    """Horário em que cada rota do dia saiu do setor (último ponto do GPS no setor) e o maior percentual dela."""
+    """Hora em que cada rota do dia foi concluída (último trecho coletado, pelo rastreio) e o maior percentual dela."""
     out = {}
     for x in dados.get("S") or []:
         if x.get("fp") or (x.get("sit") == "AGUARDANDO" and not pct_gps(x)):
             continue
         try:
-            h = saida_do_setor(x, gar) or x.get("uset")
+            h = hora_conclusao(x, gar)
         except Exception:
-            h = x.get("uset")
+            h = None
         if h:
             out[x["s"]] = [h, round(pct_gps(x))]
     return out
