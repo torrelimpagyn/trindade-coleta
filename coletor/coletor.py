@@ -47,8 +47,10 @@ ACESSO_ATERRO = [  # via de acesso ao aterro (OpenStreetMap): Av. dos Angicos + 
 RAIO_ACESSO = 30        # metros entre o GPS e a via de acesso
 JANELA_ACESSO = 2400    # segundos antes da entrada / depois da saída do aterro
 SAIDA_ATERRO = 900      # segundos fora do raio para considerar que o caminhão saiu do aterro
-VERSAO_HIST = 14        # sobe quando o histórico ganha campos novos (dias antigos são refeitos)
-REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
+VERSAO_HIST = 15        # sobe quando o histórico ganha campos novos (dias antigos são refeitos)
+# 15: macros dos setores corrigidas na INLOG em 10/12/2026 (Torre de Controle): os últimos 30 dias de todas as cidades são
+# refeitos com a rota atual e o percentual relido da INLOG
+REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7, 14: 30}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
 # Setor que a operação roda em outro turno que o do cadastro da INLOG. Araguari 4001 (SEG/TER): está como DIURNO na INLOG,
 # mas sai a partir das 16h25 junto com as rotas da noite (definido pela Torre de Controle em 18/11/2026).
 TURNO_FIXO = {"araguari": {"4001": "NOTURNO"}}
@@ -2158,17 +2160,20 @@ def atualizar_conclusao(dia):
     primeiro os do mesmo dia da semana de hoje (é a média que o painel mostra agora), depois os dos dias seguintes,
     os mais recentes primeiro. Lê no mínimo CONCL_MIN dias por execução; com tempo sobrando, até CONCL_LOTE."""
     lim = (dt.date.fromisoformat(dia) - dt.timedelta(days=CONCL_DIAS)).isoformat()
-    fila, gars, mudou = {}, {}, set()
+    fila, gars, mudou, vers = {}, {}, set(), {}
     for slug in CIDADES:
         usar_cidade(slug)
         C = base_conclusao()
+        dv = C.setdefault("dv", {})   # versão do dia no histórico quando foi lido (dia refeito depois é lido de novo)
         velhos = [d for d in C["d"] if d < lim]
         for d in velhos:
             del C["d"][d]
+            dv.pop(d, None)
         if velhos:
             mudou.add(slug)
         sem = dt.date.fromisoformat(dia).weekday()
-        falta = [d for d, v in indice_hist()["dias"].items() if lim <= d < dia and situacao(v) == "final" and d not in C["d"]]
+        vers[slug] = {d: v.get("v", 0) if isinstance(v, dict) else 0 for d, v in indice_hist()["dias"].items() if lim <= d < dia and situacao(v) == "final"}
+        falta = [d for d, vv in vers[slug].items() if d not in C["d"] or (vv >= VERSAO_HIST and dv.get(d, 0) < vv)]
         fila[slug] = sorted(sorted(falta, reverse=True), key=lambda d: (dt.date.fromisoformat(d).weekday() - sem) % 7)
         cad = cad_cidade()
         gars[slug] = tuple(cad["garagem"]) if cad.get("garagem") else None
@@ -2192,6 +2197,7 @@ def atualizar_conclusao(dia):
                     mudou.add(slug)
                 continue   # erro de rede: tenta de novo na próxima execução
             base_conclusao()["d"][d] = conclusoes_dia(dados, gars[slug])
+            base_conclusao()["dv"][d] = vers[slug].get(d, 0)
             mudou.add(slug)
     for slug in CIDADES:
         if slug in mudou:
