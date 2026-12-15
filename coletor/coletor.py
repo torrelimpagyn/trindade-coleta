@@ -47,11 +47,13 @@ ACESSO_ATERRO = [  # via de acesso ao aterro (OpenStreetMap): Av. dos Angicos + 
 RAIO_ACESSO = 30        # metros entre o GPS e a via de acesso
 JANELA_ACESSO = 2400    # segundos antes da entrada / depois da saída do aterro
 SAIDA_ATERRO = 900      # segundos fora do raio para considerar que o caminhão saiu do aterro
-VERSAO_HIST = 16        # sobe quando o histórico ganha campos novos (dias antigos são refeitos)
+VERSAO_HIST = 17        # sobe quando o histórico ganha campos novos (dias antigos são refeitos)
+# 17: macros ajustadas de novo na INLOG (Torre de Controle, 15/12/2026): o histórico inteiro de todas as cidades é refeito.
+# A coleta refaz só os últimos 7 dias (REFAZ_DIAS); os mais antigos ficam com o processo de fundo (--refazer, main_refazer).
 # 16: "não programado" revisto (turno de qualquer linha do setor na grade e dias da semana do nome): últimos 7 dias refeitos
 # 15: macros dos setores corrigidas na INLOG em 10/12/2026 (Torre de Controle): os últimos 30 dias de todas as cidades são
 # refeitos com a rota atual e o percentual relido da INLOG
-REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7, 14: 30, 15: 7}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
+REFAZ_DIAS = {v: 7 for v in range(1, 17)}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
 # Setor que a operação roda em outro turno que o do cadastro da INLOG. Araguari 4001 (SEG/TER): está como DIURNO na INLOG,
 # mas sai a partir das 16h25 junto com as rotas da noite (definido pela Torre de Controle em 18/11/2026).
 TURNO_FIXO = {"araguari": {"4001": "NOTURNO"}}
@@ -80,6 +82,17 @@ RAIO_ACESSO_GERAL = 2500   # sem via de acesso desenhada: considera o GPS até 2
 CIDADES = json.load(open(os.path.join(AQUI, "cidades.json"), encoding="utf-8"))
 CACHE = os.path.join(AQUI, "cache")
 _RESP, _T0, CID = {}, time.time(), {}
+
+
+def gravar_json(obj, arq, **kw):
+    """Grava o JSON inteiro de uma vez (arquivo temporário fora da pasta publicada + troca): a coleta e o processo de
+    fundo que refaz o histórico leem e gravam os mesmos arquivos, e nenhum dos dois pode ler (nem publicar) pela metade."""
+    os.makedirs(CACHE, exist_ok=True)
+    os.makedirs(os.path.dirname(arq) or ".", exist_ok=True)
+    tmp = os.path.join(CACHE, ".tmp-%d-%s" % (os.getpid(), os.path.basename(arq)))
+    with open(tmp, "w") as f:
+        json.dump(obj, f, **kw)
+    os.replace(tmp, arq)
 ITERACOES = 600000      # PBKDF2 da senha do site: quanto maior, mais caro para quem tenta adivinhar a senha (o site lê o número de cada arquivo)
 _SAL, _CHAVES = os.urandom(16), {}   # um sal por execução: o celular deriva a chave uma vez para todos os arquivos desta rodada
 
@@ -176,8 +189,7 @@ def frota_recente(s, dia, dias=14):
         _RESP.pop(GRID.format(d=d), None)   # a grade antiga não precisa ficar na memória
     memo = {d: v for d, v in memo.items() if d in dias_}
     try:
-        os.makedirs(CACHE, exist_ok=True)
-        json.dump(memo, open(arq, "w"))
+        gravar_json(memo, arq)
     except OSError:
         pass
     return {v for d in dias_ for c, v in memo.get(d, []) if c == CID["chave"]}
@@ -206,8 +218,7 @@ def aneis_cidade(s, linhas, dia):
                 continue   # a INLOG não respondeu agora: tenta de novo na próxima coleta (antes o setor ficava horas sem polígono)
             areas = (j.get("Setor") or {}).get("Areas") or []
             cache[c] = [[[round(q["Latitude"] / 1e6, 5), round(q["Longitude"] / 1e6, 5)] for q in a.get("Coordenadas") or []] for a in areas]
-        os.makedirs(CACHE, exist_ok=True)
-        json.dump(cache, open(arq, "w"))
+        gravar_json(cache, arq)
     return cache
 
 
@@ -251,8 +262,7 @@ def entrar():
     r = s.post(LOGIN, data=dados, timeout=60, allow_redirects=True)
     if "name=\"Password\"" in r.text and "Account/Login" in r.url:
         aviso = mensagem_login(r.text)
-        os.makedirs(CACHE, exist_ok=True)
-        json.dump({"n": rec.get("n", 0) + 1, "t": time.time()}, open(LOGIN_RECUSADO, "w"))
+        gravar_json({"n": rec.get("n", 0) + 1, "t": time.time()}, LOGIN_RECUSADO)
         falha("login recusado pela INLOG (confira usuário e senha)" + (" · aviso da INLOG: " + aviso if aviso else ""))
     if rec.get("n"):
         try:
@@ -1866,8 +1876,7 @@ def pesagens(s, linhas, teto=None):
         for h, kg in memo.get(k) or []:
             out.setdefault(cod, []).append([h, kg, v])
     try:
-        os.makedirs(CACHE, exist_ok=True)
-        json.dump(memo, open(arq, "w"))
+        gravar_json(memo, arq)
     except OSError:
         pass
     return {c: sorted(L, key=lambda p: (p[0] < "04:00", p[0])) for c, L in out.items()}
@@ -2268,7 +2277,11 @@ def cad_cidade():
     return {"garagem": CID.get("garagem"), "aterro": CID.get("aterro"), "setores": None}
 
 
-def salvar_indice(idx, dia):
+def salvar_indice(idx, dia, meus=None):
+    """Grava o índice do histórico da cidade. A coleta e o processo de fundo que refaz o histórico gravam o mesmo índice:
+    com a trava, cada um junta o que está no disco. O processo de fundo (meus = dias que ele mudou) fica com o disco e
+    troca só os dias dele; a coleta fica com o dela, menos os dias que o outro refez numa versão mais nova."""
+    import fcntl
     limite = (dt.date.fromisoformat(dia) - dt.timedelta(days=DIAS_HIST)).isoformat()
     for d in [d for d in idx["dias"] if d < limite]:
         idx["dias"].pop(d)
@@ -2277,7 +2290,29 @@ def salvar_indice(idx, dia):
         except OSError:
             pass
     os.makedirs(HIST, exist_ok=True)
-    json.dump(idx, open(os.path.join(HIST, "index.json"), "w"), sort_keys=True)
+    os.makedirs(CACHE, exist_ok=True)
+    arq = os.path.join(HIST, "index.json")
+    with open(os.path.join(CACHE, "indice-%s.lock" % CID.get("slug", "x")), "w") as trava:
+        fcntl.flock(trava, fcntl.LOCK_EX)
+        try:
+            disco = json.load(open(arq)).get("dias") or {}
+        except Exception:
+            disco = {}
+        ver = lambda v: v.get("v", 0) if isinstance(v, dict) else 0
+        erro = lambda v: isinstance(v, dict) and (v.get("s") == "erro" or v.get("re"))
+        if meus is not None:
+            dias = {d: v for d, v in disco.items() if d >= limite}
+            dias.update({d: idx["dias"][d] for d in meus if d in idx["dias"]})
+        else:
+            dias = dict(idx["dias"])
+            for d, v in disco.items():
+                if d < limite:
+                    continue
+                m = dias.get(d)
+                if m is None or (ver(v) > ver(m) and (not erro(m) or ver(v) >= versao())):
+                    dias[d] = v
+        idx["dias"] = dias
+        gravar_json(idx, arq, sort_keys=True)
 
 
 def hoje_cidade(s, dia, agora):
@@ -2487,8 +2522,108 @@ def main():
     except Exception as e:   # os alertas nunca derrubam a coleta
         print("alertas: falhou (%s)" % type(e).__name__)
     etapa("alertas")
+    try:
+        rf = json.load(open(REFAZ_ARQ))
+        fundo = " · histórico antigo: %d dias refeitos, faltam %d, %d falhas" % (rf.get("feitos", 0), rf.get("faltam", 0), rf.get("falhas", 0))
+    except Exception:
+        fundo = ""
     print("tempo total: %.0f s" % (time.time() - _T0), "· setores com apoio pelo GPS: %d · com rastreio completo do caminhão: %d" % tuple(APOIOS),
-          "· turno pelo nome do setor: %d" % TURNOS_NOME[0], "· etapas (s): " + ", ".join("%s %.0f" % kv for kv in ET.items()))
+          "· turno pelo nome do setor: %d" % TURNOS_NOME[0], "· etapas (s): " + ", ".join("%s %.0f" % kv for kv in ET.items()) + fundo)
+
+
+# ---------------------------------------------------------------- processo de fundo: refaz o histórico antigo
+REFAZ_ARQ = os.path.join(CACHE, "refazer.json")   # progresso (só totais), lido pela coleta para o log
+REFAZ_SEG = 1200          # cada execução do processo de fundo dura até 20 min (depois entra de novo, com o coletor mais novo)
+REFAZ_RECENTES = 7        # os últimos dias ficam com a coleta (REFAZ_DIAS): o fundo não mexe neles
+
+
+def precisa_refazer(v):
+    return isinstance(v, dict) and v.get("s") in ("final", "vazio", "parcial", "erro") and v.get("v", 0) < versao() \
+        and not (v.get("s") == "erro" and v.get("t", 0) >= 5)
+
+
+def dias_refazer(idx, dia):
+    """Dias do histórico da cidade numa versão anterior, do mais antigo para o mais novo, sem os últimos REFAZ_RECENTES."""
+    ate = (dt.date.fromisoformat(dia) - dt.timedelta(days=REFAZ_RECENTES)).isoformat()
+    return [d for d in sorted(idx["dias"]) if d < ate and precisa_refazer(idx["dias"][d])]
+
+
+def main_refazer():
+    """Refaz, em segundo plano e sem pressa, os dias antigos do histórico que estão numa versão anterior (VERSAO_HIST):
+    remonta cada dia na INLOG (só consultas) e grava no histórico; a coleta publica junto com os dados de cada 5 min.
+    Dia que volta sem nenhum setor quando antes tinha dados não é trocado (a INLOG pode ter respondido vazio agora)."""
+    agora = dt.datetime.now(TZ)
+    dia = (agora - dt.timedelta(hours=4)).date().isoformat()
+    fim = time.time() + REFAZ_SEG
+    try:
+        rf = json.load(open(REFAZ_ARQ))
+    except Exception:
+        rf = {}
+    rf.setdefault("feitos", 0); rf.setdefault("falhas", 0)
+
+    def faltam():
+        n = 0
+        for slug in CIDADES:
+            usar_cidade(slug)
+            n += len(dias_refazer(indice_hist(), dia))
+        return n
+    rf["faltam"] = faltam()
+    gravar_json(rf, REFAZ_ARQ)
+    if not rf["faltam"]:
+        return 0
+    s = entrar()
+    seguidas, pulados = 0, set()   # dias que falharam nesta execução ficam para a próxima
+    andou = True
+    while andou and time.time() < fim and seguidas < 3:
+        andou = False
+        for slug in CIDADES:
+            if time.time() >= fim or seguidas >= 3:
+                break
+            usar_cidade(slug)
+            fila = [d for d in dias_refazer(indice_hist(), dia) if (slug, d) not in pulados]
+            if not fila:
+                continue
+            d, andou = fila[0], True
+            try:
+                dd, _ = montar(s, d, cad_cidade(), "final")
+                idx = indice_hist()
+                ant = idx["dias"].get(d)
+                tinha = isinstance(ant, dict) and ant.get("s") == "final" and (ant.get("n") or 0) > 0
+                novos = [x for x in dd["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
+                if tinha and not novos:   # a INLOG devolveu o dia vazio agora: fica o que já estava (tenta de novo depois)
+                    pulados.add((slug, d))
+                    ant["tv"] = ant.get("tv", 0) + 1
+                    if ant["tv"] >= 3:
+                        ant["v"] = versao()   # três vezes vazio: mantém os dados antigos e não tenta mais
+                    salvar_indice(idx, dia, meus={d})
+                    rf["falhas"] += 1
+                else:
+                    guardar_dia(dd, "final", idx)
+                    salvar_indice(idx, dia, meus={d})
+                    rf["feitos"] += 1
+                seguidas = 0
+            except (SystemExit, Exception) as e:
+                seguidas += 1
+                rf["falhas"] += 1
+                pulados.add((slug, d))
+                idx = indice_hist()
+                ant = idx["dias"].get(d)
+                t = (ant.get("t", 0) if isinstance(ant, dict) else 0) + 1
+                if isinstance(ant, dict) and ant.get("s") in ("final", "vazio", "parcial"):
+                    ant["t"] = t   # o dia antigo continua valendo; só conta a tentativa
+                    if t >= 5:
+                        ant["v"] = versao()
+                else:
+                    idx["dias"][d] = {"s": "erro", "t": t, "re": 1}
+                salvar_indice(idx, dia, meus={d})
+                print("histórico antigo: dia falhou (%s)" % type(e).__name__)
+            _RESP.clear()
+            rf["faltam"] = max(0, rf["faltam"] - 1)
+            gravar_json(rf, REFAZ_ARQ)
+    rf["faltam"] = faltam()
+    gravar_json(rf, REFAZ_ARQ)
+    print("histórico antigo: %d dias refeitos, faltam %d, %d falhas" % (rf["feitos"], rf["faltam"], rf["falhas"]))
+    return rf["faltam"]
 
 
 def chave_de(senha, sal, it):
@@ -2568,9 +2703,11 @@ def criptografar(raw, destino=None, comprimir=False):
     e = {"v": 1, "it": ITERACOES, "sal": b(_SAL), "iv": b(iv), "dados": b(ct)}
     if comprimir:
         e["z"] = 1
-    json.dump(e, open(destino, "w"))
+    gravar_json(e, destino)
     print("ok:", os.path.basename(destino), os.path.getsize(destino) // 1024, "KB")
 
 
 if __name__ == "__main__":
+    if "--refazer" in sys.argv:
+        sys.exit(0 if main_refazer() else 3)   # 3 = nada para refazer (o laço de fundo espera mais)
     main()
