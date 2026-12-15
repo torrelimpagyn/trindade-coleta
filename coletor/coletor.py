@@ -47,10 +47,11 @@ ACESSO_ATERRO = [  # via de acesso ao aterro (OpenStreetMap): Av. dos Angicos + 
 RAIO_ACESSO = 30        # metros entre o GPS e a via de acesso
 JANELA_ACESSO = 2400    # segundos antes da entrada / depois da saída do aterro
 SAIDA_ATERRO = 900      # segundos fora do raio para considerar que o caminhão saiu do aterro
-VERSAO_HIST = 15        # sobe quando o histórico ganha campos novos (dias antigos são refeitos)
+VERSAO_HIST = 16        # sobe quando o histórico ganha campos novos (dias antigos são refeitos)
+# 16: "não programado" revisto (turno de qualquer linha do setor na grade e dias da semana do nome): últimos 7 dias refeitos
 # 15: macros dos setores corrigidas na INLOG em 10/12/2026 (Torre de Controle): os últimos 30 dias de todas as cidades são
 # refeitos com a rota atual e o percentual relido da INLOG
-REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7, 14: 30}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
+REFAZ_DIAS = {8: 7, 9: 7, 10: 7, 11: 7, 12: 7, 13: 7, 14: 30, 15: 7}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
 # Setor que a operação roda em outro turno que o do cadastro da INLOG. Araguari 4001 (SEG/TER): está como DIURNO na INLOG,
 # mas sai a partir das 16h25 junto com as rotas da noite (definido pela Torre de Controle em 18/11/2026).
 TURNO_FIXO = {"araguari": {"4001": "NOTURNO"}}
@@ -600,6 +601,39 @@ TURNOS_NOME = [0]   # setores em que o turno veio do nome do setor (campo da gra
 def turno_no_nome(x):
     """Turno escrito no nome do setor ("3003 - TER/QUI/SAB - DIURNO - DOMICILIAR - ARAGUARI" -> "DIURNO")."""
     return next((p for p in re.findall(r"[A-Z]+", norm(x.get("Setor") or "")) if p in CAT_TURNO), None)
+
+
+SEMANA = {"SEG": 0, "TER": 1, "QUA": 2, "QUI": 3, "SEX": 4, "SAB": 5, "DOM": 6}
+
+
+def dias_no_nome(x):
+    """Dias da semana escritos no nome do setor ("3003 - TER/QUI/SAB - DIURNO - ..." -> {1, 3, 5}; "SEG A SAB" -> 0 a 5;
+    "DIARIO" -> todos). None quando o nome não traz os dias."""
+    for parte in re.split(r"\s+-\s+", norm(x.get("Setor") or "")):
+        toks = re.findall(r"[A-Z]+", parte)
+        if toks and toks[0] in ("DIARIO", "DIARIA", "DIARIAMENTE"):
+            return set(range(7))
+        dias, prev, faixa = set(), None, False
+        for t in toks:
+            if t in ("A", "ATE"):
+                faixa = True
+                continue
+            if t in ("E",):
+                continue
+            d = SEMANA.get(t[:3]) if len(t) == 3 or t.startswith(("SEGUND", "TERC", "QUART", "QUINT", "SEXT", "SABAD", "DOMING")) else None
+            if d is None:
+                dias = None
+                break
+            k = d if not (faixa and prev is not None) else prev
+            while True:   # "SEG A SEX": todos os dias da faixa
+                dias.add(k)
+                if k == d:
+                    break
+                k = (k + 1) % 7
+            prev, faixa = d, False
+        if dias:
+            return dias
+    return None
 
 
 def rotulos_turno(linhas):
@@ -1396,9 +1430,11 @@ def montar(s, dia, cad, at):
     except Exception as e:
         print("  pesagem por viagem falhou:", type(e).__name__)
         pviag = {}
-    melhor, veics = {}, {}
+    melhor, veics, turno_prog = {}, {}, {}
     for x in linhas:
         cod = codigo(x.get("Setor"))
+        if norm(x.get("Turno") or ""):
+            turno_prog.setdefault(cod, x["Turno"])   # o turno vem na linha da programação, que nem sempre é a escolhida abaixo
         if x.get("Veiculo"):
             veics.setdefault(cod, [])
             if x["Veiculo"] not in veics[cod]:
@@ -1407,6 +1443,9 @@ def montar(s, dia, cad, at):
         if cod not in melhor or chave < melhor[cod][0]:
             melhor[cod] = (chave, x)
     linhas = [v[1] for v in melhor.values()]
+    # a linha escolhida (com controle ou coleta) pode vir sem turno enquanto outra linha do mesmo setor traz o da programação
+    linhas = [dict(x, Turno=turno_prog[codigo(x.get("Setor"))]) if not norm(x.get("Turno") or "") and turno_prog.get(codigo(x.get("Setor"))) else x
+              for x in linhas]
     # A INLOG às vezes "pendura" a coleta de hoje num registro aberto do dia anterior
     # (ex.: setor iniciado às 04h30 e contado na agenda de ontem). Nesses casos uso o registro de ontem.
     ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
@@ -1457,8 +1496,9 @@ def montar(s, dia, cad, at):
             o["peso"], o["pv"] = pesos[cod]["kg"], pesos[cod]["pv"]
             if pviag.get(cod):   # (pdia é outra coisa aqui: o percentual do registro do dia)
                 o["pd"] = pviag[cod]   # [[hora, kg, caminhão], ...]
-        if not norm(x.get("Turno") or "") and turno_no_nome(x):
-            o["fp"] = 1   # a grade traz o setor sem turno: ele não está na programação deste dia (repasse ou controle aberto no setor errado)
+        dn = dias_no_nome(x)
+        if not norm(x.get("Turno") or "") and turno_no_nome(x) and not (dn and dt.date.fromisoformat(dia).weekday() in dn):
+            o["fp"] = 1   # nenhuma linha da grade traz turno e o nome não diz que o setor roda neste dia da semana: fora da programação (repasse ou controle aberto no setor errado)
         pontos, t0, t1, trilhas, km_pt, trv = [], None, None, {}, {}, {}
         n_ok = n_velho = n_ontem = 0
         cpt = []   # acionamentos do compactador (sensor)
