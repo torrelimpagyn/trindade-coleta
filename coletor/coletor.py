@@ -143,8 +143,12 @@ def usar_cidade(slug):
     RAW_DADOS = "https://raw.githubusercontent.com/{repo}/dados/" + raiz + "dados.enc.json"
 
 
-def buscar_varios(s, urls, n=8):
+PARALELO = [8]   # consultas simultâneas à INLOG (o processo de fundo usa menos, para não disputar com a coleta)
+
+
+def buscar_varios(s, urls, n=None):
     """Baixa várias respostas da INLOG em paralelo e guarda para pegar_json."""
+    n = min(n or PARALELO[0], PARALELO[0])
     urls = [u for u in dict.fromkeys(urls) if u not in _RESP]
     def um(u):
         try:
@@ -2535,6 +2539,18 @@ def main():
 REFAZ_ARQ = os.path.join(CACHE, "refazer.json")   # progresso (só totais), lido pela coleta para o log
 REFAZ_SEG = 1200          # cada execução do processo de fundo dura até 20 min (depois entra de novo, com o coletor mais novo)
 REFAZ_RECENTES = 7        # os últimos dias ficam com a coleta (REFAZ_DIAS): o fundo não mexe neles
+COLETANDO = os.path.join(CACHE, "coletando.json")   # existe enquanto a coleta de 5 em 5 min está rodando
+
+
+def esperar_coleta(fim):
+    """O processo de fundo não disputa a INLOG com a coleta: enquanto ela roda, ele espera (os dados ao vivo vêm antes)."""
+    while time.time() < fim:
+        try:
+            if time.time() - json.load(open(COLETANDO)).get("t", 0) > 900:   # marca velha (coleta que caiu sem apagar)
+                return
+        except Exception:
+            return
+        time.sleep(5)
 
 
 def precisa_refazer(v):
@@ -2571,6 +2587,8 @@ def main_refazer():
     gravar_json(rf, REFAZ_ARQ)
     if not rf["faltam"]:
         return 0
+    PARALELO[0] = 3
+    esperar_coleta(fim)
     s = entrar()
     seguidas, pulados = 0, set()   # dias que falharam nesta execução ficam para a próxima
     andou = True
@@ -2584,6 +2602,9 @@ def main_refazer():
             if not fila:
                 continue
             d, andou = fila[0], True
+            esperar_coleta(fim)
+            if time.time() >= fim:
+                break
             try:
                 dd, _ = montar(s, d, cad_cidade(), "final")
                 idx = indice_hist()
@@ -2710,4 +2731,14 @@ def criptografar(raw, destino=None, comprimir=False):
 if __name__ == "__main__":
     if "--refazer" in sys.argv:
         sys.exit(0 if main_refazer() else 3)   # 3 = nada para refazer (o laço de fundo espera mais)
-    main()
+    try:
+        gravar_json({"t": time.time()}, COLETANDO)   # avisa o processo de fundo que a coleta está rodando
+    except Exception:
+        pass
+    try:
+        main()
+    finally:
+        try:
+            os.remove(COLETANDO)
+        except OSError:
+            pass
