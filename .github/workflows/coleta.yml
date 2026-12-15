@@ -75,6 +75,14 @@ jobs:
           }
           [ "${{ steps.hora.outputs.fora }}" = "1" ] || publicar || echo "falha ao publicar"
           fim=$((SECONDS + 19800))   # ~5h30 (folga para o limite de 350 min do job e para encadear a próxima)
+          refazer() {   # refaz o histórico antigo em segundo plano (só consultas na INLOG); os dias refeitos saem na publicação do laço abaixo
+            while [ $SECONDS -lt $((fim - 600)) ]; do
+              python coletor/coletor.py --refazer && rc=0 || rc=$?
+              if [ $rc -eq 3 ]; then sleep 1800; elif [ $rc -ne 0 ]; then sleep 300; else sleep 5; fi   # 3 = nada para refazer
+            done
+          }
+          refazer > "$RUNNER_TEMP/refazer.log" 2>&1 &   # o log dele não vai para o público: a coleta mostra só os totais
+          fundo=$!
           while [ $SECONDS -lt $fim ]; do
             sleep $((300 - $(date +%s) % 300))
             h=$(TZ=America/Sao_Paulo date +%H%M)
@@ -82,6 +90,8 @@ jobs:
             git pull -q --ff-only origin main || true   # usa sempre a versão mais nova do coletor
             if (python coletor/coletor.py); then publicar || echo "falha ao publicar"; else echo "coleta falhou, tento de novo em 5 min"; fi
           done
+          pkill -f "coletor.py --refazer" || true
+          kill $fundo 2>/dev/null || true
       - name: Deixar a próxima execução na fila
         if: success() || failure()   # cancelada à mão: não continua
         run: gh workflow run coleta.yml --ref main -R "$GITHUB_REPOSITORY" && echo "próxima execução na fila"
