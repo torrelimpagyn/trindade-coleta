@@ -1590,6 +1590,11 @@ def montar(s, dia, cad, at):
         if y2 and y2.get("Controle") and y2.get("CodigoSetor"):
             urls.append(ROTA.format(c=y2["CodigoSetor"], d=ontem))
     buscar_varios(s, urls)
+    realizados = {}   # CodigoSetor → setores realizados do dia (para os apontamentos de quem já voltou à garagem)
+    for x in linhas:
+        j = _RESP.get(DETALHE.format(c=x.get("CodigoSetor"), d=dia)) if x.get("CodigoSetor") else None
+        if isinstance(j, dict):
+            realizados[str(x["CodigoSetor"])] = [r["Codigo"] for r in j.get("SetoresRealizado") or [] if isinstance(r, dict) and r.get("Codigo")]
     rot_turno = rotulos_turno(linhas)
     for x in linhas:
         cod = codigo(x.get("Setor"))
@@ -1916,7 +1921,9 @@ def montar(s, dia, cad, at):
         fim_gps = {o["s"] for o in setores if o.get("volta") and not o.get("fs")}
         if fim_gps:
             try:
-                apt2 = apontamentos(s, [x for x in linhas if codigo(x.get("Setor")) in fim_gps], False, todos=True)
+                lin_r = [{"Setor": x.get("Setor"), "CodigoSetorRealizado": c} for x in linhas if codigo(x.get("Setor")) in fim_gps
+                         for c in (realizados.get(str(x.get("CodigoSetor"))) or ([x["CodigoSetorRealizado"]] if x.get("CodigoSetorRealizado") else []))]
+                apt2 = apontamentos(s, lin_r, False, todos=True)
                 for o in setores:
                     if o["s"] in fim_gps:
                         o.update(apt2.get(o["s"]) or {})
@@ -1949,7 +1956,7 @@ def pesos_grade(linhas):
 _PES = {"n": 0}   # consultas de pesagem por viagem feitas nesta execução
 
 
-APONTA = {"FIM SETOR": "fs", "CHEG GARAGEM": "cg"}   # apontamentos (macros do motorista na INLOG) que vão para o relatório
+APONTA = {"FIM SETOR": "fs", "CHEG GARAGEM": "cg", "INICIO SETOR": "is"}   # apontamentos (macros do motorista na INLOG); fs e cg vão para o relatório
 
 
 def ler_apontamentos(j):
@@ -2006,8 +2013,11 @@ def apontamentos(s, linhas, final, estrito=False, todos=False):
     out = {}
     for cod, c in alvo:
         for k, dh in (memo.get(c) or {}).items():
-            if dh > out.setdefault(cod, {}).get(k + "_", ""):
+            if k != "is" and dh > out.setdefault(cod, {}).get(k + "_", ""):
                 out[cod][k + "_"], out[cod][k] = dh, dh[11:16]
+    if not final:   # dia em andamento: setor com algum realizado não consultado ou ainda sem FIM SETOR (outro turno/caminhão) não tem fim
+        inc = {cod for cod, c in alvo if c not in memo or ("is" in memo[c] and "fs" not in memo[c])}
+        out = {cod: d for cod, d in out.items() if cod not in inc}
     if not final:
         try:
             lim = (dt.datetime.now(TZ) - dt.timedelta(days=2)).isoformat()[:10]
