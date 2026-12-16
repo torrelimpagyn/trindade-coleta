@@ -2862,10 +2862,21 @@ def conferir_fechados(s, dia, rf):
     return marcados
 
 
+def fundo_pausado():
+    """Pausa manual do processo de fundo: coletor/fundo_pausado.json {"ate": "AAAA-MM-DDTHH:MM"} (horário de Brasília)."""
+    try:
+        ate = json.load(open(os.path.join(AQUI, "fundo_pausado.json"))).get("ate") or ""
+        return dt.datetime.now(TZ).strftime("%Y-%m-%dT%H:%M") < ate
+    except Exception:
+        return False
+
+
 def main_refazer():
     """Refaz, em segundo plano e sem pressa, os dias antigos do histórico que estão numa versão anterior (VERSAO_HIST):
     remonta cada dia na INLOG (só consultas) e grava no histórico; a coleta publica junto com os dados de cada 5 min.
     Dia que volta sem nenhum setor quando antes tinha dados não é trocado (a INLOG pode ter respondido vazio agora)."""
+    if fundo_pausado():
+        return 0
     agora = dt.datetime.now(TZ)
     dia = (agora - dt.timedelta(hours=4)).date().isoformat()
     fim = time.time() + REFAZ_SEG
@@ -2896,7 +2907,7 @@ def main_refazer():
         print("conferência dos dias fechados: falhou (%s)" % type(e).__name__)
     seguidas, pulados = 0, set()   # dias que falharam nesta execução ficam para a próxima
     andou = True
-    while andou and time.time() < fim and seguidas < 3:
+    while andou and time.time() < fim and seguidas < 3 and not fundo_pausado():
         andou = False
         for slug in CIDADES:
             if time.time() >= fim or seguidas >= 3:
