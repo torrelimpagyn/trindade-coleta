@@ -982,9 +982,13 @@ def conferir_rotas(dia):
         antes = None
     if antes is None:   # não deu para ler a anterior: não compara agora (evita refazer tudo à toa)
         return 0
-    mudou = [c for c, a in meus.items() if antes.get(c) and antes[c] != a]
+    vistas = lambda v: [v] if isinstance(v, str) else list(v or [])   # últimas assinaturas do setor (a mais nova primeiro)
+    mudou = [c for c, a in meus.items() if antes.get(c) and a not in vistas(antes[c])]
     novo = dict(antes)
-    novo.update(meus)
+    for c, a in meus.items():
+        h = vistas(antes.get(c))
+        if not h or h[0] != a:
+            novo[c] = ([a] + [x for x in h if x != a])[:6]
     if novo != antes:
         gravar_json(novo, arq_rotas(), sort_keys=True)
     if not mudou:
