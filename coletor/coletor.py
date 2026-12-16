@@ -149,7 +149,7 @@ PARALELO = [8]   # consultas simultâneas à INLOG (o processo de fundo usa meno
 _CONS = {"n": 0, "ap": 0}   # consultas à INLOG feitas nesta execução (e quantas de apontamentos)
 
 
-def buscar_varios(s, urls, n=None):
+def buscar_varios(s, urls, n=None, timeout=90):
     """Baixa várias respostas da INLOG em paralelo e guarda para pegar_json."""
     n = min(n or PARALELO[0], PARALELO[0])
     urls = [u for u in dict.fromkeys(urls) if u not in _RESP]
@@ -160,7 +160,7 @@ def buscar_varios(s, urls, n=None):
             esperar_coleta(time.time() + 900)
         _CONS["n"] += 1
         try:
-            r = s.get(u, timeout=90, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
+            r = s.get(u, timeout=timeout, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
             return u, r.json()
         except Exception:
             return u, None
@@ -1949,6 +1949,10 @@ def ler_apontamentos(j):
     return {k: v for k, v in out.items() if not k.endswith("_")}, {k[:-1]: v for k, v in out.items() if k.endswith("_")}
 
 
+APONTA_LOTE = 25       # coleta ao vivo: setores novos consultados por ciclo (o resto fica para os próximos)
+APONTA_ESPERA = 1800   # coleta ao vivo: consulta de apontamentos que falhou só tenta de novo depois de 30 min
+
+
 def apontamentos(s, linhas, final, estrito=False):
     """Fim do setor e chegada à garagem de cada setor, pelos apontamentos do motorista na INLOG (o último entre os
     caminhões do setor). Dia fechado: consulta todos os setores realizados (a macro pode ter sido editada depois).
@@ -1961,12 +1965,27 @@ def apontamentos(s, linhas, final, estrito=False):
     alvo = [(codigo(x.get("Setor")), str(x["CodigoSetorRealizado"])) for x in linhas if x.get("CodigoSetorRealizado")
             and (final or (x.get("Situacao") or "").strip() == "EXECUTADO")]
     falta = sorted({c for _, c in alvo if c not in memo})
+    if not final:   # ao vivo não pode atrasar o ciclo: lote pequeno, sem repetir na hora a consulta que falhou
+        arq_f = os.path.join(CACHE, "apontamentos_falhas.json")
+        try:
+            falhas = json.load(open(arq_f))
+        except Exception:
+            falhas = {}
+        agora_ = time.time()
+        falta = [c for c in falta if agora_ - falhas.get(c, 0) > APONTA_ESPERA][-APONTA_LOTE:]   # os mais novos primeiro
     _CONS["ap"] += len(falta)
-    buscar_varios(s, [ATIV.format(c=c) for c in falta])
+    buscar_varios(s, [ATIV.format(c=c) for c in falta], timeout=90 if final else 30)
     for c in falta:
         j = _RESP.get(ATIV.format(c=c))   # fica no _RESP: a pesagem por viagem usa a mesma resposta
         if isinstance(j, list):
             memo[c] = ler_apontamentos(j)[1]
+        elif not final:
+            falhas[c] = agora_
+    if not final and falta:
+        try:
+            gravar_json({c: t for c, t in falhas.items() if agora_ - t < 86400}, arq_f)
+        except Exception:
+            pass
     if estrito and any(c not in memo for c in falta):
         raise RuntimeError("apontamentos incompletos")   # alguma consulta falhou: o dia fica para outra vez
     out = {}
