@@ -2396,9 +2396,10 @@ def salvar_indice(idx, dia, meus=None):
     with open(os.path.join(CACHE, "indice-%s.lock" % CID.get("slug", "x")), "w") as trava:
         fcntl.flock(trava, fcntl.LOCK_EX)
         try:
-            disco = json.load(open(arq)).get("dias") or {}
+            tudo = json.load(open(arq))
+            disco, man = tudo.get("dias") or {}, tudo.get("manual") or []
         except Exception:
-            disco = {}
+            disco, man = {}, []
         ver = lambda v: v.get("v", 0) if isinstance(v, dict) else 0
         erro = lambda v: isinstance(v, dict) and (v.get("s") == "erro" or v.get("re"))
         if meus is not None:
@@ -2414,6 +2415,8 @@ def salvar_indice(idx, dia, meus=None):
                 if m is None or novo or (ver(v) > ver(m) and (not erro(m) or ver(v) >= versao())):
                     dias[d] = v
         idx["dias"] = dias
+        if man or idx.get("manual"):
+            idx["manual"] = sorted(set(man) | set(idx.get("manual") or []))   # pedidos de refazer já atendidos
         gravar_json(idx, arq, sort_keys=True)
 
 
@@ -2553,6 +2556,36 @@ def alertas(s):
     print("alertas: %d nas últimas %d h" % (len(A), ALERTAS_HORAS))
 
 
+MANUAL_ARQ = os.path.join(AQUI, "refazer_manual.json")   # pedidos da Torre de Controle para refazer dias (cidade e período)
+
+
+def pedidos_manuais(dia):
+    """Pedidos para refazer dias já fechados (dados atualizados na INLOG antes da conferência automática perceber):
+    [{"id": "...", "cidade": "anapolis", "de": "AAAA-MM-DD", "ate": "AAAA-MM-DD"}]. Cada pedido é atendido uma vez:
+    os dias do período ficam marcados e o processo de fundo refaz, do mais novo para o mais antigo."""
+    try:
+        pedidos = json.load(open(MANUAL_ARQ, encoding="utf-8"))
+    except Exception:
+        return
+    for p in pedidos if isinstance(pedidos, list) else []:
+        slug, pid = p.get("cidade"), str(p.get("id") or "")
+        if slug not in CIDADES or not pid:
+            continue
+        usar_cidade(slug)
+        idx = indice_hist()
+        if pid in (idx.get("manual") or []):
+            continue
+        ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
+        n = 0
+        for d, v in idx["dias"].items():
+            if (p.get("de") or "") <= d <= min(p.get("ate") or ontem, ontem) and situacao(v) in ("final", "vazio") and isinstance(v, dict):
+                v["rf"] = 1
+                n += 1
+        idx["manual"] = sorted(set(idx.get("manual") or []) | {pid})
+        salvar_indice(idx, dia)
+        print("pedido para refazer dias (%s): %d dias marcados · 0 falhas" % (CID["nome"], n))
+
+
 def main():
     global GPSX
     agora = dt.datetime.now(TZ)
@@ -2576,6 +2609,10 @@ def main():
         except (SystemExit, Exception) as e:   # uma cidade com problema não derruba as outras
             print("cidade", CID["nome"], "falhou:", e)
     etapa("hoje")
+    try:
+        pedidos_manuais(dia)
+    except Exception as e:
+        print("pedido para refazer dias: falhou (%s)" % type(e).__name__)
     os.makedirs(CACHE, exist_ok=True)
     json.dump(GPSX, open(arq_gps, "w"))
     try:
@@ -2666,7 +2703,8 @@ def dias_refazer(idx, dia):
     antigo para o mais novo, sem os últimos REFAZ_RECENTES (esses ficam com a coleta)."""
     ate = (dt.date.fromisoformat(dia) - dt.timedelta(days=REFAZ_RECENTES)).isoformat()
     ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
-    marc = [d for d in sorted(idx["dias"], reverse=True) if d < ontem and isinstance(idx["dias"][d], dict) and idx["dias"][d].get("rf")]
+    marc = [d for d in sorted(idx["dias"], reverse=True) if d <= ontem and isinstance(idx["dias"][d], dict) and idx["dias"][d].get("rf")
+            and idx["dias"][d].get("s") in ("final", "vazio")]   # ontem só depois de fechado pela coleta
     return marc + [d for d in sorted(idx["dias"]) if d < ate and d not in marc and precisa_refazer(idx["dias"][d])]
 
 
