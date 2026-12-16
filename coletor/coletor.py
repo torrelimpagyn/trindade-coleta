@@ -1912,6 +1912,16 @@ def montar(s, dia, cad, at):
             saida_aterro(setores, por_veic, A)
         except Exception as e:
             print("  último ponto antes do aterro falhou:", e)
+    if at != "final":   # dia em andamento: a INLOG só fecha o setor depois; quem já voltou à garagem pelo GPS tem o FIM SETOR apontado
+        fim_gps = {o["s"] for o in setores if o.get("volta") and not o.get("fs")}
+        if fim_gps:
+            try:
+                apt2 = apontamentos(s, [x for x in linhas if codigo(x.get("Setor")) in fim_gps], False, todos=True)
+                for o in setores:
+                    if o["s"] in fim_gps:
+                        o.update(apt2.get(o["s"]) or {})
+            except Exception as e:
+                print("  apontamentos falharam:", type(e).__name__)
     return {"dia": dia, "at": at, "cidade": CID["nome"], "garagem": cad.get("garagem"), "S": setores, "jornada": CID.get("jornada", 440),
             "aterro": A, "ph": assinatura(pesos), "ap": 1 if at == "final" and apt is not None else 0}, gps_dia
 
@@ -1957,18 +1967,19 @@ APONTA_LOTE = 25       # coleta ao vivo: setores novos consultados por ciclo (o 
 APONTA_ESPERA = 1800   # coleta ao vivo: consulta de apontamentos que falhou só tenta de novo depois de 30 min
 
 
-def apontamentos(s, linhas, final, estrito=False):
+def apontamentos(s, linhas, final, estrito=False, todos=False):
     """Fim do setor e chegada à garagem de cada setor, pelos apontamentos do motorista na INLOG (o último entre os
     caminhões do setor). Dia fechado: consulta todos os setores realizados (a macro pode ter sido editada depois).
-    Hoje: só os já executados, uma vez (fica guardado)."""
+    Hoje: os já executados na INLOG e (todos=True) as linhas que a coleta mandou (setores que já voltaram à garagem
+    pelo GPS); fica guardado, e quem ainda não tem o FIM SETOR é consultado de novo a cada 30 min."""
     arq = os.path.join(CACHE, "apontamentos.json")
     try:
         memo = {} if final else json.load(open(arq))
     except Exception:
         memo = {}
     alvo = [(codigo(x.get("Setor")), str(x["CodigoSetorRealizado"])) for x in linhas if x.get("CodigoSetorRealizado")
-            and (final or (x.get("Situacao") or "").strip() == "EXECUTADO")]
-    falta = sorted({c for _, c in alvo if c not in memo})
+            and (final or todos or (x.get("Situacao") or "").strip() == "EXECUTADO")]
+    falta = sorted({c for _, c in alvo if c not in memo or (not final and "fs" not in memo[c])})
     if not final:   # ao vivo não pode atrasar o ciclo: lote pequeno, sem repetir na hora a consulta que falhou
         arq_f = os.path.join(CACHE, "apontamentos_falhas.json")
         try:
@@ -1983,7 +1994,7 @@ def apontamentos(s, linhas, final, estrito=False):
         j = _RESP.get(ATIV.format(c=c))   # fica no _RESP: a pesagem por viagem usa a mesma resposta
         if isinstance(j, list):
             memo[c] = ler_apontamentos(j)[1]
-        elif not final:
+        if not final and "fs" not in (memo.get(c) or {}):   # falhou ou ainda sem FIM SETOR: tenta de novo daqui a 30 min
             falhas[c] = agora_
     if not final and falta:
         try:
