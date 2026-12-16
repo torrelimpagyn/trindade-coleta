@@ -146,6 +146,9 @@ def usar_cidade(slug):
 PARALELO = [8]   # consultas simultâneas à INLOG (o processo de fundo usa menos, para não disputar com a coleta)
 
 
+_CONS = {"n": 0, "ap": 0}   # consultas à INLOG feitas nesta execução (e quantas de apontamentos)
+
+
 def buscar_varios(s, urls, n=None):
     """Baixa várias respostas da INLOG em paralelo e guarda para pegar_json."""
     n = min(n or PARALELO[0], PARALELO[0])
@@ -155,6 +158,7 @@ def buscar_varios(s, urls, n=None):
     def um(u):
         if FUNDO[0]:   # a coleta ao vivo começou no meio do lote: o fundo para até ela terminar
             esperar_coleta(time.time() + 900)
+        _CONS["n"] += 1
         try:
             r = s.get(u, timeout=90, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
             return u, r.json()
@@ -288,6 +292,7 @@ def pegar_json(s, url):
         return _RESP[url]
     if FUNDO[0]:
         esperar_coleta(time.time() + 900)
+    _CONS["n"] += 1
     r = s.get(url, timeout=90, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
     try:
         j = r.json()
@@ -1956,6 +1961,7 @@ def apontamentos(s, linhas, final, estrito=False):
     alvo = [(codigo(x.get("Setor")), str(x["CodigoSetorRealizado"])) for x in linhas if x.get("CodigoSetorRealizado")
             and (final or (x.get("Situacao") or "").strip() == "EXECUTADO")]
     falta = sorted({c for _, c in alvo if c not in memo})
+    _CONS["ap"] += len(falta)
     buscar_varios(s, [ATIV.format(c=c) for c in falta])
     for c in falta:
         j = _RESP.get(ATIV.format(c=c))   # fica no _RESP: a pesagem por viagem usa a mesma resposta
@@ -2733,7 +2739,8 @@ def main():
     except Exception:
         fundo = ""
     print("tempo total: %.0f s" % (time.time() - _T0), "· setores com apoio pelo GPS: %d · com rastreio completo do caminhão: %d" % tuple(APOIOS),
-          "· turno pelo nome do setor: %d" % TURNOS_NOME[0], "· etapas (s): " + ", ".join("%s %.0f" % kv for kv in ET.items()) + fundo)
+          "· turno pelo nome do setor: %d" % TURNOS_NOME[0], "· etapas (s): " + ", ".join("%s %.0f" % kv for kv in ET.items()),
+          "· consultas à INLOG: %d (apontamentos %d)" % (_CONS["n"], _CONS["ap"]) + fundo)
 
 
 # ---------------------------------------------------------------- processo de fundo: refaz o histórico antigo
