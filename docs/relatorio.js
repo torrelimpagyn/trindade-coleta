@@ -386,11 +386,11 @@
     const S = T.S, jor = D.jornada || 440, N = numeros(S, T, RS, jor), fechado = T.fechado, B = [];
     const mp = mapa(S, todos);
     if (PREF) {   // versão da prefeitura: só a tabela dos setores e o mapa do turno
-      const cabP = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th>' + (PESA ? '<th class="n">Peso por viagem</th>' : '') + '</tr>';
+      const cabP = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída</th><th class="n">Fim do setor</th><th class="n">Retorno</th>' + (PESA ? '<th class="n">Peso por viagem</th>' : '') + '</tr>';
       const linP = S.map(s => `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
         <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b></td><td>${esc(situ(s))}</td>
-        <td class="n">${s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—'}</td>${PESA ? `<td class="n">${pvTxt(s)}</td>` : ''}</tr>`);
-      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP });
+        <td class="n">${s.saida || '—'}</td><td class="n">${s.fs || '—'}</td><td class="n">${s.volta || s.cg || '—'}</td>${PESA ? `<td class="n">${pvTxt(s)}</td>` : ''}</tr>`);
+      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP, pos: '<div class="ob">Fim do setor: horário apontado pelo motorista ao terminar o setor. Saída e retorno: horários do caminhão na garagem.</div>' });
       if (mp) B.push({ html: `<h2>${fechado ? 'Como o turno encerrou' : 'Como está o turno (até ' + esc(D.at) + ')'}</h2>${mp}${LEG}` });
       return B;
     }
@@ -422,19 +422,19 @@
       : `<b>Peso:</b> nenhuma pesagem lançada na INLOG até a emissão${N.aguard.length ? ` (${N.aguard.length} ${pl(N.aguard.length, 'rota encerrada aguardando', 'rotas encerradas aguardando')})` : ''}.`);
     B.push({ lista: true, tit: '<h2>Destaques</h2>', itens: li });
     // setores
-    const cab = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída – retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th><th class="n">Peso por viagem</th>' : '') + '<th class="n">Paradas</th><th class="n">H. extra</th><th class="n">Sem coleta</th></tr>';
+    const cab = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída</th><th class="n">Fim do<br>setor</th><th class="n">Retorno</th><th class="n">Aterro</th>' + (PESA ? '<th class="n">Peso</th><th class="n">Peso por<br>viagem</th>' : '') + '<th class="n">Paradas</th><th class="n">H. extra</th><th class="n">' + (PESA ? 'Sem<br>coleta' : 'Sem coleta') + '</th></tr>';
     const linhas = S.map(s => {
       const e = extra(s, T, jor), r = RS[s.s];
       return `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
         <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b>${saiu(s) && s.agd ? `<br><small>agenda ${s.agd.slice(8, 10)}/${s.agd.slice(5, 7)}</small>` : ''}</td><td>${esc(situ(s))}</td>
-        <td class="n">${s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—'}</td>
+        <td class="n">${s.saida || '—'}</td><td class="n">${s.fs || '—'}</td><td class="n">${s.volta || s.cg || '—'}</td>
         <td class="n">${nat(s) || '—'}</td>${PESA ? `<td class="n">${s.peso ? ton(s.peso) : terminada(s) ? '<small>aguardando</small>' : '—'}</td><td class="n">${pvTxt(s)}</td>` : ''}
         <td class="n">${parTxt(s)}</td>
         <td class="n">${e ? (e.he ? '<b style="color:#a86f00">' + hmin(e.he) + '</b>' : '0') : '—'}</td>
         <td class="n">${r && r.tot ? km(r.tot) : '—'}</td></tr>`;
     });
     const heObs = T.ini != null ? `Hora extra: tempo fora da garagem antes das ${hora(T.ini)} ou depois das ${hora(T.fim)} (expediente do turno).` : `Hora extra: tempo entre a saída e o retorno à garagem além da jornada de ${hmin(jor)}.`;
-    B.push({ tab: true, tit: '<h2>Setores</h2>', cab, linhas, pos: `<div class="ob">Finalizada: saiu do setor com 95% ou mais de conclusão; Incompleta: saiu com menos de 95%. ${heObs} Aterro: viagens ao aterro pelo GPS. Sem coleta: extensão da rota programada sem passagem do caminhão. Paradas: paradas de 5 minutos ou mais dentro do setor (quantidade · tempo parado).${PESA ? ' Peso: pesagem da balança lançada na INLOG (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido. Peso por viagem: a pesagem de cada viagem no aterro (ticket da balança), com a hora.' : ''}</div>` });
+    B.push({ tab: true, tit: '<h2>Setores</h2>', cab, linhas, pos: `<div class="ob">Finalizada: saiu do setor com 95% ou mais de conclusão; Incompleta: saiu com menos de 95%. Saída e retorno: garagem pelo GPS (sem GPS, o retorno vem do apontamento CHEG GARAGEM). Fim do setor: apontamento FIM SETOR do motorista na INLOG (o último, quando a rota teve mais de um caminhão). ${heObs} Aterro: viagens ao aterro pelo GPS. Sem coleta: extensão da rota programada sem passagem do caminhão. Paradas: paradas de 5 minutos ou mais dentro do setor (quantidade · tempo parado).${PESA ? ' Peso: pesagem da balança lançada na INLOG (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido. Peso por viagem: a pesagem de cada viagem no aterro (ticket da balança), com a hora.' : ''}</div>` });
     // paradas longas: cada parada de cada setor, com o horário e o tempo
     const LP = S.filter(s => npar(s)).map(s => `<tr><td><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td><td class="n">${npar(s)}</td><td class="n"><b>${hmin((s.stop || 0) / 60)}</b></td>
         <td>${s.par.slice().sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(p => `${esc(p[0] || '?')}–${esc(p[1] || '?')} <small>(${Math.round((p[2] || 0) / 60)} min)</small>`).join(', ')}</td></tr>`);
@@ -615,7 +615,7 @@
 .folha .k{background:#f4f4f1;border-radius:5px;padding:7px 9px}.folha .k b{display:block;font-size:19px;line-height:1.15}.folha .k b small{font-size:12px;color:#52514e;font-weight:400}.folha .k span{display:block;font-size:10.5px;color:#52514e;line-height:1.25;margin-top:2px}
 .folha .dq{margin:0;padding-left:17px}.folha .dq li{margin:0 0 4px}
 .folha .lg{display:flex;flex-wrap:wrap;gap:12px;font-size:10.5px;color:#52514e;margin-top:6px}.folha .lg i,.folha td i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-.folha table{width:100%;border-collapse:collapse;font-size:11.2px}.folha th{background:${ESC};color:#fff;text-align:left;font-weight:700;padding:4px 5px;font-size:10.5px}.folha td{border-bottom:.5px solid #deded8;padding:3.5px 5px;vertical-align:top}
+.folha table{width:100%;border-collapse:collapse;font-size:11.2px}.folha th{background:${ESC};color:#fff;text-align:left;font-weight:700;padding:4px 4px;font-size:10.5px}.folha td{border-bottom:.5px solid #deded8;padding:3.5px 4px;vertical-align:top}
 .folha td small{color:#6b6a65;font-size:10px;font-weight:400}.folha td:first-child{white-space:nowrap}
 .folha .n{text-align:right;white-space:nowrap}.folha tr.tt td{background:#eef6e6;font-weight:700;color:${ESC}}.folha tr.gh td{background:#eef6e6;color:${ESC};border-top:1px solid #b9c9b0;padding-top:5px}.folha td.mais{color:#7a7a74;font-style:italic}
 .folha .ob{font-size:10.5px;color:#6b6a65;margin-top:5px}.folha .ft{font-size:10px;color:#7a7a74;margin-top:14px}
@@ -712,7 +712,7 @@
     const tx = (t, o) => wR(t, Object.assign({ sz: 17 }, o));
     const linha = s => {
       const L = [wR('■ ', { c: hx(cor(s)), sz: 17 }) + tx(s.s, { b: true }), tx((s.veic || []).join(', ') || '—'), tx(saiu(s) ? n0(pg(s)) + '%' : '—', { b: true }), tx(situ(s) || '—'),
-        tx(s.saida || s.volta ? (s.saida || '—') + ' – ' + (s.volta || '—') : '—')];
+        tx(s.saida || '—'), tx(s.fs || '—'), tx(s.volta || s.cg || '—')];
       if (PESA) L.push(pviag(s).length ? pviag(s).map(p => tx(ton(p[1])) + (p[0] ? wR('  ' + p[0], { sz: 15, c: '6B6A65' }) : '')) : tx('—'));
       return L;
     };
@@ -730,8 +730,8 @@
         return wP(wImg(rel('image', 'media/' + nome), ++nid, cx, cy, 'Mapa ' + nomeT(T)), { kn: true });
       } catch (e) { return ''; }
     }
-    const larg = PESA ? [1250, 2200, 1150, 1500, 1666, 1650] : [1450, 2766, 1500, 1800, 1900], dir = PESA ? [2, 4, 5] : [2, 4];
-    const cabs = ['Setor', 'Veículo', 'Conclusão', 'Situação', 'Saída – retorno'].concat(PESA ? ['Peso por viagem'] : []);
+    const larg = PESA ? [1100, 1800, 1050, 1350, 950, 1050, 950, 1166] : [1250, 2266, 1150, 1500, 1050, 1150, 1050], dir = PESA ? [2, 4, 5, 6, 7] : [2, 4, 5, 6];
+    const cabs = ['Setor', 'Veículo', 'Conclusão', 'Situação', 'Saída', 'Fim do setor', 'Retorno'].concat(PESA ? ['Peso por viagem'] : []);
     const T1 = GR.find(T => T.k === sel), TT = T1 ? [T1] : GR, corpo = [];
     corpo.push(tag('Planejamento e Controle'), wP(wR('Fechamento da coleta domiciliar'), { st: 'Ttulo1' }), wP(wR(CX.n, { b: true, sz: 40, c: '1F5F45' }), { a: 30, d: 45 }));
     if (T1) corpo.push(tno(T1, false));
