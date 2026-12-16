@@ -153,6 +153,8 @@ def buscar_varios(s, urls, n=None):
     if urls and FUNDO[0]:
         esperar_coleta(time.time() + 900)
     def um(u):
+        if FUNDO[0]:   # a coleta ao vivo começou no meio do lote: o fundo para até ela terminar
+            esperar_coleta(time.time() + 900)
         try:
             r = s.get(u, timeout=90, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
             return u, r.json()
