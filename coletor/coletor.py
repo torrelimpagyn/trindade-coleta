@@ -933,7 +933,7 @@ def dentro(pt, anel):
     return ok
 
 
-ASSIN_ROTA = {}   # (cidade, código do setor na INLOG) -> assinatura da rota planejada consultada nesta execução
+ASSIN_ROTA = {}   # (cidade, código do setor na INLOG, dia consultado) -> assinatura da rota planejada consultada nesta execução
 
 
 def assin_rota(rotas):
@@ -968,7 +968,7 @@ def arq_rotas():
 def conferir_rotas(dia):
     """Compara a rota planejada de cada setor consultada agora com a da última vez (guardada no ramo dados, para valer
     de um job para o outro). Setor com rota editada na INLOG: marca os dias fechados recentes da cidade para refazer."""
-    meus = {k[1]: v for k, v in ASSIN_ROTA.items() if k[0] == CID["slug"]}
+    meus = {k[1]: v for k, v in ASSIN_ROTA.items() if k[0] == CID["slug"] and k[2] == dia}   # só a rota consultada para hoje
     if not meus:
         return 0
     try:
@@ -1015,7 +1015,7 @@ def rota_inlog(s, cod, dia, ativo, dia_semana=None):
     por inteiro aparecia com 33%), mas vão para o mapa: a rota desenhada fica igual à da INLOG."""
     rotas = pegar_json(s, PLANO.format(c=cod, d=dia)) or []
     try:
-        ASSIN_ROTA[(CID.get("slug"), str(cod))] = assin_rota(rotas)
+        ASSIN_ROTA[(CID.get("slug"), str(cod), dia)] = assin_rota(rotas)
     except Exception:
         pass
     if len(rotas) > 1:   # setor com rota por dia da semana (ex.: "Rota- Quarta", "Rota- SEG/SEX")
