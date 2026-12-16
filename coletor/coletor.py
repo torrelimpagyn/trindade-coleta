@@ -150,6 +150,8 @@ def buscar_varios(s, urls, n=None):
     """Baixa várias respostas da INLOG em paralelo e guarda para pegar_json."""
     n = min(n or PARALELO[0], PARALELO[0])
     urls = [u for u in dict.fromkeys(urls) if u not in _RESP]
+    if urls and FUNDO[0]:
+        esperar_coleta(time.time() + 900)
     def um(u):
         try:
             r = s.get(u, timeout=90, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
@@ -276,9 +278,14 @@ def entrar():
     return s
 
 
+FUNDO = [False]   # True no processo de fundo: cede a INLOG para a coleta enquanto ela roda
+
+
 def pegar_json(s, url):
     if url in _RESP:
         return _RESP[url]
+    if FUNDO[0]:
+        esperar_coleta(time.time() + 900)
     r = s.get(url, timeout=90, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
     try:
         j = r.json()
@@ -919,6 +926,76 @@ def dentro(pt, anel):
     return ok
 
 
+ASSIN_ROTA = {}   # (cidade, código do setor na INLOG) -> assinatura da rota planejada consultada nesta execução
+
+
+def assin_rota(rotas):
+    """Assinatura da rota planejada do setor (todas as rotas dele, de todos os dias da semana): trechos, pontos e
+    pontos de controle. Muda quando alguém edita a rota (as macros) na INLOG."""
+    itens = []
+    for r in rotas or []:
+        pac = sorted({str(p.get("CodigoTrecho")) for p in r.get("Pacmans") or []})
+        trs = [[str(t.get("Codigo")), [[q.get("Latitude"), q.get("Longitude")] for q in sorted(t.get("SetorRotaTrechoPonto") or [], key=lambda q: q.get("Sequencia") or 0)]]
+               for t in sorted(r.get("SetorRotaTrecho") or [], key=lambda x: x.get("Sequencia") or 0)]
+        itens.append(json.dumps([r.get("Descricao") or "", pac, trs], default=str))
+    return hashlib.sha1("|".join(sorted(itens)).encode()).hexdigest()[:12]
+
+
+def assin_pct(linhas):
+    """Assinatura dos percentuais da grade de um dia na cidade (maior percentual de cada setor). Muda quando a INLOG
+    recalcula o percentual de um dia já fechado (rota editada, controle fechado depois)."""
+    mx = {}
+    for x in linhas:
+        c = codigo(x.get("Setor"))
+        mx[c] = max(mx.get(c, 0), x.get("PorcentagemRound") or 0)
+    return hashlib.sha1(json.dumps(sorted(mx.items())).encode()).hexdigest()[:12]
+
+
+ROTA_ALTERADA_DIAS = 30   # rota editada na INLOG: os dias fechados dos últimos N dias da cidade são refeitos com a rota nova
+
+
+def arq_rotas():
+    return os.path.join(AQUI, "..", "docs", "c", CID["slug"], "rotas.json")
+
+
+def conferir_rotas(dia):
+    """Compara a rota planejada de cada setor consultada agora com a da última vez (guardada no ramo dados, para valer
+    de um job para o outro). Setor com rota editada na INLOG: marca os dias fechados recentes da cidade para refazer."""
+    meus = {k[1]: v for k, v in ASSIN_ROTA.items() if k[0] == CID["slug"]}
+    if not meus:
+        return 0
+    try:
+        if os.path.exists(arq_rotas()):
+            antes = json.load(open(arq_rotas()))
+        else:
+            repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+            r = requests.get("https://raw.githubusercontent.com/%s/dados/c/%s/rotas.json?t=%d" % (repo, CID["slug"], time.time()), timeout=15)
+            antes = r.json() if r.status_code == 200 else {}
+    except Exception:
+        antes = None
+    if antes is None:   # não deu para ler a anterior: não compara agora (evita refazer tudo à toa)
+        return 0
+    mudou = [c for c, a in meus.items() if antes.get(c) and antes[c] != a]
+    novo = dict(antes)
+    novo.update(meus)
+    if novo != antes:
+        gravar_json(novo, arq_rotas(), sort_keys=True)
+    if not mudou:
+        return 0
+    idx = indice_hist()
+    de = (dt.date.fromisoformat(dia) - dt.timedelta(days=ROTA_ALTERADA_DIAS)).isoformat()
+    ate = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
+    n = 0
+    for d, v in idx["dias"].items():
+        if de <= d < ate and situacao(v) in ("final", "vazio") and isinstance(v, dict) and not v.get("rf"):
+            v["rf"] = 1
+            n += 1
+    if n:
+        salvar_indice(idx, dia)
+    print("rotas editadas na INLOG: %d setores · %d dias da cidade marcados para refazer · 0 falhas" % (len(mudou), n))
+    return n
+
+
 def rota_inlog(s, cod, dia, ativo, dia_semana=None):
     """Rota programada na INLOG. Devolve (trechos de coleta, % da INLOG pelos pacmans, nomes das rotas, trechos de passagem).
     Trechos de coleta: os que têm ponto de controle ("pacman"), marcados com os que a própria INLOG já deu como cumpridos;
@@ -926,6 +1003,10 @@ def rota_inlog(s, cod, dia, ativo, dia_semana=None):
     ida ao aterro, ligação entre ruas, rua que se passa de novo). Não entram no percentual (antes entravam, e setor feito
     por inteiro aparecia com 33%), mas vão para o mapa: a rota desenhada fica igual à da INLOG."""
     rotas = pegar_json(s, PLANO.format(c=cod, d=dia)) or []
+    try:
+        ASSIN_ROTA[(CID.get("slug"), str(cod))] = assin_rota(rotas)
+    except Exception:
+        pass
     if len(rotas) > 1:   # setor com rota por dia da semana (ex.: "Rota- Quarta", "Rota- SEG/SEX")
         wd = dt.date.fromisoformat(dia_semana or dia).weekday()
         nome = lambda r: (r.get("Descricao") or "").upper().replace("QUARTA", "QUA").replace("TERÇA", "TER").replace("TERCA", "TER").replace("QUINTA", "QUI").replace("SEGUNDA", "SEG").replace("SEXTA", "SEX").replace("SÁBADO", "SAB").replace("SABADO", "SAB")
@@ -1968,7 +2049,7 @@ def atualizar_pesos(s, dia):
                           and situacao(v) in ("final", "parcial") and ("ph" not in v or (v.get("p") and not v.get("pd")))}, reverse=True)[:PESO_ANTIGOS]
     datas = recentes + antigos
     buscar_varios(s, [GRID.format(d=d) for d in datas], n=4)
-    n = {"dias": 0, "falhas": 0}
+    n = {"dias": 0, "falhas": 0, "pct": 0}
     mudou = set()
     for d in datas:
         try:
@@ -1983,6 +2064,15 @@ def atualizar_pesos(s, dia):
                 continue
             usar_cidade(slug)
             lin_c = [x for x in linhas if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
+            if situacao(v) == "final" and lin_c:   # percentual da INLOG mudou depois que o dia fechou: refaz o dia
+                ps = assin_pct(lin_c)
+                if not v.get("ps"):
+                    v["ps"] = ps
+                    mudou.add(slug)
+                elif v["ps"] != ps and not v.get("rf"):
+                    v["rf"] = 1
+                    n["pct"] += 1
+                    mudou.add(slug)
             P = pesos_grade(lin_c)
             ph = assinatura(P)
             if v.get("ph") == ph and (v.get("pd") or not P):   # pesagem igual e já com o peso de cada viagem
@@ -2009,7 +2099,8 @@ def atualizar_pesos(s, dia):
     for slug in mudou:
         usar_cidade(slug)
         salvar_indice(idxs[slug], dia)
-    print("pesos da balança: %(dias)d dias regravados, %(falhas)d falhas" % n, "· pesagens por viagem consultadas: %d" % _PES["n"])
+    print("pesos da balança: %(dias)d dias regravados, %(falhas)d falhas" % n, "· pesagens por viagem consultadas: %d" % _PES["n"],
+          "· dias com percentual alterado na INLOG depois do fechamento: %d" % n["pct"])
 
 
 def refazer_medias(dia, teto=30):
@@ -2225,8 +2316,9 @@ def atualizar_conclusao(dia):
         if velhos:
             mudou.add(slug)
         sem = dt.date.fromisoformat(dia).weekday()
-        vers[slug] = {d: v.get("v", 0) if isinstance(v, dict) else 0 for d, v in indice_hist()["dias"].items() if lim <= d < dia and situacao(v) == "final"}
-        falta = [d for d, vv in vers[slug].items() if d not in C["d"] or (vv >= VERSAO_HIST and dv.get(d, 0) < vv)]
+        vers[slug] = {d: "%s|%s" % (v.get("v", 0), v.get("rt", 0)) for d, v in indice_hist()["dias"].items()
+                      if lim <= d < dia and situacao(v) == "final" and isinstance(v, dict)}
+        falta = [d for d, vv in vers[slug].items() if d not in C["d"] or (dv.get(d) != vv and (vv.split("|")[1] != "0" or float(vv.split("|")[0]) >= VERSAO_HIST))]
         fila[slug] = sorted(sorted(falta, reverse=True), key=lambda d: (dt.date.fromisoformat(d).weekday() - sem) % 7)
         cad = cad_cidade()
         gars[slug] = tuple(cad["garagem"]) if cad.get("garagem") else None
@@ -2262,8 +2354,13 @@ def atualizar_conclusao(dia):
 
 def guardar_dia(dados, sit, idx):
     S = [x for x in dados["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
+    g = _RESP.get(GRID.format(d=dados["dia"]))
+    lin_g = [x for x in ((g or {}).get("Data") or {}).get("Data") or [] if da_cidade(x.get("MacroSetor"), x.get("Setor"))] if g else []
+    extra = {"rt": int(time.time())}   # hora em que o dia foi montado (a junção do índice fica com a mais nova)
+    if lin_g:
+        extra["ps"] = assin_pct(lin_g)
     if not S and sit == "final":   # dia sem coleta registrada na INLOG
-        idx["dias"][dados["dia"]] = {"s": "vazio", "v": versao()}
+        idx["dias"][dados["dia"]] = dict({"s": "vazio", "v": versao()}, **extra)
         return
     if cidade_pesa(idx, dados["dia"]) or any(x.get("peso") for x in dados["S"]):
         dados["pesa"] = 1   # cidade com balança: o painel e o relatório mostram o peso (e "aguardando pesagem")
@@ -2271,8 +2368,8 @@ def guardar_dia(dados, sit, idx):
     criptografar(json.dumps(dados, separators=(",", ":")).encode(), os.path.join(HIST, dados["dia"] + ".enc.json"), True)
     S = [x for x in S if not x.get("fp")]   # setor fora da programação do dia não entra na média nem na contagem do dia
     inc = sum(1 for x in dados["S"] if encerrou(x, sit == "final") and not x.get("fp"))
-    idx["dias"][dados["dia"]] = {"s": sit, "m": round(sum(pct_gps(x) for x in S) / len(S)) if S else None, "n": len(S), "i": inc, "v": versao(),
-                                 "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph"), "pd": 1, "mx": 1}   # sem rota programada: sem média (não é 0%)
+    idx["dias"][dados["dia"]] = dict({"s": sit, "m": round(sum(pct_gps(x) for x in S) / len(S)) if S else None, "n": len(S), "i": inc, "v": versao(),
+                                      "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph"), "pd": 1, "mx": 1}, **extra)   # sem rota programada: sem média (não é 0%)
 
 
 def cad_cidade():
@@ -2313,7 +2410,8 @@ def salvar_indice(idx, dia, meus=None):
                 if d < limite:
                     continue
                 m = dias.get(d)
-                if m is None or (ver(v) > ver(m) and (not erro(m) or ver(v) >= versao())):
+                novo = isinstance(v, dict) and isinstance(m, dict) and (v.get("rt") or 0) > (m.get("rt") or 0) and not erro(m)
+                if m is None or novo or (ver(v) > ver(m) and (not erro(m) or ver(v) >= versao())):
                     dias[d] = v
         idx["dias"] = dias
         gravar_json(idx, arq, sort_keys=True)
@@ -2322,6 +2420,10 @@ def salvar_indice(idx, dia, meus=None):
 def hoje_cidade(s, dia, agora):
     cad = cad_cidade()
     dados, gps_dia = montar(s, dia, cad, agora.strftime("%H:%M"))
+    try:
+        conferir_rotas(dia)
+    except Exception as e:
+        print("conferência das rotas: falhou (%s)" % type(e).__name__)
     try:
         dados["cm"] = media_conclusao(base_conclusao(), dia)   # horário médio de conclusão de cada rota (6 meses)
     except Exception as e:   # nunca derruba o painel
@@ -2559,9 +2661,52 @@ def precisa_refazer(v):
 
 
 def dias_refazer(idx, dia):
-    """Dias do histórico da cidade numa versão anterior, do mais antigo para o mais novo, sem os últimos REFAZ_RECENTES."""
+    """Dias da cidade para o processo de fundo refazer: primeiro os marcados (rota editada ou percentual mudado na INLOG
+    depois do fechamento), do mais novo para o mais antigo, a partir de anteontem; depois os de versão anterior, do mais
+    antigo para o mais novo, sem os últimos REFAZ_RECENTES (esses ficam com a coleta)."""
     ate = (dt.date.fromisoformat(dia) - dt.timedelta(days=REFAZ_RECENTES)).isoformat()
-    return [d for d in sorted(idx["dias"]) if d < ate and precisa_refazer(idx["dias"][d])]
+    ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
+    marc = [d for d in sorted(idx["dias"], reverse=True) if d < ontem and isinstance(idx["dias"][d], dict) and idx["dias"][d].get("rf")]
+    return marc + [d for d in sorted(idx["dias"]) if d < ate and d not in marc and precisa_refazer(idx["dias"][d])]
+
+
+CONFERE_DIAS = 60    # dias fechados conferidos pelo processo de fundo (percentual mudado na INLOG); os 7 mais novos, a coleta confere
+CONFERE_LOTE = 10    # datas conferidas por execução do processo de fundo (uma grade por data serve para todas as cidades)
+
+
+def conferir_fechados(s, dia, rf):
+    """Confere, aos poucos e em rodízio, se o percentual da INLOG mudou nos dias fechados entre 8 e CONFERE_DIAS dias
+    atrás (só consultas). Dia mudado fica marcado para o processo de fundo refazer."""
+    datas = [(dt.date.fromisoformat(dia) - dt.timedelta(days=k)).isoformat() for k in range(REFAZ_RECENTES + 1, CONFERE_DIAS + 1)]
+    ini = rf.get("cf", 0) % len(datas)
+    lote = (datas[ini:] + datas[:ini])[:CONFERE_LOTE]
+    rf["cf"] = (ini + CONFERE_LOTE) % len(datas)
+    marcados = 0
+    for d in lote:
+        try:
+            g = pegar_json(s, GRID.format(d=d))
+            linhas = (g or {}).get("Data", {}).get("Data") or []
+        except (SystemExit, Exception):
+            continue
+        for slug in CIDADES:
+            usar_cidade(slug)
+            idx = indice_hist()
+            v = idx["dias"].get(d)
+            lin_c = [x for x in linhas if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
+            if situacao(v) != "final" or not isinstance(v, dict) or not lin_c:
+                continue
+            ps = assin_pct(lin_c)
+            if not v.get("ps"):
+                v["ps"] = ps
+            elif v["ps"] != ps and not v.get("rf"):
+                v["rf"] = 1
+                marcados += 1
+            else:
+                continue
+            salvar_indice(idx, dia, meus={d})
+        _RESP.pop(GRID.format(d=d), None)
+    rf["pct"] = rf.get("pct", 0) + marcados
+    return marcados
 
 
 def main_refazer():
@@ -2585,11 +2730,15 @@ def main_refazer():
         return n
     rf["faltam"] = faltam()
     gravar_json(rf, REFAZ_ARQ)
-    if not rf["faltam"]:
-        return 0
-    PARALELO[0] = 3
+    PARALELO[0], FUNDO[0] = 3, True
     esperar_coleta(fim)
     s = entrar()
+    try:
+        if conferir_fechados(s, dia, rf):
+            rf["faltam"] = faltam()
+        gravar_json(rf, REFAZ_ARQ)
+    except Exception as e:
+        print("conferência dos dias fechados: falhou (%s)" % type(e).__name__)
     seguidas, pulados = 0, set()   # dias que falharam nesta execução ficam para a próxima
     andou = True
     while andou and time.time() < fim and seguidas < 3:
@@ -2616,6 +2765,7 @@ def main_refazer():
                     ant["tv"] = ant.get("tv", 0) + 1
                     if ant["tv"] >= 3:
                         ant["v"] = versao()   # três vezes vazio: mantém os dados antigos e não tenta mais
+                        ant.pop("rf", None)
                     salvar_indice(idx, dia, meus={d})
                     rf["falhas"] += 1
                 else:
@@ -2634,6 +2784,7 @@ def main_refazer():
                     ant["t"] = t   # o dia antigo continua valendo; só conta a tentativa
                     if t >= 5:
                         ant["v"] = versao()
+                        ant.pop("rf", None)
                 else:
                     idx["dias"][d] = {"s": "erro", "t": t, "re": 1}
                 salvar_indice(idx, dia, meus={d})
@@ -2644,7 +2795,7 @@ def main_refazer():
     rf["faltam"] = faltam()
     gravar_json(rf, REFAZ_ARQ)
     print("histórico antigo: %d dias refeitos, faltam %d, %d falhas" % (rf["feitos"], rf["faltam"], rf["falhas"]))
-    return rf["faltam"]
+    return rf["faltam"]   # 0: nada para refazer; o laço de fundo volta em 30 min (e confere outros dias fechados)
 
 
 def chave_de(senha, sal, it):
