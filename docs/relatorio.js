@@ -108,7 +108,7 @@
   };
   const TORD = ['MATUTINO', 'MANHA', 'DIURNO', 'INTEGRAL', 'VESPERTINO', 'TARDE', 'NOTURNO', 'OUTROS', 'FP'];
   function janela(s) {   // [saída, retorno] do caminhão em minutos (GPS quando não há saída/retorno da garagem)
-    let a = min(s.saida), b = min(s.volta);
+    let a = min(s.sg || s.saida), b = min(s.cg || s.volta);   // apontamento do motorista; sem ele, o rastreio
     const g = (s.gps || []).map(x => [min(x[1]), min(x[2])]).filter(x => x[0] != null);
     if (a == null && g.length) a = Math.min(...g.map(x => x[0] < 240 ? x[0] + 1440 : x[0]));
     if (a == null) a = min(s.rast0);
@@ -154,7 +154,7 @@
   const expTxt = T => T.ini != null ? `${hora(T.ini)}–${hora(T.fim)}` : '';
   const nomeT = T => ['X', 'FP', 'OUTROS'].includes(T.k) ? T.n : /^(diurno|noturno|integral|matutino|vespertino)$/i.test(T.n) ? `Turno ${T.n.toLowerCase()}` : `Turno da ${T.n.toLowerCase()}`;
   function extra(s, T, jor) {   // hora extra: fora do expediente do turno (ou além da jornada, nas cidades sem expediente cadastrado)
-    let a = min(s.saida), b = min(s.volta);
+    let a = min(s.sg || s.saida), b = min(s.cg || s.volta);   // apontamento do motorista; sem ele, o rastreio
     if (a == null || b == null) return null;
     if (a < 240) a += 1440;
     while (b < a) b += 1440;
@@ -389,8 +389,8 @@
       const cabP = '<tr><th>Setor</th><th>Veículo</th><th class="n">Conclusão</th><th>Situação</th><th class="n">Saída</th><th class="n">Fim do setor</th><th class="n">Retorno</th>' + (PESA ? '<th class="n">Peso por viagem</th>' : '') + '</tr>';
       const linP = S.map(s => `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
         <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b></td><td>${esc(situ(s))}</td>
-        <td class="n">${s.saida || '—'}</td><td class="n">${s.fs || '—'}</td><td class="n">${s.volta || s.cg || '—'}</td>${PESA ? `<td class="n">${pvTxt(s)}</td>` : ''}</tr>`);
-      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP, pos: '<div class="ob">Fim do setor: horário apontado pelo motorista ao terminar o setor. Saída e retorno: horários do caminhão na garagem.</div>' });
+        <td class="n">${s.sg || s.saida || '—'}</td><td class="n">${s.fs || (terminada(s) && s.uset) || '—'}</td><td class="n">${s.cg || s.volta || '—'}</td>${PESA ? `<td class="n">${pvTxt(s)}</td>` : ''}</tr>`);
+      B.push({ tab: true, tit: '<h2>Setores</h2>', cab: cabP, linhas: linP, pos: '<div class="ob">Saída, fim do setor e retorno: horários apontados pelo motorista (sem o apontamento, os do rastreio do caminhão).</div>' });
       if (mp) B.push({ html: `<h2>${fechado ? 'Como o turno encerrou' : 'Como está o turno (até ' + esc(D.at) + ')'}</h2>${mp}${LEG}` });
       return B;
     }
@@ -427,14 +427,14 @@
       const e = extra(s, T, jor), r = RS[s.s];
       return `<tr><td><i style="background:${cor(s)}"></i><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td>
         <td class="n"><b>${saiu(s) ? n0(pg(s)) + '%' : '—'}</b>${saiu(s) && s.agd ? `<br><small>agenda ${s.agd.slice(8, 10)}/${s.agd.slice(5, 7)}</small>` : ''}</td><td>${esc(situ(s))}</td>
-        <td class="n">${s.saida || '—'}</td><td class="n">${s.fs || '—'}</td><td class="n">${s.volta || s.cg || '—'}</td>
+        <td class="n">${s.sg || s.saida || '—'}</td><td class="n">${s.fs || (terminada(s) && s.uset) || '—'}</td><td class="n">${s.cg || s.volta || '—'}</td>
         <td class="n">${nat(s) || '—'}</td>${PESA ? `<td class="n">${s.peso ? ton(s.peso) : terminada(s) ? '<small>aguardando</small>' : '—'}</td><td class="n">${pvTxt(s)}</td>` : ''}
         <td class="n">${parTxt(s)}</td>
         <td class="n">${e ? (e.he ? '<b style="color:#a86f00">' + hmin(e.he) + '</b>' : '0') : '—'}</td>
         <td class="n">${r && r.tot ? km(r.tot) : '—'}</td></tr>`;
     });
     const heObs = T.ini != null ? `Hora extra: tempo fora da garagem antes das ${hora(T.ini)} ou depois das ${hora(T.fim)} (expediente do turno).` : `Hora extra: tempo entre a saída e o retorno à garagem além da jornada de ${hmin(jor)}.`;
-    B.push({ tab: true, tit: '<h2>Setores</h2>', cab, linhas, pos: `<div class="ob">Finalizada: saiu do setor com 95% ou mais de conclusão; Incompleta: saiu com menos de 95%. Saída e retorno: garagem pelo GPS (sem GPS, o retorno vem do apontamento CHEG GARAGEM). Fim do setor: apontamento FIM SETOR do motorista na INLOG (o último, quando a rota teve mais de um caminhão). ${heObs} Aterro: viagens ao aterro pelo GPS. Sem coleta: extensão da rota programada sem passagem do caminhão. Paradas: paradas de 5 minutos ou mais dentro do setor (quantidade · tempo parado).${PESA ? ' Peso: pesagem da balança lançada na INLOG (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido. Peso por viagem: a pesagem de cada viagem no aterro (ticket da balança), com a hora.' : ''}</div>` });
+    B.push({ tab: true, tit: '<h2>Setores</h2>', cab, linhas, pos: `<div class="ob">Finalizada: saiu do setor com 95% ou mais de conclusão; Incompleta: saiu com menos de 95%. Saída, fim do setor e retorno: apontamentos do motorista na INLOG (SAIDA GARAGEM, FIM SETOR e CHEG GARAGEM; com mais de um caminhão, a primeira saída e o último fim e retorno); sem o apontamento, vale o rastreio (GPS) do caminhão. ${heObs} Aterro: viagens ao aterro pelo GPS. Sem coleta: extensão da rota programada sem passagem do caminhão. Paradas: paradas de 5 minutos ou mais dentro do setor (quantidade · tempo parado).${PESA ? ' Peso: pesagem da balança lançada na INLOG (soma dos caminhões da rota); aguardando: rota encerrada ainda sem pesagem lançada quando o relatório foi emitido. Peso por viagem: a pesagem de cada viagem no aterro (ticket da balança), com a hora.' : ''}</div>` });
     // paradas longas: cada parada de cada setor, com o horário e o tempo
     const LP = S.filter(s => npar(s)).map(s => `<tr><td><b>${esc(s.s)}</b></td><td>${esc((s.veic || []).join(', ') || '—')}</td><td class="n">${npar(s)}</td><td class="n"><b>${hmin((s.stop || 0) / 60)}</b></td>
         <td>${s.par.slice().sort((a, b) => String(a[0]).localeCompare(String(b[0]))).map(p => `${esc(p[0] || '?')}–${esc(p[1] || '?')} <small>(${Math.round((p[2] || 0) / 60)} min)</small>`).join(', ')}</td></tr>`);
@@ -712,7 +712,7 @@
     const tx = (t, o) => wR(t, Object.assign({ sz: 17 }, o));
     const linha = s => {
       const L = [wR('■ ', { c: hx(cor(s)), sz: 17 }) + tx(s.s, { b: true }), tx((s.veic || []).join(', ') || '—'), tx(saiu(s) ? n0(pg(s)) + '%' : '—', { b: true }), tx(situ(s) || '—'),
-        tx(s.saida || '—'), tx(s.fs || '—'), tx(s.volta || s.cg || '—')];
+        tx(s.sg || s.saida || '—'), tx(s.fs || (terminada(s) && s.uset) || '—'), tx(s.cg || s.volta || '—')];
       if (PESA) L.push(pviag(s).length ? pviag(s).map(p => tx(ton(p[1])) + (p[0] ? wR('  ' + p[0], { sz: 15, c: '6B6A65' }) : '')) : tx('—'));
       return L;
     };
