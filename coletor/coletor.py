@@ -3164,6 +3164,9 @@ def criptografar(raw, destino=None, comprimir=False):
 if __name__ == "__main__":
     if "--refazer" in sys.argv:
         sys.exit(0 if main_refazer() else 3)   # 3 = nada para refazer (o laço de fundo espera mais)
+    if "--esperar" in sys.argv:   # execuções antigas do laço da coleta: só espera o próximo horário de 5 em 5 min
+        time.sleep(max(0, 300 - time.time() % 300))
+        sys.exit(0)
     if "--dormir" in sys.argv:    # laço do processo de fundo: dorme até a coleta marcar dias para refazer
         dormir(int(sys.argv[sys.argv.index("--dormir") + 1]))
         sys.exit(0)
