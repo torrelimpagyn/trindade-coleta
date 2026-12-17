@@ -78,13 +78,13 @@ jobs:
           refazer() {   # refaz o histórico antigo em segundo plano (só consultas na INLOG); os dias refeitos saem na publicação do laço abaixo
             while [ $SECONDS -lt $((fim - 600)) ]; do
               python coletor/coletor.py --refazer && rc=0 || rc=$?
-              if [ $rc -eq 3 ]; then sleep 1800; elif [ $rc -ne 0 ]; then sleep 300; else sleep 5; fi   # 3 = nada para refazer
+              if [ $rc -eq 3 ]; then python coletor/coletor.py --dormir 1800 2>/dev/null || sleep 1800; elif [ $rc -ne 0 ]; then sleep 300; else sleep 5; fi   # 3 = nada para refazer
             done
           }
           refazer > "$RUNNER_TEMP/refazer.log" 2>&1 &   # o log dele não vai para o público: a coleta mostra só os totais
           fundo=$!
           while [ $SECONDS -lt $fim ]; do
-            sleep $((300 - $(date +%s) % 300))
+            python coletor/coletor.py --esperar 2>/dev/null || sleep $((300 - $(date +%s) % 300))   # espera o próximo horário; pedido do botão Atualizar do site adianta
             h=$(TZ=America/Sao_Paulo date +%H%M)
             if [ "$h" -ge 0200 ] && [ "$h" -lt 0350 ]; then continue; fi   # pausa da madrugada: espera sem coletar
             git pull -q --ff-only origin main || true   # usa sempre a versão mais nova do coletor
