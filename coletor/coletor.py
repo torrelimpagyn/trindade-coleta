@@ -27,6 +27,7 @@ DETALHE = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarDetalhesPla
 HISTV = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarHistoricoVeiculoPorData?codigoVeiculo={v}&dataHoraInicio={a}&dataHoraFim={b}"
 ATIV = BASE + "/Rastreamento/Apresentacao/Setores/Setores/CarregarAtividadesSetor?codigo={c}"   # apontamentos do setor realizado (traz o PESO de cada descarga)
 ALARMES = BASE + "/Rastreamento/Apresentacao/RastreamentoGeral/VeiculosGenerico/ConsultarAlarmesSinotico"   # consulta (a INLOG busca por POST; nada é alterado)
+CONTEXTO = BASE + "/Rastreamento/Apresentacao/RastreamentoGeral/VeiculoGenericoDetalhes/CarregarContextoAlarme?codigoAlarme={c}"   # local do alarme (consulta)
 DIAS = {0: ("SEG",), 1: ("TER",), 2: ("QUA",), 3: ("QUI",), 4: ("SEX",), 5: ("SAB", "SÁB"), 6: ("DOM",)}
 FILTRO = "TRINDADE"
 PARADA_MIN = 300   # segundos: paradas menores são as paradas normais de coleta
@@ -2636,9 +2637,111 @@ def cidade_dos_caminhoes():
     return cid
 
 
+LOCAL_ARQ = os.path.join(CACHE, "alarmes_local.json")
+LOCAL_LOTE = 160        # alarmes localizados por execução, os mais novos primeiro (cada consulta à INLOG leva ~2 s)
+LOCAL_TEMPO = 45        # segundos, no máximo, localizando alarmes em cada execução (o resto fica para a próxima)
+LOCAL_RUA_M = 60        # metros: até essa distância o alarme fica na rua mais próxima
+_RUAS = {}
+
+
+def locais_publicados():
+    """Locais já achados (id -> [lat, lon, texto]) que estão no arquivo dos alertas publicado: o cache não passa de uma
+    execução do workflow para a outra, e assim não é preciso consultar a INLOG de novo para os mesmos alarmes."""
+    try:
+        if os.path.exists(ALERTAS_ARQ):
+            e = json.load(open(ALERTAS_ARQ))
+        else:
+            repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+            e = requests.get("https://raw.githubusercontent.com/%s/dados/c/alertas.enc.json?t=%d" % (repo, time.time()), timeout=30).json()
+        d = json.loads(decifrar(e, [os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")])[0])
+        L = d.get("locais") or []
+        return {str(a[0]): [a[6], a[7], L[a[8]] if 0 <= a[8] < len(L) else ""] for a in d.get("A") or [] if len(a) >= 9}
+    except Exception:
+        return {}
+
+
+def ruas_da_cidade(slug):
+    """Ruas e bairros da consulta de endereços da cidade (OpenStreetMap), para dar nome ao local do alarme."""
+    if slug not in _RUAS:
+        try:
+            c = CIDADES[slug]
+            d = json.load(open(os.path.join(AQUI, "..", "docs", c.get("raiz", "c/%s/" % slug), "consulta_dados.json"), encoding="utf-8"))
+            ruas = d.get("streets") or []
+            _RUAS[slug] = (ruas, indice_ruas(ruas)[1], d.get("bairros") or [], d.get("garagem") or c.get("garagem"), d.get("aterro") or c.get("aterro"))
+        except Exception:
+            _RUAS[slug] = None
+    return _RUAS[slug]
+
+
+def nome_do_local(slug, la, lo):
+    """'Rua X · Bairro Y' (a rua mais próxima até LOCAL_RUA_M metros e o bairro), 'perto de Bairro Y' (longe das ruas
+    da consulta), 'Garagem' ou 'Aterro'; '' se não achar nada."""
+    R = ruas_da_cidade(slug) if slug else None
+    if not R:
+        return ""
+    ruas, cel, bairros, garagem, aterro = R
+    for nome, p in (("Garagem", garagem), ("Aterro", aterro)):
+        if p and dist_m((la, lo), p) <= 250:
+            return nome
+    c0, melhor = (round(la / CELULA), round(lo / CELULA)), None
+    for di in (-2, -1, 0, 1, 2):
+        for dj in (-2, -1, 0, 1, 2):
+            for pla, plo, idx in cel.get((c0[0] + di, c0[1] + dj), ()):
+                d = dist_m((la, lo), (pla, plo))
+                if melhor is None or d < melhor[0]:
+                    melhor = (d, idx)
+    rua, bairro = ("", "") if not melhor or melhor[0] > LOCAL_RUA_M else (ruas[melhor[1]][0], ruas[melhor[1]][1])
+    if not bairro and bairros:
+        b = min(bairros, key=lambda x: dist_m((la, lo), (x[1], x[2])))
+        if dist_m((la, lo), (b[1], b[2])) < 1600:
+            bairro = b[0]
+    if not rua:
+        return "perto de " + bairro if bairro else ""   # fora das ruas da consulta (rodovia, zona rural)
+    return rua + (" · " + bairro if bairro else "")
+
+
+def localizar_alarmes(s, A, cidade_veic):
+    """Local de cada alarme (onde foi gerado), consultado na INLOG uma vez só por alarme: [lat, lon, 'Rua · Bairro'].
+    A: alarmes [id, ms, ..., veículo]; cidade_veic: índice do veículo -> cidade. Devolve (locais, quantos achados agora)."""
+    try:
+        loc = json.load(open(LOCAL_ARQ))
+    except Exception:
+        loc = locais_publicados()
+    ids = {str(a[0]): a for a in A}
+    loc = {k: v for k, v in loc.items() if k in ids}
+    faltam = [a[0] for a in sorted(A, key=lambda a: -a[1]) if str(a[0]) not in loc][:LOCAL_LOTE]
+    t0, novos = time.time(), 0
+    for i in range(0, len(faltam), 40):
+        if time.time() - t0 > LOCAL_TEMPO:
+            break
+        lote = faltam[i:i + 40]
+        urls = [CONTEXTO.format(c=x) for x in lote]
+        buscar_varios(s, urls, n=8, timeout=30)
+        for x, u in zip(lote, urls):
+            if u not in _RESP:
+                continue          # a INLOG não respondeu: tenta de novo na próxima execução
+            j = _RESP.pop(u)
+            try:
+                j = json.loads(j) if isinstance(j, str) else j
+                la, lo = float(j["Latitude"]), float(j["Longitude"])
+                if abs(la) > 90:
+                    la, lo = la / 1e6, lo / 1e6
+                if not la or not lo:
+                    raise ValueError
+            except Exception:
+                loc[str(x)] = [None, None, ""]   # alarme sem posição: não consulta de novo
+                continue
+            loc[str(x)] = [round(la, 5), round(lo, 5), nome_do_local(cidade_veic(ids[str(x)][4]), la, lo)]
+            novos += 1
+    os.makedirs(CACHE, exist_ok=True)
+    json.dump(loc, open(LOCAL_ARQ, "w"))
+    return loc, novos
+
+
 def alertas(s):
     """Arquivo dos alertas pendentes das últimas ALERTAS_HORAS horas para o painel de alertas (criptografado como os
-    dados). Sem o nome do motorista. O alarme de ontem muda pouco: é consultado de novo a cada 30 minutos."""
+    dados). Sem o nome do motorista. O alarme de ontem muda pouco: é consultado de novo a cada 30 minutos. Cada alarme
+    leva o local onde foi gerado (latitude, longitude e a rua e o bairro da consulta de endereços da cidade)."""
     arq = os.path.join(CACHE, "alarmes_ontem.json")
     hoje = dt.datetime.now(TZ).date().isoformat()
     try:
@@ -2670,11 +2773,24 @@ def alertas(s):
         A.append([x["IdAlarme"], ms, tipos.setdefault(tp, len(tipos)), 1 if x.get("Criticidade") == "CRITICO" else 0, veics[kv],
                   (x.get("ExcessoCometido") or "").strip()])
     A.sort(key=lambda a: a[1])
+    vl = [[i, p, cid(i, p)] for i, p in veics]
+    try:
+        loc, novos = localizar_alarmes(s, A, lambda k: vl[k][2])
+    except Exception as e:   # sem o local, os alertas saem do mesmo jeito
+        print("alertas: local dos alarmes falhou (%s)" % type(e).__name__)
+        loc, novos = {}, 0
+    nomes = {}
+    for a in A:
+        p = loc.get(str(a[0]))
+        if p and p[0] is not None:
+            a += [p[0], p[1], nomes.setdefault(p[2], len(nomes)) if p[2] else -1]
+        elif p:
+            a += [None, None, -1]   # a INLOG não tem a posição deste alarme
     dados = {"at": dt.datetime.now(TZ).strftime("%H:%M"), "t": int(time.time() * 1000), "horas": ALERTAS_HORAS,
              "url": os.environ.get("ALERTAS_URL") or "", "chave": os.environ.get("ALERTAS_CHAVE") or "",
-             "tipos": list(tipos), "veic": [[i, p, cid(i, p)] for i, p in veics], "A": A}
+             "tipos": list(tipos), "veic": vl, "A": A, "locais": list(nomes)}
     criptografar(json.dumps(dados, separators=(",", ":"), ensure_ascii=False).encode(), ALERTAS_ARQ, True)
-    print("alertas: %d nas últimas %d h" % (len(A), ALERTAS_HORAS))
+    print("alertas: %d nas últimas %d h · %d com local (%d localizados agora)" % (len(A), ALERTAS_HORAS, sum(1 for a in A if len(a) > 6 and a[6] is not None), novos))
 
 
 MANUAL_ARQ = os.path.join(AQUI, "refazer_manual.json")   # pedidos da Torre de Controle para refazer dias (cidade e período)
