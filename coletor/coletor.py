@@ -2177,6 +2177,7 @@ def atualizar_pesos(s, dia):
                 elif v["ps"] != ps and not v.get("rf"):
                     v["rf"] = 1
                     n["pct"] += 1
+                    PCT_NOVOS[0] += 1
                     mudou.add(slug)
             P = pesos_grade(lin_c)
             ph = assinatura(P)
@@ -2697,6 +2698,148 @@ def pedidos_manuais(dia):
         print("pedido para refazer dias (%s): %d dias marcados · 0 falhas" % (CID["nome"], n))
 
 
+# ---------------------------------------------------------------- botão "Atualizar" do site
+NTFY = "https://ntfy.sh/"   # canal de aviso (só o pedido passa por ele; nenhum dado da coleta)
+PEDIDOS_ARQ = os.path.join(AQUI, "..", "docs", "c", "pedidos.json")   # pedidos atendidos (vai para o ramo dados: o site mostra o andamento)
+ACORDAR = os.path.join(CACHE, "acordar_fundo.json")   # avisa o processo de fundo que há dias novos para refazer
+PEDIDO_DIAS = 62           # período máximo de um pedido de refazer
+PEDIDO_INTERVALO = 240     # "atualizar agora": a conferência completa no máximo a cada 4 min (pedidos juntos viram um só)
+PCT_NOVOS = [0]            # dias recentes com percentual mudado nesta execução
+PEDIDOS_CICLO = {"n": 0, "dias": 0}
+
+
+def topico_pedidos():
+    """Nome do canal do botão Atualizar: sai da senha do site, então só quem sabe a senha consegue mandar pedido."""
+    senha = os.environ.get("SENHA_SITE") or ""
+    return "tc" + hashlib.sha256(("pedido-coleta|" + senha).encode()).hexdigest()[:24] if senha else None
+
+
+def estado_pedidos():
+    try:
+        if os.path.exists(PEDIDOS_ARQ):
+            return json.load(open(PEDIDOS_ARQ))
+        repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+        r = requests.get("https://raw.githubusercontent.com/%s/dados/c/pedidos.json?t=%d" % (repo, time.time()), timeout=15)
+        return r.json() if r.status_code == 200 else {}
+    except Exception:
+        return {}
+
+
+def ler_pedidos(est):
+    """Pedidos novos no canal (os já atendidos ficam de fora): {"id", "rec", "t": "agora" | "periodo", "c", "de", "ate"}."""
+    top = topico_pedidos()
+    if not top:
+        return []
+    desde = max(int(est.get("ut") or 0) - 120, int(time.time()) - 43200)
+    try:
+        r = requests.get(NTFY + top + "/json", params={"poll": "1", "since": str(desde)}, timeout=15)
+        linhas = r.text.splitlines() if r.ok else []
+    except Exception:
+        return []
+    vistos, novos = set(est.get("vistos") or []), []
+    for ln in linhas:
+        try:
+            m = json.loads(ln)
+            if m.get("event") != "message" or not m.get("id") or m["id"] in vistos:
+                continue
+            p = json.loads(m.get("message") or "{}")
+        except Exception:
+            continue
+        if isinstance(p, dict):
+            novos.append({"id": str(m["id"])[:40], "rec": int(m.get("time") or time.time()), "t": str(p.get("t") or "")[:10],
+                          "c": str(p.get("c") or "")[:40], "de": str(p.get("de") or "")[:10], "ate": str(p.get("ate") or "")[:10]})
+    return novos
+
+
+def atender_pedidos(s, dia, novos, est):
+    """Botão Atualizar do site. "agora": a coleta já está rodando fora de hora (e com o GPS de todos os setores); aqui
+    confere o percentual da INLOG de todos os dias fechados dos últimos 60 dias e marca os mudados para refazer.
+    "periodo": marca os dias do período da cidade para refazer (macro corrigida que não mexe no percentual)."""
+    ontem = dt.date.fromisoformat(dia) - dt.timedelta(days=1)
+    agoras = [p for p in novos if p["t"] == "agora"]
+    if agoras:
+        n = 0
+        if time.time() - (est.get("ua") or 0) >= PEDIDO_INTERVALO:
+            n = conferir_fechados(s, dia, {}, todos=True)
+            est["ua"] = int(time.time())
+        for p in agoras:
+            p["dias"] = n + PCT_NOVOS[0]
+    for p in novos:
+        if p["t"] == "periodo":
+            try:
+                de, ate = sorted([dt.date.fromisoformat(p["de"]), dt.date.fromisoformat(p["ate"])])
+            except ValueError:
+                p["t"] = "invalido"
+                continue
+            ate = min(ate, ontem)
+            de = max(de, ate - dt.timedelta(days=PEDIDO_DIAS - 1))
+            if p["c"] not in CIDADES or de > ate:
+                p["t"] = "invalido"
+                continue
+            p["de"], p["ate"] = de.isoformat(), ate.isoformat()
+            usar_cidade(p["c"])
+            idx = indice_hist()
+            n = 0
+            for d, v in idx["dias"].items():
+                if p["de"] <= d <= p["ate"] and situacao(v) in ("final", "vazio") and isinstance(v, dict) and not v.get("rf"):
+                    v["rf"] = 1
+                    n += 1
+            if n:
+                salvar_indice(idx, dia)
+            p["dias"] = n
+        elif p["t"] != "agora":
+            p["t"] = "invalido"
+    agora_ = int(time.time())
+    for p in novos:
+        p["feito"] = agora_
+        p.setdefault("dias", 0)
+    est["vistos"] = ((est.get("vistos") or []) + [p["id"] for p in novos])[-300:]
+    est["ut"] = max([int(est.get("ut") or 0)] + [p["rec"] for p in novos])
+    est["feitos"] = ((est.get("feitos") or []) + novos)[-40:]
+    gravar_json(est, PEDIDOS_ARQ)
+    if any(p.get("dias") for p in novos):
+        gravar_json({"t": time.time()}, ACORDAR)
+    PEDIDOS_CICLO["n"] += len(novos)
+    PEDIDOS_CICLO["dias"] += sum(p.get("dias") or 0 for p in novos)
+
+
+def esperar_ciclo():
+    """Laço da coleta (no lugar do sleep): espera o próximo horário de 5 em 5 min; um pedido novo do botão Atualizar
+    adianta a coleta. Na pausa da madrugada só espera (o pedido fica para as 03h50)."""
+    fim = (int(time.time()) // 300 + 1) * 300
+    h = dt.datetime.fromtimestamp(fim, TZ).strftime("%H%M")
+    if "0200" <= h < "0350" or not topico_pedidos():
+        time.sleep(max(0, fim - time.time()))
+        return
+    arq = os.path.join(CACHE, "pedidos_acordados.json")
+    try:
+        acordados = set(json.load(open(arq)))
+    except Exception:
+        acordados = set()
+    est = estado_pedidos()
+    while time.time() < fim - 5:
+        novos = [p["id"] for p in ler_pedidos(est) if p["id"] not in acordados]
+        if novos:
+            os.makedirs(CACHE, exist_ok=True)
+            gravar_json(sorted(acordados | set(novos))[-300:], arq)
+            return
+        time.sleep(max(0, min(15, fim - 5 - time.time())))
+    time.sleep(max(0, fim - time.time()))
+
+
+def dormir(seg):
+    """Processo de fundo sem nada para refazer: dorme até seg segundos, ou até a coleta avisar que marcou dias."""
+    fim = time.time() + seg
+    while time.time() < fim:
+        if os.path.exists(ACORDAR):
+            try:
+                os.remove(ACORDAR)
+            except OSError:
+                pass
+            return
+        time.sleep(15)
+
+
 def main():
     global GPSX
     agora = dt.datetime.now(TZ)
@@ -2707,11 +2850,15 @@ def main():
         nonlocal te
         ET[nome] = ET.get(nome, 0) + time.time() - te
         te = time.time()
+    est_p = estado_pedidos()
+    pedidos = ler_pedidos(est_p)   # botão Atualizar do site
     arq_gps = os.path.join(CACHE, "gpsx.json")
     try:
         GPSX = {k: v for k, v in json.load(open(arq_gps)).items() if k.split("|")[1] >= (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()}
     except Exception:
         GPSX = {}
+    if any(p["t"] == "agora" for p in pedidos) and time.time() - (est_p.get("ua") or 0) >= PEDIDO_INTERVALO:
+        GPSX = {}   # atualizar agora: confere o GPS de todos os setores, sem esperar os 10 min de cada um
     for slug in CIDADES:   # 1) o dia de hoje de todas as cidades
         usar_cidade(slug)
         print("=" * 20, CID["nome"], "=" * 20)
@@ -2735,6 +2882,12 @@ def main():
     except Exception as e:   # o peso nunca derruba a coleta
         print("pesos da balança: falhou (%s)" % type(e).__name__)
     etapa("pesos")
+    if pedidos:
+        try:
+            atender_pedidos(s, dia, pedidos, est_p)
+        except Exception as e:
+            print("pedidos do site: falhou (%s)" % type(e).__name__)
+        etapa("pedidos")
     try:
         refazer_medias(dia)
     except Exception as e:
@@ -2784,7 +2937,8 @@ def main():
         fundo = ""
     print("tempo total: %.0f s" % (time.time() - _T0), "· setores com apoio pelo GPS: %d · com rastreio completo do caminhão: %d" % tuple(APOIOS),
           "· turno pelo nome do setor: %d" % TURNOS_NOME[0], "· etapas (s): " + ", ".join("%s %.0f" % kv for kv in ET.items()),
-          "· consultas à INLOG: %d (apontamentos %d)" % (_CONS["n"], _CONS["ap"]) + fundo)
+          "· consultas à INLOG: %d (apontamentos %d)" % (_CONS["n"], _CONS["ap"])
+          + (" · pedidos do site: %(n)d (dias marcados para refazer: %(dias)d)" % PEDIDOS_CICLO if PEDIDOS_CICLO["n"] else "") + fundo)
 
 
 # ---------------------------------------------------------------- processo de fundo: refaz o histórico antigo
@@ -2852,15 +3006,21 @@ CONFERE_DIAS = 60    # dias fechados conferidos pelo processo de fundo (percentu
 CONFERE_LOTE = 10    # datas conferidas por execução do processo de fundo (uma grade por data serve para todas as cidades)
 
 
-def conferir_fechados(s, dia, rf):
+def conferir_fechados(s, dia, rf, todos=False):
     """Confere, aos poucos e em rodízio, se o percentual da INLOG mudou nos dias fechados entre 8 e CONFERE_DIAS dias
-    atrás (só consultas). Dia mudado fica marcado para o processo de fundo refazer."""
+    atrás (só consultas). Dia mudado fica marcado para o processo de fundo refazer. todos=True: confere todos de uma vez
+    (botão Atualizar do site)."""
     datas = [(dt.date.fromisoformat(dia) - dt.timedelta(days=k)).isoformat() for k in range(REFAZ_RECENTES + 1, CONFERE_DIAS + 1)]
-    ini = rf.get("cf", 0) % len(datas)
-    lote = (datas[ini:] + datas[:ini])[:CONFERE_LOTE]
-    rf["cf"] = (ini + CONFERE_LOTE) % len(datas)
+    if todos:
+        lote = datas
+    else:
+        ini = rf.get("cf", 0) % len(datas)
+        lote = (datas[ini:] + datas[:ini])[:CONFERE_LOTE]
+        rf["cf"] = (ini + CONFERE_LOTE) % len(datas)
     marcados = 0
-    for d in lote:
+    for i, d in enumerate(lote):
+        if todos and i % 6 == 0:   # baixa as grades em paralelo, poucas por vez
+            buscar_varios(s, [GRID.format(d=x) for x in lote[i:i + 6]], n=4)
         try:
             g = pegar_json(s, GRID.format(d=d))
             linhas = (g or {}).get("Data", {}).get("Data") or []
@@ -3101,6 +3261,12 @@ def criptografar(raw, destino=None, comprimir=False):
 if __name__ == "__main__":
     if "--refazer" in sys.argv:
         sys.exit(0 if main_refazer() else 3)   # 3 = nada para refazer (o laço de fundo espera mais)
+    if "--esperar" in sys.argv:   # laço da coleta: espera o próximo horário ou um pedido do botão Atualizar
+        esperar_ciclo()
+        sys.exit(0)
+    if "--dormir" in sys.argv:    # laço do processo de fundo: dorme até a coleta marcar dias para refazer
+        dormir(int(sys.argv[sys.argv.index("--dormir") + 1]))
+        sys.exit(0)
     try:
         gravar_json({"t": time.time()}, COLETANDO)   # avisa o processo de fundo que a coleta está rodando
     except Exception:
