@@ -1481,7 +1481,7 @@ def pct_gps(o):
 
 def encerrou(o, fim=False):
     """Setor incompleto: saiu e terminou abaixo de 95% (maior percentual; no dia em andamento, só os que a INLOG já fechou)."""
-    return (o["sit"] != "AGUARDANDO" or bool(o["pct"])) and pct_gps(o) < 95 and (fim or o["sit"] != "ATIVO")
+    return (o["sit"] != "AGUARDANDO" or bool(o["pct"])) and int(pct_gps(o) + 0.5) < 95 and (fim or o["sit"] != "ATIVO")   # inteiro, como aparece: 94,6% conta como 95%
 
 
 def estado_gps(o, trilhas, gar, ater):
@@ -2119,12 +2119,15 @@ def abrir_dia(d):
     return json.loads(raw)
 
 
+MX_V = 2   # versão da média/incompletos do calendário (2: rota com 95% arredondado não é incompleta)
+
+
 def medias_dia(dados, v, sit):
     """Média e incompletos do dia no índice (calendário), pelo maior percentual de cada setor."""
     S = [x for x in dados["S"] if (x["sit"] != "AGUARDANDO" or x["pct"]) and not x.get("fp")]
     v["m"] = round(sum(pct_gps(x) for x in S) / len(S)) if S else None
     v["i"] = sum(1 for x in dados["S"] if encerrou(x, sit == "final") and not x.get("fp"))
-    v["mx"] = 1
+    v["mx"] = MX_V
 
 
 def regravar_pesos(d, P, idx, PD=None):
@@ -2228,14 +2231,14 @@ def refazer_medias(dia, teto=30):
         for d, v in sorted(idx["dias"].items(), reverse=True):
             if feitos >= teto or time.time() - _T0 >= ORCAMENTO - 30:
                 break
-            if d >= dia or not isinstance(v, dict) or situacao(v) not in ("final", "parcial") or v.get("mx"):
+            if d >= dia or not isinstance(v, dict) or situacao(v) not in ("final", "parcial") or (v.get("mx") or 0) >= MX_V:
                 continue
             feitos += 1
             try:
                 medias_dia(abrir_dia(d), v, situacao(v))
                 mudou = True
             except Exception:
-                v["mx"] = 1   # arquivo do dia com problema: fica a média antiga
+                v["mx"] = MX_V   # arquivo do dia com problema: fica a média antiga
                 mudou = True
         if mudou:
             salvar_indice(idx, dia)
@@ -2481,7 +2484,7 @@ def guardar_dia(dados, sit, idx):
     S = [x for x in S if not x.get("fp")]   # setor fora da programação do dia não entra na média nem na contagem do dia
     inc = sum(1 for x in dados["S"] if encerrou(x, sit == "final") and not x.get("fp"))
     idx["dias"][dados["dia"]] = dict({"s": sit, "m": round(sum(pct_gps(x) for x in S) / len(S)) if S else None, "n": len(S), "i": inc, "v": versao(),
-                                      "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph"), "pd": 1, "mx": 1}, **extra)   # sem rota programada: sem média (não é 0%)
+                                      "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph"), "pd": 1, "mx": MX_V}, **extra)   # sem rota programada: sem média (não é 0%)
     if dados.get("ap"):
         idx["dias"][dados["dia"]]["ap"] = dados["ap"]   # versão dos apontamentos que o dia já tem
 
