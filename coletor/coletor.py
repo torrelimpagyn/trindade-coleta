@@ -2641,7 +2641,7 @@ LOCAL_ARQ = os.path.join(CACHE, "alarmes_local.json")
 LOCAL_LOTE = 160        # alarmes localizados por execução, os mais novos primeiro (cada consulta à INLOG leva ~2 s)
 LOCAL_TEMPO = 45        # segundos, no máximo, localizando alarmes em cada execução (o resto fica para a próxima)
 LOCAL_RUA_M = 60        # metros: até essa distância o alarme fica na rua mais próxima
-_RUAS = {}
+_RUAS_LOCAL = {}        # cidade -> ruas para nomear o local dos alarmes (não confundir com _RUAS das ruas sem coleta)
 
 
 def locais_publicados():
@@ -2662,15 +2662,29 @@ def locais_publicados():
 
 def ruas_da_cidade(slug):
     """Ruas e bairros da consulta de endereços da cidade (OpenStreetMap), para dar nome ao local do alarme."""
-    if slug not in _RUAS:
+    if slug not in _RUAS_LOCAL:
         try:
             c = CIDADES[slug]
             d = json.load(open(os.path.join(AQUI, "..", "docs", c.get("raiz", "c/%s/" % slug), "consulta_dados.json"), encoding="utf-8"))
             ruas = d.get("streets") or []
-            _RUAS[slug] = (ruas, indice_ruas(ruas)[1], d.get("bairros") or [], d.get("garagem") or c.get("garagem"), d.get("aterro") or c.get("aterro"))
+            _RUAS_LOCAL[slug] = (ruas, indice_ruas(ruas)[1], d.get("bairros") or [], d.get("garagem") or c.get("garagem"), d.get("aterro") or c.get("aterro"))
         except Exception:
-            _RUAS[slug] = None
-    return _RUAS[slug]
+            _RUAS_LOCAL[slug] = None
+    return _RUAS_LOCAL[slug]
+
+
+def cidade_do_ponto(la, lo, exceto=""):
+    """Cidade com a garagem mais perto do ponto (até 40 km): o caminhão de apoio ou reserva pode estar em outra cidade."""
+    melhor = None
+    for slug, c in CIDADES.items():
+        if slug == exceto:
+            continue
+        g = c.get("garagem") or (ruas_da_cidade(slug) or [None] * 4)[3]
+        if g:
+            d = dist_m((la, lo), g)
+            if d < 40000 and (melhor is None or d < melhor[0]):
+                melhor = (d, slug)
+    return melhor[1] if melhor else ""
 
 
 def nome_do_local(slug, la, lo):
@@ -2731,7 +2745,12 @@ def localizar_alarmes(s, A, cidade_veic):
             except Exception:
                 loc[str(x)] = [None, None, ""]   # alarme sem posição: não consulta de novo
                 continue
-            loc[str(x)] = [round(la, 5), round(lo, 5), nome_do_local(cidade_veic(ids[str(x)][4]), la, lo)]
+            cv = cidade_veic(ids[str(x)][4])
+            nome = nome_do_local(cv, la, lo)
+            if not nome:   # longe da cidade do caminhão: tenta a cidade onde o alarme aconteceu
+                outra = cidade_do_ponto(la, lo, cv)
+                nome = nome_do_local(outra, la, lo) if outra else ""
+            loc[str(x)] = [round(la, 5), round(lo, 5), nome]
             novos += 1
     os.makedirs(CACHE, exist_ok=True)
     json.dump(loc, open(LOCAL_ARQ, "w"))
@@ -2777,7 +2796,10 @@ def alertas(s):
     try:
         loc, novos = localizar_alarmes(s, A, lambda k: vl[k][2])
     except Exception as e:   # sem o local, os alertas saem do mesmo jeito
-        print("alertas: local dos alarmes falhou (%s)" % type(e).__name__)
+        tb = e.__traceback__
+        while tb.tb_next:
+            tb = tb.tb_next
+        print("alertas: local dos alarmes falhou (%s, linha %d)" % (type(e).__name__, tb.tb_lineno))
         loc, novos = {}, 0
     nomes = {}
     for a in A:
