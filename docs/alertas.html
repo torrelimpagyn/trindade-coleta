@@ -35,6 +35,7 @@ table.al{width:100%;border-collapse:separate;border-spacing:0;background:var(--c
 .tm{font-variant-numeric:tabular-nums;font-weight:800;font-size:16px;white-space:nowrap}.tm.t1{color:var(--okT)}.tm.t2{color:var(--waT)}.tm.t3{color:var(--baT)}.tm small{display:block;font-size:10.5px;font-weight:600;color:var(--mut)}
 .tp{font-weight:700}.crit{display:inline-block;font-size:10.5px;font-weight:800;color:#fff;background:var(--ba);border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px}.qt{display:inline-block;font-size:11.5px;font-weight:800;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-left:6px}
 .vc b{display:block}.vc small,.dt small{color:var(--mut);font-size:12px}
+.lc{font-size:13px;max-width:260px}.lc .mu{color:var(--mut)}a.mp{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:var(--exT);text-decoration:none;white-space:nowrap}a.mp:hover{text-decoration:underline}a.mp.so{margin-left:0}
 .vazio{text-align:center;color:var(--mut);padding:30px 10px;font-size:14px;background:var(--card);border:1px dashed var(--line);border-radius:14px}
 .note{color:var(--mut);font-size:12px;text-align:center;margin-top:14px}
 .av{background:var(--waBg);color:var(--waT);border-radius:10px;padding:9px 12px;font-size:13px;font-weight:600;margin-bottom:12px}
@@ -49,7 +50,7 @@ dialog{border:0;border-radius:16px;padding:0;max-width:560px;width:calc(100% - 2
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#14231c;color:#fff;border-radius:999px;padding:10px 18px;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);z-index:80}.toast[hidden]{display:none}
 @media(max-width:900px){.kp{grid-template-columns:repeat(2,1fr)}.kp b{font-size:23px}
  table.al,.al tbody,.al tr,.al td{display:block;width:100%}.al thead{display:none}.al tr{border-bottom:1px solid var(--line);padding:8px 10px 8px 42px;position:relative}.al tr:last-child{border-bottom:0}
- .al td{border:0;padding:2px 0}.al td.ck{position:absolute;left:12px;top:12px;width:auto}.al td.ac{margin-top:6px}.al tr.cr{box-shadow:inset 4px 0 0 var(--ba)}.al tr.cr td:first-child{box-shadow:none}.quem input{width:150px}}
+ .al td{border:0;padding:2px 0}.lc{max-width:none}.al td.ck{position:absolute;left:12px;top:12px;width:auto}.al td.ac{margin-top:6px}.al tr.cr{box-shadow:inset 4px 0 0 var(--ba)}.al tr.cr td:first-child{box-shadow:none}.quem input{width:150px}}
 @media(max-width:600px){.hbt{display:none}}
 </style>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body>
@@ -66,7 +67,7 @@ dialog{border:0;border-radius:16px;padding:0;max-width:560px;width:calc(100% - 2
  </div>
  <div class="sel" id="sel"></div>
  <div id="lista"></div>
- <div class="note">Alertas pendentes da INLOG (Sinótico de Veículos) do turno atual ou das últimas 12 ou 30 horas, atualizados a cada 5 minutos. O contador mostra há quanto tempo o alerta espera uma tratativa. Ao tratar, o alerta sai do painel de todos e vai para a planilha Google das tratativas. Nada é alterado na INLOG.</div>
+ <div class="note">Alertas pendentes da INLOG (Sinótico de Veículos) do turno atual ou das últimas 12 ou 30 horas, atualizados a cada 5 minutos. O contador mostra há quanto tempo o alerta espera uma tratativa. O local é onde o alerta foi gerado (posição da INLOG; rua e bairro pelo mapa da consulta de endereços). Ao tratar, o alerta sai do painel de todos e vai para a planilha Google das tratativas. Nada é alterado na INLOG.</div>
 </div>
 <dialog id="dTrat"><div class="dl"><h2>Tratar alerta</h2><div class="rs" id="tRes"></div>
  <label class="c" for="tAcao">Ação tomada</label><select id="tAcao"><option value="">Escolha…</option></select>
@@ -112,15 +113,18 @@ function det(tipo,t){t=t||'';let m;
  if((m=/Forma:\s*Grupo:\s*(.+?)\s*-\s*Forma:\s*(.+?)(?:\s*C\S+digo da Forma.*)?$/i.exec(t)))return m[2].trim();
  return t}
 
-function decodifica(d){const V=d.veic||[],T=d.tipos||[];return (d.A||[]).map(a=>{const v=V[a[4]]||['','',''];return {id:a[0],ms:a[1],tipo:T[a[2]]||'Alarme',crit:a[3]===1,ident:v[0],placa:v[1],cid:v[2]||'',bruto:a[5]||''}})}
+function decodifica(d){const V=d.veic||[],T=d.tipos||[],N=d.locais||[];return (d.A||[]).map(a=>{const v=V[a[4]]||['','',''];return {id:a[0],ms:a[1],tipo:T[a[2]]||'Alarme',crit:a[3]===1,ident:v[0],placa:v[1],cid:v[2]||'',bruto:a[5]||'',lat:a.length>7?a[6]:undefined,lon:a.length>7?a[7]:undefined,local:a.length>8&&a[8]>=0?N[a[8]]||'':''}})}
+// local do alerta: onde o primeiro alerta da ocorrência foi gerado (posição da INLOG; rua e bairro da consulta de endereços)
+const mapa=(la,lo)=>`https://www.google.com/maps/search/?api=1&query=${la},${lo}`;
+function localHtml(o){if(o.lat===undefined)return '<span class="mu">localizando…</span>';if(o.lat==null)return '<span class="mu">sem posição na INLOG</span>';return `${o.local?esc(o.local):''}<a class="mp${o.local?'':' so'}" href="${mapa(o.lat,o.lon)}" target="_blank" rel="noopener noreferrer" title="Abrir o local no mapa">${o.local?'mapa':'ver no mapa'} ↗</a>`}
 // planilha Google das tratativas (app do Apps Script): POST com texto simples, sem pré-consulta CORS
 async function gs(corpo,url,chave){const c=cfg();const r=await fetch(url||c.url,{method:'POST',body:JSON.stringify(Object.assign({k:chave||c.chave},corpo)),cache:'no-store',credentials:'omit'});const j=await r.json();if(!j||!j.ok)throw new Error(j&&j.erro||'resposta inválida');return j}
 const tratado=id=>TRAT.has(id)||LOCAL.has(id);
 function ocorrencias(){const P=AL.filter(a=>!tratado(a.id)),O=[];
- if(!F.agr)P.forEach(a=>O.push({k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto}));
+ if(!F.agr)P.forEach(a=>O.push({k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto,lat:a.lat,lon:a.lon,local:a.local}));
  else{const G=new Map();P.slice().sort((x,y)=>x.ms-y.ms).forEach(a=>{const k=a.ident+'|'+a.placa+'|'+a.tipo,g=G.get(k);
   if(g&&a.ms-g.fim<=GAP){g.ids.push(a.id);g.fim=a.ms;g.n++;g.crit=g.crit||a.crit;g.bruto=a.bruto}
-  else{const o={k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto};G.set(k,o);O.push(o)}})}
+  else{const o={k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto,lat:a.lat,lon:a.lon,local:a.local};G.set(k,o);O.push(o)}})}
  O.forEach(o=>o.det=det(o.tipo,o.bruto));return O}
 
 // ------------------------------------------------ tela
@@ -145,12 +149,13 @@ function render(){const i0=iniPer();OCC=ocorrencias();const PO=OCC.filter(o=>o.f
  $('sel').innerHTML=VIS.length?`<label><input type="checkbox" id="selTodos"${sv.length&&sv.length===Math.min(VIS.length,LIM)?' checked':''}> marcar ${VIS.length>LIM?'os '+LIM+' primeiros':'todos'} da lista</label><span>${VIS.length} na lista${SEL.size?` · <b>${SEL.size} marcada${SEL.size>1?'s':''}</b>`:''}</span><button class="b p" id="tratSel"${SEL.size?'':' disabled'}>Tratar marcadas${SEL.size?' ('+SEL.size+')':''}</button>${SEL.size?'<button class="b" id="limpaSel">Desmarcar</button>':''}`:'';
  const L=VIS.slice(0,LIM);
  $('lista').innerHTML=!AL.length?'<div class="vazio">Nenhum alerta nas últimas horas.</div>':!VIS.length?`<div class="vazio">${PO.length?'Nenhum alerta pendente com estes filtros.':'✅ Nenhum alerta aguardando tratativa'+(F.per==='turno'?' neste turno.':'.')+(fora?` Há ${nf(fora)} de antes do período; veja em “Período”.`:'')}</div>`:
-  `<table class="al"><thead><tr><th></th><th>Aguardando</th><th>Alerta</th><th>Cidade</th><th>Veículo</th><th>Horário</th><th>Detalhe</th><th></th></tr></thead><tbody>${L.map(o=>`<tr class="${o.crit?'cr':''}${SEL.has(o.k)?' marc':''}" data-k="${o.k}">
+  `<table class="al"><thead><tr><th></th><th>Aguardando</th><th>Alerta</th><th>Cidade</th><th>Veículo</th><th>Local</th><th>Horário</th><th>Detalhe</th><th></th></tr></thead><tbody>${L.map(o=>`<tr class="${o.crit?'cr':''}${SEL.has(o.k)?' marc':''}" data-k="${o.k}">
    <td class="ck"><input type="checkbox" data-k="${o.k}"${SEL.has(o.k)?' checked':''} aria-label="Marcar"></td>
    <td><span class="tm ${nivelT(o.ini)}" data-ini="${o.ini}">${tempo(o.ini)}</span></td>
    <td><span class="tp">${esc(o.tipo)}</span>${o.crit?'<span class="crit">CRÍTICO</span>':''}${o.n>1?`<span class="qt" title="${o.n} alertas repetidos">×${o.n}</span>`:''}</td>
    <td>${esc(CID[o.cid]||'Outras operações')}</td>
    <td class="vc"><b>${esc(o.ident||'—')}</b><small>${esc(o.placa)}</small></td>
+   <td class="lc">${localHtml(o)}</td>
    <td class="dt">${hhmm(o.ini)}${o.n>1?`–${hhmm(o.fim)}`:''}<small> ${new Date(o.ini).toDateString()===new Date().toDateString()?'hoje':dh(o.ini).slice(0,5)}</small></td>
    <td>${esc(o.det)}</td>
    <td class="ac"><button class="b" data-tr="${o.k}">Tratar</button></td></tr>`).join('')}</tbody></table>${VIS.length>LIM?`<button class="b mais" id="mais">Mostrar mais ${Math.min(150,VIS.length-LIM)} (de ${VIS.length-LIM} restantes)</button>`:''}`;
@@ -182,13 +187,13 @@ let EM_TRAT=[];
 $('tAcao').innerHTML='<option value="">Escolha…</option>'+ACOES.map(a=>`<option>${esc(a)}</option>`).join('');
 function abrirTrat(L){if(!L.length)return;const c=cfg();if(!c.url||!c.chave){abrirCfg('Para tratar alertas, ligue antes a planilha Google das tratativas.');return}
  EM_TRAT=L;const n=L.reduce((a,o)=>a+o.n,0),tp={};L.forEach(o=>{tp[o.tipo]=(tp[o.tipo]||0)+1});
- $('tRes').innerHTML=L.length===1?`<b>${esc(L[0].tipo)}</b> · ${esc(L[0].ident)} (${esc(L[0].placa)}) · ${esc(CID[L[0].cid]||'Outras operações')}<br>${hhmm(L[0].ini)}${L[0].n>1?'–'+hhmm(L[0].fim)+' · '+L[0].n+' alertas':''} · ${esc(L[0].det)} · esperando há ${tempo(L[0].ini)}`:`<b>${L.length} ocorrências</b> (${n} alertas): ${Object.entries(tp).map(([t,q])=>`${esc(t)} ×${q}`).join(' · ')}`;
+ $('tRes').innerHTML=L.length===1?`<b>${esc(L[0].tipo)}</b> · ${esc(L[0].ident)} (${esc(L[0].placa)}) · ${esc(CID[L[0].cid]||'Outras operações')}<br>${hhmm(L[0].ini)}${L[0].n>1?'–'+hhmm(L[0].fim)+' · '+L[0].n+' alertas':''} · ${esc(L[0].det)} · esperando há ${tempo(L[0].ini)}<br>Local: ${localHtml(L[0])}`:`<b>${L.length} ocorrências</b> (${n} alertas): ${Object.entries(tp).map(([t,q])=>`${esc(t)} ×${q}`).join(' · ')}`;
  $('tQuem').value=quem.value.trim();$('tObs').value='';$('tAcao').value='';document.querySelectorAll('input[name=tProc]').forEach(r=>r.checked=false);$('tMsg').textContent='';$('tMsg').className='msg';$('tOk').disabled=false;$('dTrat').showModal()}
 $('tCanc').onclick=()=>$('dTrat').close();
 $('tOk').onclick=async()=>{const acao=$('tAcao').value,pr=document.querySelector('input[name=tProc]:checked'),qm=$('tQuem').value.trim(),obs=$('tObs').value.trim(),m=$('tMsg');
  if(!acao||!pr||!qm){m.className='msg e';m.textContent=!acao?'Escolha a ação tomada.':!pr?'Marque se o alerta procede.':'Informe quem tratou.';return}
  quem.value=qm;ls.set('tc_operador',qm);const c=cfg(),agora=Date.now();
- const itens=EM_TRAT.map(o=>({ids:o.ids,cid:CID[o.cid]||'Outras operações',veic:o.ident,placa:o.placa,tipo:o.tipo,crit:o.crit?'Crítico':'Normal',qtd:o.n,ini:o.ini,fim:o.fim,det:o.det,bruto:o.bruto,aguardou:Math.round((agora-o.ini)/60000)}));
+ const itens=EM_TRAT.map(o=>({ids:o.ids,cid:CID[o.cid]||'Outras operações',veic:o.ident,placa:o.placa,tipo:o.tipo,crit:o.crit?'Crítico':'Normal',qtd:o.n,ini:o.ini,fim:o.fim,det:o.det,bruto:o.bruto,aguardou:Math.round((agora-o.ini)/60000),local:o.local||'',lat:o.lat,lon:o.lon}));
  $('tOk').disabled=true;m.className='msg';m.textContent='Gravando na planilha…';
  try{const j=await gs({acao:'tratar',quem:qm,acaoTomada:acao,procedente:pr.value,obs,itens});
   EM_TRAT.forEach(o=>o.ids.forEach(id=>LOCAL.set(id,agora)));EM_TRAT.forEach(o=>SEL.delete(o.k));guardaLocal();$('dTrat').close();
@@ -235,21 +240,22 @@ $('pOk').onclick=async()=>{const m=$('pMsg'),v=(document.querySelector('input[na
  catch(e){m.className='msg e';m.textContent='Erro ao gerar a planilha: '+(e.message||e)}
  $('pOk').disabled=false};
 function planilha(de,ate,linhas,semPlan){
- const CAB=['Situação','Início do alerta','Fim do alerta','Cidade','Veículo','Placa','Tipo de alerta','Criticidade','Qtd. alertas','Detalhe','Tratado em','Esperou (min)','Quem tratou','Ação tomada','Procedente','Observação','Detalhe na INLOG','IDs na INLOG'];
+ const CAB=['Situação','Início do alerta','Fim do alerta','Cidade','Veículo','Placa','Tipo de alerta','Criticidade','Qtd. alertas','Detalhe','Local do alerta','Mapa','Tratado em','Esperou (min)','Quem tratou','Ação tomada','Procedente','Observação','Detalhe na INLOG','IDs na INLOG'];
  const R=[],vistos=new Set(),D=ms=>ms?{d:+ms}:'';   // D: data de verdade no Excel (ordena e filtra)
- linhas.forEach(l=>{(String(l.ids||'').split(/[,; ]+/)).forEach(i=>i&&vistos.add(+i));R.push({ord:l.ini,row:['Tratado',D(l.ini),D(l.fim||l.ini),l.cid,l.veic,l.placa,l.tipo,l.crit,+l.qtd||1,l.det,D(l.em),+l.aguardou||0,l.quem,l.acao,l.proc,l.obs,l.bruto,String(l.ids||'')]})});
+ const M=(la,lo)=>la!=null&&lo!=null&&isFinite(la)&&isFinite(lo)?{f:`HYPERLINK("${mapa(+la,+lo)}","ver no mapa")`,v:'ver no mapa'}:'';   // link para o local
+ linhas.forEach(l=>{(String(l.ids||'').split(/[,; ]+/)).forEach(i=>i&&vistos.add(+i));R.push({ord:l.ini,row:['Tratado',D(l.ini),D(l.fim||l.ini),l.cid,l.veic,l.placa,l.tipo,l.crit,+l.qtd||1,l.det,l.local||'',M(l.lat,l.lon),D(l.em),+l.aguardou||0,l.quem,l.acao,l.proc,l.obs,l.bruto,String(l.ids||'')]})});
  // os que ficaram sem tratativa no período (mesmo agrupamento do painel)
  const ocs=ocorrencias().filter(o=>o.ini>=de&&o.ini<ate&&!o.ids.some(i=>vistos.has(i)));
- ocs.forEach(o=>R.push({ord:o.ini,row:['Sem tratativa',D(o.ini),D(o.fim),CID[o.cid]||'Outras operações',o.ident,o.placa,o.tipo,o.crit?'Crítico':'Normal',o.n,o.det,'',Math.round((Math.min(Date.now(),ate)-o.ini)/60000),'','','','',o.bruto,o.ids.join(',')]}));
+ ocs.forEach(o=>R.push({ord:o.ini,row:['Sem tratativa',D(o.ini),D(o.fim),CID[o.cid]||'Outras operações',o.ident,o.placa,o.tipo,o.crit?'Crítico':'Normal',o.n,o.det,o.local||'',M(o.lat,o.lon),'',Math.round((Math.min(Date.now(),ate)-o.ini)/60000),'','','','',o.bruto,o.ids.join(',')]}));
  R.sort((a,b)=>a.ord-b.ord);
  const rows=[CAB].concat(R.map(r=>r.row));
  // resumo por tipo, por cidade e por quem tratou
- const res=(nome,f)=>{const M=new Map();R.forEach(r=>{const k=f(r.row)||'—',x=M.get(k)||{t:0,ok:0,s:0,p:0,n:0};x.t++;x.n+=r.row[8];r.row[0]==='Tratado'?x.ok++:x.s++;if(r.row[14]==='Sim')x.p++;M.set(k,x)});
+ const res=(nome,f)=>{const M=new Map();R.forEach(r=>{const k=f(r.row)||'—',x=M.get(k)||{t:0,ok:0,s:0,p:0,n:0};x.t++;x.n+=r.row[8];r.row[0]==='Tratado'?x.ok++:x.s++;if(r.row[16]==='Sim')x.p++;M.set(k,x)});
   return [[nome,'Ocorrências','Alertas','Tratadas','Sem tratativa','Procedentes']].concat([...M.entries()].sort((a,b)=>b[1].t-a[1].t).map(([k,x])=>[k,x.t,x.n,x.ok,x.s,x.p]))};
- const Rt=res('Tipo de alerta',r=>r[6]),Rc=res('Cidade',r=>r[3]),Rq=res('Quem tratou',r=>r[0]==='Tratado'?r[12]:'(sem tratativa)');
- const tot=R.length,ok=R.filter(r=>r.row[0]==='Tratado').length,esp=R.filter(r=>r.row[0]==='Tratado').map(r=>r.row[11]),med=esp.length?Math.round(esp.reduce((a,b)=>a+b,0)/esp.length):'';
+ const Rt=res('Tipo de alerta',r=>r[6]),Rc=res('Cidade',r=>r[3]),Rq=res('Quem tratou',r=>r[0]==='Tratado'?r[14]:'(sem tratativa)');
+ const tot=R.length,ok=R.filter(r=>r.row[0]==='Tratado').length,esp=R.filter(r=>r.row[0]==='Tratado').map(r=>r.row[13]),med=esp.length?Math.round(esp.reduce((a,b)=>a+b,0)/esp.length):'';
  const resumo=[['Planilha de alertas do turno',''],['Período',`${dh(de)} a ${dh(ate)}`],['Gerada em',dh(Date.now())],['Ocorrências',tot],['Tratadas',ok],['Sem tratativa',tot-ok],['Tempo médio até a tratativa (min)',med],semPlan?['Atenção','A planilha Google não respondeu: as tratativas não entraram.']:['',''],['','']].concat(Rt,[['']],Rc,[['']],Rq);
- return xlsx([{nome:'Alertas',rows,larg:[14,17,17,16,12,11,34,11,9,40,17,10,18,32,11,36,60,24],filtro:true},{nome:'Resumo',rows:resumo,larg:[40,14,12,12,14,13],cab:false}])}
+ return xlsx([{nome:'Alertas',rows,larg:[14,17,17,16,12,11,34,11,9,40,38,13,17,10,18,32,11,36,60,24],filtro:true},{nome:'Resumo',rows:resumo,larg:[40,14,12,12,14,13],cab:false}])}
 
 // arquivo .xlsx sem biblioteca: planilhas em XML dentro de um zip sem compressão
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -264,12 +270,12 @@ function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
 function xlsx(abas){const x=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  const col=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
  const ws=abas.map(a=>{const nc=Math.max(...a.rows.map(r=>r.length));
-  const linhas=a.rows.map((r,ri)=>`<row r="${ri+1}">${r.map((v,ci)=>{if(v==null||v==='')return '';const ref=col(ci)+(ri+1),s=ri===0&&a.cab!==false?' s="1"':'';if(typeof v==='object'&&v.d){const o=new Date(v.d).getTimezoneOffset();return `<c r="${ref}" s="2"><v>${((v.d-o*60000)/864e5+25569).toFixed(6)}</v></c>`}return typeof v==='number'&&isFinite(v)?`<c r="${ref}"${s}><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${x(v)}</t></is></c>`}).join('')}</row>`).join('');
+  const linhas=a.rows.map((r,ri)=>`<row r="${ri+1}">${r.map((v,ci)=>{if(v==null||v==='')return '';const ref=col(ci)+(ri+1),s=ri===0&&a.cab!==false?' s="1"':'';if(typeof v==='object'&&v.f)return `<c r="${ref}" t="str"><f>${x(v.f)}</f><v>${x(v.v||'')}</v></c>`;if(typeof v==='object'&&v.d){const o=new Date(v.d).getTimezoneOffset();return `<c r="${ref}" s="2"><v>${((v.d-o*60000)/864e5+25569).toFixed(6)}</v></c>`}return typeof v==='number'&&isFinite(v)?`<c r="${ref}"${s}><v>${v}</v></c>`:`<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${x(v)}</t></is></c>`}).join('')}</row>`).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${a.cab===false?'':'<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'}</sheetView></sheetViews><cols>${(a.larg||[]).map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${linhas}</sheetData>${a.filtro&&a.rows.length>1?`<autoFilter ref="A1:${col(nc-1)}${a.rows.length}"/>`:''}</worksheet>`});
  const def=abas.map((a,i)=>a.filtro&&a.rows.length>1?`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${a.nome}'!$A$1:$${col(Math.max(...a.rows.map(r=>r.length))-1)}$${a.rows.length}</definedName>`:'').join('');
  return zip([['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${abas.map((a,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
   ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-  ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a,i)=>`<sheet name="${x(a.nome)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets>${def?`<definedNames>${def}</definedNames>`:''}</workbook>`],
+  ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a,i)=>`<sheet name="${x(a.nome)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets>${def?`<definedNames>${def}</definedNames>`:''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
   ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((a,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${abas.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
   ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F5F45"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']].concat(ws.map((w,i)=>[`xl/worksheets/sheet${i+1}.xml`,w])))}
 
