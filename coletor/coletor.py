@@ -7,8 +7,6 @@ Variáveis de ambiente (cadastradas em Settings > Secrets and variables > Action
   LOG_DETALHADO (variável, opcional) = 1 -> log com detalhes de setores e caminhões (o log do GitHub é público)
   ALERTAS_URL, ALERTAS_CHAVE (opcionais) -> endereço e chave da planilha Google das tratativas dos alertas (vão
                                 criptografados com a senha do site no arquivo dos alertas; sem eles o painel pede no aparelho)
-  USUARIOS (opcional)         -> logins do site, um por linha: usuario;senha;cidades (cidades separadas por vírgula,
-                                ou * para ver todas). Cada usuário só abre os dados das cidades dele.
 """
 import base64, datetime as dt, gzip, hashlib, hmac, json, math, os, re, sys, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -2766,56 +2764,9 @@ USUARIOS_ARQ = os.path.join(AQUI, "..", "docs", "c", "usuarios.json")
 
 
 def usuarios():
-    """Logins do site (secret USUARIOS, uma linha por usuário: usuario;senha;cidades). Grava c/usuarios.json: para cada
-    usuário (pelo hash do nome), as senhas das cidades dele criptografadas com a senha dele. Só refaz quando o secret ou a
-    senha do site mudam. Nada de nomes ou senhas vai para o log (público)."""
-    texto, mestra = os.environ.get("USUARIOS") or "", os.environ.get("SENHA_SITE")
-    if not mestra:
-        return
-    sig = hmac.new(mestra.encode(), ("usuarios-v1|" + texto).encode(), hashlib.sha256).hexdigest()[:32]
-    try:
-        if json.load(open(USUARIOS_ARQ)).get("sig") == sig:
-            return
-    except Exception:
-        pass
-    try:
-        repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-        r = requests.get("https://raw.githubusercontent.com/%s/dados/c/usuarios.json?t=%d" % (repo, time.time()), timeout=20)
-        if r.status_code == 200 and r.json().get("sig") == sig:
-            return
-    except Exception:
-        pass
-    nome_cid = {norm(c["nome"]): k for k, c in CIDADES.items()}
-    nome_cid.update({norm(k): k for k in CIDADES})
-    U, erros = {}, []
-    for n, linha in enumerate(texto.splitlines(), 1):
-        linha = linha.strip()
-        if not linha or linha.startswith("#"):
-            continue
-        p = [x.strip() for x in linha.split(";")]
-        if len(p) < 3 or not p[0] or not p[1]:
-            erros.append("linha %d: use usuario;senha;cidades" % n)
-            continue
-        cs = [x.strip() for x in re.split(r"[,/]", p[2]) if x.strip()]
-        if any(x in ("*", "todas", "TODAS") for x in cs):
-            g = {"n": p[0], "adm": 1, "m": mestra}
-        else:
-            ok = [nome_cid.get(norm(x).replace("-", " "), nome_cid.get(norm(x))) for x in cs]
-            if not ok or None in ok:
-                erros.append("linha %d: cidade desconhecida" % n)
-                continue
-            g = {"n": p[0], "c": {k: senha_cidade(k) for k in ok}}
-        sal, iv = os.urandom(16), os.urandom(12)
-        ct = AESGCM(chave_de(p[1], sal, ITERACOES)).encrypt(iv, json.dumps(g, ensure_ascii=False).encode(), None)
-        uid = hashlib.sha256(("tc-usuario|" + norm(p[0]).lower()).encode()).hexdigest()[:24]
-        if uid in U:
-            erros.append("linha %d: usuário repetido" % n)
-        b = lambda v: base64.b64encode(v).decode()
-        U[uid] = {"v": 1, "it": ITERACOES, "sal": b(sal), "iv": b(iv), "dados": b(ct)}
-    gravar_json({"v": 1, "sig": sig, "u": U}, USUARIOS_ARQ)
-    print("logins do site: %d usuários publicados" % len(U))
-    if erros:   # vai para o log público (sem nomes nem senhas)
-        print("ERRO no secret USUARIOS (logins do site): " + "; ".join(erros))
+    """Os logins do site passam a ser criados na tela Configurações do próprio sistema. Este arquivo fica vazio até
+    ser removido, e o secret USUARIOS não é mais lido."""
+    gravar_json({"v": 1, "u": {}}, USUARIOS_ARQ)
 
 
 def alertas(s):
