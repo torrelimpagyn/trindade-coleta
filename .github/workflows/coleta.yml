@@ -35,6 +35,7 @@ jobs:
       LOG_DETALHADO: ${{ vars.LOG_DETALHADO }}             # 1 = log com detalhes (o log é público: use por pouco tempo)
       ALERTAS_URL: ${{ secrets.ALERTAS_URL }}               # painel de alertas: app (Apps Script) da planilha Google das tratativas
       ALERTAS_CHAVE: ${{ secrets.ALERTAS_CHAVE }}           # chave desse app (vai criptografada no arquivo dos alertas)
+      USUARIOS: ${{ secrets.USUARIOS }}                     # logins do site: usuario;senha;cidades (um por linha)
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Fora do horário de coleta?
