@@ -7,8 +7,10 @@ Variáveis de ambiente (cadastradas em Settings > Secrets and variables > Action
   LOG_DETALHADO (variável, opcional) = 1 -> log com detalhes de setores e caminhões (o log do GitHub é público)
   ALERTAS_URL, ALERTAS_CHAVE (opcionais) -> endereço e chave da planilha Google das tratativas dos alertas (vão
                                 criptografados com a senha do site no arquivo dos alertas; sem eles o painel pede no aparelho)
+  USUARIOS (opcional)         -> logins do site, um por linha: usuario;senha;cidades (cidades separadas por vírgula,
+                                ou * para ver todas). Cada usuário só abre os dados das cidades dele.
 """
-import base64, datetime as dt, gzip, hashlib, json, math, os, re, sys, time, unicodedata
+import base64, datetime as dt, gzip, hashlib, hmac, json, math, os, re, sys, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
@@ -76,6 +78,7 @@ def versao():
 
 
 ORCAMENTO = 200        # segundos por execução (o laço roda a cada 5 min); o histórico antigo só usa o que sobrar
+RECRIPTO_MIN = 20       # dias do histórico conferidos/regravados com a senha da cidade em cada execução, mesmo sem sobra
 PESO_DIAS = 7          # a INLOG lança a pesagem da balança depois que a rota termina: o peso destes últimos dias é conferido a cada execução
 PESO_ANTIGOS = 3       # dias mais antigos (até PESO_LIMITE dias) que ganham o peso por execução, no tempo que sobrar
 PESO_LIMITE = 60
@@ -96,6 +99,8 @@ def gravar_json(obj, arq, **kw):
     os.replace(tmp, arq)
 ITERACOES = 600000      # PBKDF2 da senha do site: quanto maior, mais caro para quem tenta adivinhar a senha (o site lê o número de cada arquivo)
 _SAL, _CHAVES = os.urandom(16), {}   # um sal por execução: o celular deriva a chave uma vez para todos os arquivos desta rodada
+ITER_CIDADE = 100000    # PBKDF2 da senha de cada cidade (aleatória, derivada da senha do site): basta o mínimo que o site aceita
+CRIPTO_V = 2            # dia do histórico já gravado com a senha da cidade (marca "k" no índice)
 
 # Os logs do GitHub Actions de repositório público ficam abertos para qualquer pessoa: por padrão o coletor só
 # escreve erros e o resumo. Detalhes de setores e caminhões só com a variável LOG_DETALHADO=1 (use por pouco tempo).
@@ -1109,7 +1114,7 @@ def estado_anterior():
     try:
         repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
         e = requests.get(RAW_DADOS.format(repo=repo) + "?t=%d" % dt.datetime.now().timestamp(), timeout=30).json()
-        return json.loads(decifrar(e, [os.environ["SENHA_SITE"], os.environ.get("SENHA_SITE_ANTIGA")])[0]).get("ruas")
+        return json.loads(decifrar(e, senhas_abrir())[0]).get("ruas")
     except Exception as ex:
         print("sem histórico anterior das ruas:", ex)
         return None
@@ -2116,7 +2121,7 @@ def abrir_dia(d):
         r = requests.get(RAW_HIST.format(repo=repo).rsplit("/", 1)[0] + "/" + d + ".enc.json?t=%d" % time.time(), timeout=30)
         r.raise_for_status()
         e = r.json()
-    raw, _ = decifrar(e, [os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")])
+    raw, _ = decifrar(e, senhas_abrir())
     return json.loads(raw)
 
 
@@ -2298,7 +2303,7 @@ def base_conclusao():
     C = None
     if e:
         try:
-            C = json.loads(decifrar(e, [os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")])[0])
+            C = json.loads(decifrar(e, senhas_abrir())[0])
         except Exception:
             C = None
     if not isinstance(C, dict) or C.get("v") != CONCL_V:
@@ -2653,7 +2658,7 @@ def locais_publicados():
         else:
             repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
             e = requests.get("https://raw.githubusercontent.com/%s/dados/c/alertas.enc.json?t=%d" % (repo, time.time()), timeout=30).json()
-        d = json.loads(decifrar(e, [os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")])[0])
+        d = json.loads(decifrar(e, senhas_abrir())[0])
         L = d.get("locais") or []
         return {str(a[0]): [a[6], a[7], L[a[8]] if 0 <= a[8] < len(L) else ""] for a in d.get("A") or [] if len(a) >= 9}
     except Exception:
@@ -2757,6 +2762,62 @@ def localizar_alarmes(s, A, cidade_veic):
     return loc, novos
 
 
+USUARIOS_ARQ = os.path.join(AQUI, "..", "docs", "c", "usuarios.json")
+
+
+def usuarios():
+    """Logins do site (secret USUARIOS, uma linha por usuário: usuario;senha;cidades). Grava c/usuarios.json: para cada
+    usuário (pelo hash do nome), as senhas das cidades dele criptografadas com a senha dele. Só refaz quando o secret ou a
+    senha do site mudam. Nada de nomes ou senhas vai para o log (público)."""
+    texto, mestra = os.environ.get("USUARIOS") or "", os.environ.get("SENHA_SITE")
+    if not mestra:
+        return
+    sig = hmac.new(mestra.encode(), ("usuarios-v1|" + texto).encode(), hashlib.sha256).hexdigest()[:32]
+    try:
+        if json.load(open(USUARIOS_ARQ)).get("sig") == sig:
+            return
+    except Exception:
+        pass
+    try:
+        repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+        r = requests.get("https://raw.githubusercontent.com/%s/dados/c/usuarios.json?t=%d" % (repo, time.time()), timeout=20)
+        if r.status_code == 200 and r.json().get("sig") == sig:
+            return
+    except Exception:
+        pass
+    nome_cid = {norm(c["nome"]): k for k, c in CIDADES.items()}
+    nome_cid.update({norm(k): k for k in CIDADES})
+    U, erros = {}, []
+    for n, linha in enumerate(texto.splitlines(), 1):
+        linha = linha.strip()
+        if not linha or linha.startswith("#"):
+            continue
+        p = [x.strip() for x in linha.split(";")]
+        if len(p) < 3 or not p[0] or not p[1]:
+            erros.append("linha %d: use usuario;senha;cidades" % n)
+            continue
+        cs = [x.strip() for x in re.split(r"[,/]", p[2]) if x.strip()]
+        if any(x in ("*", "todas", "TODAS") for x in cs):
+            g = {"n": p[0], "adm": 1, "m": mestra}
+        else:
+            ok = [nome_cid.get(norm(x).replace("-", " "), nome_cid.get(norm(x))) for x in cs]
+            if not ok or None in ok:
+                erros.append("linha %d: cidade desconhecida" % n)
+                continue
+            g = {"n": p[0], "c": {k: senha_cidade(k) for k in ok}}
+        sal, iv = os.urandom(16), os.urandom(12)
+        ct = AESGCM(chave_de(p[1], sal, ITERACOES)).encrypt(iv, json.dumps(g, ensure_ascii=False).encode(), None)
+        uid = hashlib.sha256(("tc-usuario|" + norm(p[0]).lower()).encode()).hexdigest()[:24]
+        if uid in U:
+            erros.append("linha %d: usuário repetido" % n)
+        b = lambda v: base64.b64encode(v).decode()
+        U[uid] = {"v": 1, "it": ITERACOES, "sal": b(sal), "iv": b(iv), "dados": b(ct)}
+    gravar_json({"v": 1, "sig": sig, "u": U}, USUARIOS_ARQ)
+    print("logins do site: %d usuários publicados" % len(U))
+    if erros:   # vai para o log público (sem nomes nem senhas)
+        print("ERRO no secret USUARIOS (logins do site): " + "; ".join(erros))
+
+
 def alertas(s):
     """Arquivo dos alertas pendentes das últimas ALERTAS_HORAS horas para o painel de alertas (criptografado como os
     dados). Sem o nome do motorista. O alarme de ontem muda pouco: é consultado de novo a cada 30 minutos. Cada alarme
@@ -2811,7 +2872,22 @@ def alertas(s):
     dados = {"at": dt.datetime.now(TZ).strftime("%H:%M"), "t": int(time.time() * 1000), "horas": ALERTAS_HORAS,
              "url": os.environ.get("ALERTAS_URL") or "", "chave": os.environ.get("ALERTAS_CHAVE") or "",
              "tipos": list(tipos), "veic": vl, "A": A, "locais": list(nomes)}
-    criptografar(json.dumps(dados, separators=(",", ":"), ensure_ascii=False).encode(), ALERTAS_ARQ, True)
+    criptografar(json.dumps(dados, separators=(",", ":"), ensure_ascii=False).encode(), ALERTAS_ARQ, True, senha=os.environ.get("SENHA_SITE"))
+    for slug in list(CIDADES) + ["_outras"]:   # logins: cada cidade no seu arquivo ("_outras": caminhão sem cidade, só a senha do site)
+        alvo = "" if slug == "_outras" else slug
+        mv, ml, Ac = {}, {}, []
+        for a in A:
+            if vl[a[4]][2] != alvo:
+                continue
+            b_ = list(a)
+            b_[4] = mv.setdefault(a[4], len(mv))
+            if len(b_) > 8 and b_[8] >= 0:
+                b_[8] = ml.setdefault(b_[8], len(ml))
+            Ac.append(b_)
+        nl = list(nomes)
+        dc = dict(dados, veic=[vl[k] for k in mv], A=Ac, locais=[nl[k] for k in ml])
+        criptografar(json.dumps(dc, separators=(",", ":"), ensure_ascii=False).encode(),
+                     os.path.join(AQUI, "..", "docs", "c", slug, "alertas.enc.json"), True, senha=senha_cidade(slug))
     print("alertas: %d nas últimas %d h · %d com local (%d localizados agora)" % (len(A), ALERTAS_HORAS, sum(1 for a in A if len(a) > 6 and a[6] is not None), novos))
 
 
@@ -2915,6 +2991,10 @@ def main():
         print("pedido para refazer dias: falhou (%s)" % type(e).__name__)
     os.makedirs(CACHE, exist_ok=True)
     json.dump(GPSX, open(arq_gps, "w"))
+    try:
+        usuarios()
+    except Exception as e:
+        print("ERRO nos logins do site (%s)" % type(e).__name__)
     try:
         recriptografar(ORCAMENTO)
     except Exception as e:
@@ -3229,6 +3309,22 @@ def chave_de(senha, sal, it):
     return _CHAVES[k]
 
 
+def senha_cidade(slug, mestra=None):
+    """Senha dos dados de uma cidade: HMAC-SHA256(senha do site, "tc-cidade|<cidade>") em base64. Quem tem a senha do site
+    abre tudo; quem tem login de usuário recebe só as senhas das cidades liberadas (arquivo c/usuarios.json)."""
+    m = mestra if mestra is not None else os.environ.get("SENHA_SITE")
+    if not m or not slug:
+        return None
+    return base64.urlsafe_b64encode(hmac.new(m.encode(), ("tc-cidade|" + slug).encode(), hashlib.sha256).digest()).decode().rstrip("=")
+
+
+def senhas_abrir(slug=None):
+    """Senhas que podem abrir um arquivo da cidade: a dela, a do site (arquivos de antes das senhas por cidade) e as antigas."""
+    slug = slug or (CID or {}).get("slug")
+    nova, antiga = os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")
+    return [x for x in (senha_cidade(slug, nova), nova, senha_cidade(slug, antiga) if antiga else None, antiga) if x]
+
+
 def decifrar(e, senhas):
     """Abre um .enc.json com a primeira senha que servir: devolve (conteúdo, posição da senha na lista)."""
     b = lambda v: base64.b64decode(v)
@@ -3249,8 +3345,10 @@ def recriptografar(limite):
     publicados com a senha antiga (aos poucos, no tempo que sobra de cada execução). Quando o log mostrar
     "faltam 0" e "0 falhas", apague o secret SENHA_SITE_ANTIGA."""
     nova, antiga = os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")
-    if not nova or not antiga or antiga == nova:
+    if not nova:
         return
+    if antiga == nova:
+        antiga = None
     arq = os.path.join(CACHE, "recripto.json")
     try:
         feitos = set(json.load(open(arq)))
@@ -3258,44 +3356,54 @@ def recriptografar(limite):
         feitos = set()
     repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
     n = {"r": 0, "ok": 0, "f": 0, "faltam": 0}
+    hoje = dt.datetime.now(TZ).date().isoformat()
     for slug in CIDADES:
         usar_cidade(slug)
         base = RAW_HIST.format(repo=repo).rsplit("/", 1)[0] + "/"
-        for d, v in sorted(indice_hist()["dias"].items(), reverse=True):
-            if situacao(v) not in ("final", "parcial") or slug + "/" + d in feitos:
+        idx, marcou = indice_hist(), False
+        for d, v in sorted(idx["dias"].items(), reverse=True):
+            if situacao(v) not in ("final", "parcial") or slug + "/" + d in feitos or (isinstance(v, dict) and v.get("k") == CRIPTO_V and not antiga):
                 continue
-            if time.time() - _T0 >= limite:
+            if n["r"] + n["ok"] >= RECRIPTO_MIN and time.time() - _T0 >= limite:   # um mínimo por execução, mesmo sem sobra de tempo
                 n["faltam"] += 1
                 continue
             local = os.path.join(HIST, d + ".enc.json")
             try:
                 e = json.load(open(local)) if os.path.exists(local) else requests.get(base + d + ".enc.json?t=%d" % time.time(), timeout=30).json()
-                raw, i = decifrar(e, [nova, antiga])
-                if i:
+                raw, i = decifrar(e, senhas_abrir(slug))
+                if i:   # não abriu com a senha da cidade: regrava com ela
                     criptografar(raw, local, True)
                     n["r"] += 1
                 else:
                     n["ok"] += 1
                 feitos.add(slug + "/" + d)
+                if isinstance(v, dict) and v.get("k") != CRIPTO_V:
+                    v["k"], marcou = CRIPTO_V, True
             except Exception:
                 n["f"] += 1
+        if marcou:
+            salvar_indice(idx, hoje)
     os.makedirs(CACHE, exist_ok=True)
     json.dump(sorted(feitos), open(arq, "w"))
-    print("senha nova do site: %(r)d dias do histórico regravados nesta rodada, %(ok)d já estavam com a senha nova, %(f)d falhas, faltam %(faltam)d" % n)
+    if n["r"] or n["f"] or n["faltam"]:
+        print("senha nova do site (senhas por cidade): %(r)d dias do histórico regravados nesta rodada, %(ok)d já estavam com a senha nova, %(f)d falhas, faltam %(faltam)d" % n)
 
 
-def criptografar(raw, destino=None, comprimir=False):
+def criptografar(raw, destino=None, comprimir=False, senha=None, it=None):
+    """Grava um .enc.json. Sem senha: a senha da cidade atual (CID); a senha do site só para arquivos de todas as cidades."""
     destino = destino or SAIDA
-    senha = os.environ.get("SENHA_SITE")
-    if not senha:
+    if not os.environ.get("SENHA_SITE"):
         falha("cadastre o secret SENHA_SITE")
+    if senha is None:
+        senha = senha_cidade((CID or {}).get("slug")) or os.environ.get("SENHA_SITE")
+    it = it or (ITER_CIDADE if senha != os.environ.get("SENHA_SITE") else ITERACOES)
     if comprimir:
         raw = gzip.compress(raw, 9)
     iv = os.urandom(12)
-    ct = AESGCM(chave_de(senha, _SAL, ITERACOES)).encrypt(iv, raw, None)
+    ct = AESGCM(chave_de(senha, _SAL, it)).encrypt(iv, raw, None)
     b = lambda v: base64.b64encode(v).decode()
     os.makedirs(os.path.dirname(destino), exist_ok=True)
-    e = {"v": 1, "it": ITERACOES, "sal": b(_SAL), "iv": b(iv), "dados": b(ct)}
+    e = {"v": 1, "it": it, "sal": b(_SAL), "iv": b(iv), "dados": b(ct)}
     if comprimir:
         e["z"] = 1
     gravar_json(e, destino)
