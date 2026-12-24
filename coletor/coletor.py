@@ -150,7 +150,7 @@ def usar_cidade(slug):
 PARALELO = [8]   # consultas simultâneas à INLOG (o processo de fundo usa menos, para não disputar com a coleta)
 
 
-_CONS = {"n": 0, "ap": 0}   # consultas à INLOG feitas nesta execução (e quantas de apontamentos)
+_CONS = {"n": 0, "ap": 0, "f": 0}   # consultas à INLOG feitas nesta execução (quantas de apontamentos e quantas sem resposta)
 
 
 def buscar_varios(s, urls, n=None, timeout=90):
@@ -165,7 +165,9 @@ def buscar_varios(s, urls, n=None, timeout=90):
         _CONS["n"] += 1
         try:
             r = s.get(u, timeout=timeout, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
-            return u, r.json()
+            j = r.json()
+            _CONS["f"] += r.status_code >= 400   # erro com texto válido: fica guardado, e pegar_json não pede de novo
+            return u, j
         except Exception:
             return u, None
     with ThreadPoolExecutor(n) as ex:
@@ -297,14 +299,25 @@ def pegar_json(s, url):
     if FUNDO[0]:
         esperar_coleta(time.time() + 900)
     _CONS["n"] += 1
+    _CONS["f"] += 1   # vale como falha até a resposta abrir
     r = s.get(url, timeout=90, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
     try:
         j = r.json()
         if "CarregarGridPorData" in url:   # a grade do dia traz todas as cidades: baixa uma vez só
             _RESP[url] = j
+        _CONS["f"] -= r.status_code < 400
         return j
     except ValueError:
         falha("resposta inesperada da INLOG em %s (status %s): %s" % (url.split("?")[0], r.status_code, r.text[:150].replace("\n", " ")))
+
+
+def pegar_lista(s, url):
+    """Rota e passagens: a INLOG devolve uma lista (ou nada). Outra coisa no lugar é erro, mesmo com o código 200."""
+    j = pegar_json(s, url) or []
+    if not isinstance(j, list):
+        _CONS["f"] += 1
+        raise RuntimeError("resposta inesperada da INLOG")
+    return j
 
 
 # ---------------------------------------------------------------- geometria
@@ -589,7 +602,7 @@ def passagens(s, o, dia, n=1):
     """Blocos de passagens de todas as caixas do setor (um veículo pode vir em mais de um bloco)."""
     out = []
     for u in urls_passagens(o, dia, n):
-        out += pegar_json(s, u) or []
+        out += pegar_lista(s, u)
     return out
 
 
@@ -981,7 +994,7 @@ def conferir_rotas(dia):
         else:
             repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
             r = requests.get("https://raw.githubusercontent.com/%s/dados/c/%s/rotas.json?t=%d" % (repo, CID["slug"], time.time()), timeout=15)
-            antes = r.json() if r.status_code == 200 else {}
+            antes = r.json() if r.ok else {} if r.status_code == 404 else None
     except Exception:
         antes = None
     if antes is None:   # não deu para ler a anterior: não compara agora (evita refazer tudo à toa)
@@ -993,11 +1006,11 @@ def conferir_rotas(dia):
         h = vistas(antes.get(c))
         if not h or h[0] != a:
             novo[c] = ([a] + [x for x in h if x != a])[:6]
+    idx = indice_hist() if mudou else None   # antes de gravar: sem o índice, a edição fica para a próxima coleta
     if novo != antes:
         gravar_json(novo, arq_rotas(), sort_keys=True)
     if not mudou:
         return 0
-    idx = indice_hist()
     de = (dt.date.fromisoformat(dia) - dt.timedelta(days=ROTA_ALTERADA_DIAS)).isoformat()
     ate = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
     n = 0
@@ -1018,7 +1031,7 @@ def rota_inlog(s, cod, dia, ativo, dia_semana=None):
     são a base do percentual e do "falta coletar". Trechos de passagem: os da rota sem ponto de controle (saída da garagem,
     ida ao aterro, ligação entre ruas, rua que se passa de novo). Não entram no percentual (antes entravam, e setor feito
     por inteiro aparecia com 33%), mas vão para o mapa: a rota desenhada fica igual à da INLOG."""
-    rotas = pegar_json(s, PLANO.format(c=cod, d=dia)) or []
+    rotas = pegar_lista(s, PLANO.format(c=cod, d=dia))
     try:
         ASSIN_ROTA[(CID.get("slug"), str(cod), dia)] = assin_rota(rotas)
     except Exception:
@@ -1108,14 +1121,41 @@ def marcar(ult, cel, pontos):
                         ult[idx] = m
 
 
-def estado_anterior():
+def arq_ruas():
+    """Base com a data da última coleta de cada rua, pelo nome (criptografada, publicada no ramo dados)."""
+    return os.path.join(AQUI, "..", "docs", "c", CID["slug"], "ruas.enc.json")
+
+
+def versao_ruas(nomes):
+    """Identifica a lista de ruas (que ruas e em que ordem)."""
+    return hashlib.sha256("\n".join(nomes).encode()).hexdigest()[:12]
+
+
+def ler_ruas(arq, url, nomes, esperas=(0,)):
+    """Datas das ruas guardadas num arquivo da cidade: o desta máquina ou, na primeira coleta da execução, o publicado.
+    Devolve (lista na ordem de nomes ou None, leu). Não leu: o arquivo não abriu agora, e ninguém grava por cima dele."""
     try:
-        repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-        e = requests.get(RAW_DADOS.format(repo=repo) + "?t=%d" % dt.datetime.now().timestamp(), timeout=30).json()
-        return json.loads(decifrar(e, senhas_abrir())[0]).get("ruas")
+        if os.path.exists(arq):
+            e = json.load(open(arq))
+        else:
+            for espera in esperas:
+                time.sleep(espera)
+                r = requests.get(url + "?t=%d" % (time.time() * 1000), timeout=30)
+                if r.status_code != 404:
+                    break
+            if r.status_code == 404:   # a cidade ainda não tem esse arquivo
+                return None, True
+            r.raise_for_status()
+            e = r.json()
+        d = json.loads(decifrar(e, senhas_abrir())[0]); ult = d.get("ruas")
+        if isinstance(ult, dict):   # base: cada data está com o nome da sua rua
+            return [ult.get(x, 0) for x in nomes], True
+        # painel: as datas estão na ordem da lista com que ele foi feito; se ela mudou, seriam as datas de outras ruas
+        serve = isinstance(ult, list) and len(ult) == len(nomes) and d.get("lista", versao_ruas(nomes)) == versao_ruas(nomes)
+        return (ult if serve else None), True
     except Exception as ex:
-        print("sem histórico anterior das ruas:", ex)
-        return None
+        print("datas das ruas: falhou (%s)" % type(ex).__name__)
+        return None, False
 
 
 def gps_do_dia(s, dia):
@@ -1129,25 +1169,47 @@ def gps_do_dia(s, dia):
     return pts
 
 
+# Na troca da senha do site, em 23/12/2026, o coletor não abriu o que estava publicado e as datas recomeçaram da consulta de
+# endereços. A publicação das 20h10 (RUAS_DE) é a última de antes: na primeira vez, a base nasce dela. Até VOLTA_ATE.
+RUAS_DE = "c341b25b624e75adbdd7c4999a3aecdb92e146a6"
+
+
 def historico_ruas(s, dia, gps_hoje):
-    n, cel = indice_ruas()
-    ant = estado_anterior()
-    if isinstance(ant, list) and len(ant) == n:
-        ult = ant
-    elif not CID.get("ruas"):   # cidades novas: parte da última passagem calculada junto com a consulta
-        ult0 = json.load(open(arq_consulta())).get("ult0")
-        ult = list(ult0) if isinstance(ult0, list) and len(ult0) == n else [0] * n
-    else:   # primeira vez: busca os últimos 7 dias na INLOG
-        ult = [0] * n
+    """Data da última coleta de cada rua da consulta de endereços: a mais nova entre a da própria consulta, a do último
+    painel, a da base guardada e a de hoje pelo GPS. A base só é gravada depois de lida: o que não abre num dia (rede,
+    troca da senha) não se perde. Devolve as datas, na ordem da lista de ruas, e a versão dessa lista."""
+    c = json.load(open(arq_consulta()))
+    n, cel = indice_ruas(c["streets"])
+    nomes = ["%s|%s" % (r[0], r[1] or "") for r in c["streets"]]
+    ult0 = c.get("ult0")
+    ult0 = ult0 if isinstance(ult0, list) and len(ult0) == n else [0] * n
+    repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+    painel = RAW_DADOS.format(repo=repo)
+    ant, _ = ler_ruas(SAIDA, painel, nomes)
+    base, leu = ler_ruas(arq_ruas(), "https://raw.githubusercontent.com/%s/dados/c/%s/ruas.enc.json" % (repo, CID["slug"]),
+                         nomes, (0, 2, 5))   # um 404 só não prova que ela não existe (como em indice_hist)
+    if leu and base is None and dia <= VOLTA_ATE:
+        base, _ = ler_ruas("", painel.replace("/dados/", "/%s/" % RUAS_DE, 1), nomes)
+        leu = base is not None
+        if not leu:   # a coleta seguinte tenta de novo
+            print("datas das ruas de antes da troca: falhou (%s)" % CID["nome"])
+        else:
+            if CID["slug"] == "luziania":   # em 02/12, às 04h14, a lista dela foi refeita e estas ruas trocaram de lugar: data de antes é de outra rua
+                base = [0 if 208 <= i <= 1756 and v < 482670 else v for i, v in enumerate(base)]
+            print("datas das ruas de volta (%s): %d ruas, 0 falhas" % (CID["nome"], sum(b > a for a, b in zip(ant or ult0, base))))
+    ult = [max(x) for x in zip(ult0, ant or ult0, base or ult0)]
+    if not ant and not base and CID.get("ruas"):   # primeira vez: busca os últimos 7 dias na INLOG
         for k in range(7, 0, -1):
             d = (dt.date.fromisoformat(dia) - dt.timedelta(days=k)).isoformat()
             try:
                 marcar(ult, cel, gps_do_dia(s, d)); print("histórico das ruas: dia", d, "ok")
-            except Exception as ex:
+            except (SystemExit, Exception) as ex:   # a INLOG recusou esse dia: fica sem ele, o painel não para
                 print("histórico das ruas: dia", d, "falhou:", ex)
     marcar(ult, cel, gps_hoje)
+    if leu:
+        criptografar(json.dumps({"ruas": {x: v for x, v in zip(nomes, ult) if v}}, separators=(",", ":")).encode(), arq_ruas(), True)
     print("ruas com coleta registrada:", sum(1 for v in ult if v), "de", n)
-    return ult
+    return ult, versao_ruas(nomes)
 
 
 def seg(txt):
@@ -1627,7 +1689,7 @@ def montar(s, dia, cad, at):
         sens = [0, 0, 0]   # pontos com compactador, com porta aberta, com os dois
         fontes = [(f, d) for f, d in ((x, dia_x), (extra, ontem)) if f and f.get("Controle") and f.get("CodigoSetor")]
         for fx, fd in fontes:
-            for c in pegar_json(s, ROTA.format(c=fx["CodigoSetor"], d=fd)) or []:
+            for c in pegar_lista(s, ROTA.format(c=fx["CodigoSetor"], d=fd)):
                 ic = inicio_controle(c)
                 if ic and not (jan_ini <= ic < jan_fim):
                     n_velho += 1   # controle de outro dia (a INLOG às vezes devolve o de ontem): não entra nos dados de hoje
@@ -2156,10 +2218,7 @@ def atualizar_pesos(s, dia):
     d0 = dt.date.fromisoformat(dia)
     recentes = [(d0 - dt.timedelta(days=k)).isoformat() for k in range(1, PESO_DIAS + 1)]
     lim = (d0 - dt.timedelta(days=PESO_LIMITE)).isoformat()
-    idxs = {}
-    for slug in CIDADES:
-        usar_cidade(slug)
-        idxs[slug] = indice_hist()
+    idxs = dict(indices())
     antigos = []
     if time.time() - _T0 < ORCAMENTO - 20:
         antigos = sorted({d for ix in idxs.values() for d, v in ix["dias"].items() if lim <= d < recentes[-1]
@@ -2175,18 +2234,20 @@ def atualizar_pesos(s, dia):
             n["falhas"] += 1
             continue
         linhas = (g or {}).get("Data", {}).get("Data") or []
-        for slug in CIDADES:
+        for slug in idxs:
             v = idxs[slug]["dias"].get(d)
             if situacao(v) not in ("final", "parcial"):
                 continue
             usar_cidade(slug)
             lin_c = [x for x in linhas if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
+            if "ph" in v and not any(x.get("CodigoSetorRealizado") or x.get("PorcentagemRound") or x.get("Peso") for x in lin_c):
+                continue   # a INLOG não devolveu a coleta deste dia agora: o peso guardado fica
             if situacao(v) == "final" and lin_c:   # percentual da INLOG mudou depois que o dia fechou: refaz o dia
                 ps = assin_pct(lin_c)
                 if not v.get("ps"):
                     v["ps"] = ps
                     mudou.add(slug)
-                elif v["ps"] != ps and not v.get("rf"):
+                elif v["ps"] != ps and not v.get("rf") and pode_refazer(v):
                     v["rf"] = 1
                     n["pct"] += 1
                     mudou.add(slug)
@@ -2226,11 +2287,9 @@ def refazer_medias(dia, teto=30):
     """Média e incompletos do calendário dos dias guardados antes da regra do maior percentual: abre alguns dias por
     execução (só o índice muda; o arquivo do dia fica como está)."""
     feitos = 0
-    for slug in CIDADES:
+    for slug, idx in indices():
         if feitos >= teto or time.time() - _T0 >= ORCAMENTO - 30:
             break
-        usar_cidade(slug)
-        idx = indice_hist()
         mudou = False
         for d, v in sorted(idx["dias"].items(), reverse=True):
             if feitos >= teto or time.time() - _T0 >= ORCAMENTO - 30:
@@ -2250,6 +2309,16 @@ def refazer_medias(dia, teto=30):
         print("médias do calendário refeitas pelo maior percentual:", feitos, "dias")
 
 
+_FORA = {}   # índice que não abriu: hora em que falhou
+
+
+def cidade_nova(repo):
+    """O GitHub respondeu que a cidade não tem índice. É nova só se o ramo dados abre (o índice de Trindade está lá) e ela
+    também não tem painel; senão é o GitHub que não está mostrando os arquivos agora."""
+    st = lambda p: requests.get("https://raw.githubusercontent.com/%s/dados/%s?t=%d" % (repo, p, time.time() * 1000), timeout=20).status_code
+    return CID["slug"] != "trindade" and st("hist/index.json") == 200 and st("c/%s/dados.enc.json" % CID["slug"]) == 404
+
+
 def indice_hist():
     """Índice do histórico da cidade: o do disco ou, na primeira leitura de uma execução nova, o publicado no ramo dados.
     Leitura que falha não é histórico vazio (com o índice vazio, a publicação apagaria os dias guardados): tenta de novo
@@ -2257,6 +2326,8 @@ def indice_hist():
     arq = os.path.join(HIST, "index.json")
     if os.path.exists(arq):
         return json.load(open(arq))
+    if time.time() - _FORA.get(arq, 0) < (240 if FUNDO[0] else 3600):   # acabou de falhar: as outras etapas desta coleta não esperam por ele de novo
+        raise RuntimeError("índice do histórico indisponível")
     repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
     esperas, sem = (0, 2, 5), 0
     for espera in esperas:
@@ -2269,13 +2340,40 @@ def indice_hist():
             sem += r.status_code == 404
         except Exception as ex:
             print("sem índice do histórico:", ex)
-    if sem == len(esperas):
-        return {"dias": {}}
+    try:
+        if sem == len(esperas) and cidade_nova(repo):
+            return {"dias": {}}
+    except Exception as ex:
+        print("sem índice do histórico:", ex)
+    _FORA[arq] = time.time()
     raise RuntimeError("índice do histórico indisponível")
+
+
+def indices():
+    """(cidade, índice do histórico) de cada cidade, já apontada por usar_cidade(). A cidade com o índice fora do ar agora
+    não entra: fica para a próxima execução, sem segurar as outras."""
+    for slug in CIDADES:
+        usar_cidade(slug)
+        try:
+            idx = indice_hist()
+        except RuntimeError:
+            continue
+        yield slug, idx
 
 
 def situacao(v):
     return v.get("s") if isinstance(v, dict) else v
+
+
+def tem_coleta(v):
+    """O dia já tem coleta guardada? Dia fechado sempre tem. Aberto: n são os setores com coleta e nf, os de fora da programação."""
+    return isinstance(v, dict) and (v.get("s") == "final" or v.get("s") == "parcial" and bool(v.get("n") or v.get("nf")))
+
+
+def linhas_grade(d):
+    """Linhas da cidade na grade da INLOG do dia d, se ela já foi consultada nesta execução."""
+    g = _RESP.get(GRID.format(d=d))
+    return [x for x in ((g or {}).get("Data") or {}).get("Data") or [] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
 
 
 # ---------------------------------------------------------------- volta dos dias que saíram do histórico em 24/12/2026
@@ -2313,6 +2411,24 @@ def trazer_dias_de_volta(dia):
             n += len(voltam)
     gravar_json({"dias": n}, feito)
     print("dias de volta ao histórico: %d, 0 falhas" % n)
+
+
+def trazer_dia_18(dia):
+    """18/12 de Trindade: a INLOG parou de devolver esse dia às 22h30, o fechamento falhou e ele virou "vazio". O arquivo da
+    última coleta está na publicação VOLTA_DE: o dia volta com ela (o site mostra "até 22:30")."""
+    d = "2026-12-18"
+    if dia > VOLTA_ATE:
+        return
+    usar_cidade("trindade")
+    idx = indice_hist()
+    if situacao(idx["dias"].get(d)) in ("final", "parcial"):
+        return
+    repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+    r = requests.get("https://raw.githubusercontent.com/%s/%s/hist/%s.enc.json" % (repo, VOLTA_DE, d), timeout=30)
+    r.raise_for_status()
+    guardar_dia(json.loads(decifrar(r.json(), senhas_abrir())[0]), "final", idx)
+    salvar_indice(idx, dia)
+    print("18/12 de Trindade de volta ao histórico, 0 falhas")
 
 
 # ---------------------------------------------------------------- horário de conclusão de cada rota (média dos últimos 6 meses)
@@ -2470,9 +2586,8 @@ def atualizar_conclusao(dia):
     primeiro os do mesmo dia da semana de hoje (é a média que o painel mostra agora), depois os dos dias seguintes,
     os mais recentes primeiro. Lê no mínimo CONCL_MIN dias por execução; com tempo sobrando, até CONCL_LOTE."""
     lim = (dt.date.fromisoformat(dia) - dt.timedelta(days=CONCL_DIAS)).isoformat()
-    fila, gars, mudou, vers = {}, {}, set(), {}
-    for slug in CIDADES:
-        usar_cidade(slug)
+    fila, gars, mudou, vers = {slug: [] for slug in CIDADES}, {}, set(), {}
+    for slug, idx in indices():
         C = base_conclusao()
         dv = C.setdefault("dv", {})   # versão do dia no histórico quando foi lido (dia refeito depois é lido de novo)
         velhos = [d for d in C["d"] if d < lim]
@@ -2482,7 +2597,7 @@ def atualizar_conclusao(dia):
         if velhos:
             mudou.add(slug)
         sem = dt.date.fromisoformat(dia).weekday()
-        vers[slug] = {d: "%s|%s" % (v.get("v", 0), v.get("rt", 0)) for d, v in indice_hist()["dias"].items()
+        vers[slug] = {d: "%s|%s" % (v.get("v", 0), v.get("rt", 0)) for d, v in idx["dias"].items()
                       if lim <= d < dia and situacao(v) == "final" and isinstance(v, dict)}
         falta = [d for d, vv in vers[slug].items() if d not in C["d"] or (dv.get(d) != vv and (vv.split("|")[1] != "0" or float(vv.split("|")[0]) >= VERSAO_HIST))]
         fila[slug] = sorted(sorted(falta, reverse=True), key=lambda d: (dt.date.fromisoformat(d).weekday() - sem) % 7)
@@ -2520,8 +2635,7 @@ def atualizar_conclusao(dia):
 
 def guardar_dia(dados, sit, idx):
     S = [x for x in dados["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
-    g = _RESP.get(GRID.format(d=dados["dia"]))
-    lin_g = [x for x in ((g or {}).get("Data") or {}).get("Data") or [] if da_cidade(x.get("MacroSetor"), x.get("Setor"))] if g else []
+    lin_g = linhas_grade(dados["dia"])
     extra = {"rt": int(time.time())}   # hora em que o dia foi montado (a junção do índice fica com a mais nova)
     if lin_g:
         extra["ps"] = assin_pct(lin_g)
@@ -2532,10 +2646,13 @@ def guardar_dia(dados, sit, idx):
         dados["pesa"] = 1   # cidade com balança: o painel e o relatório mostram o peso (e "aguardando pesagem")
     os.makedirs(HIST, exist_ok=True)
     criptografar(json.dumps(dados, separators=(",", ":")).encode(), os.path.join(HIST, dados["dia"] + ".enc.json"), True)
+    nf = sum(1 for x in S if x.get("fp"))
     S = [x for x in S if not x.get("fp")]   # setor fora da programação do dia não entra na média nem na contagem do dia
     inc = sum(1 for x in dados["S"] if encerrou(x, sit == "final") and not x.get("fp"))
     idx["dias"][dados["dia"]] = dict({"s": sit, "m": round(sum(pct_gps(x) for x in S) / len(S)) if S else None, "n": len(S), "i": inc, "v": versao(),
                                       "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph"), "pd": 1, "mx": MX_V}, **extra)   # sem rota programada: sem média (não é 0%)
+    if nf:
+        idx["dias"][dados["dia"]]["nf"] = nf
     if dados.get("ap"):
         idx["dias"][dados["dia"]]["ap"] = dados["ap"]   # versão dos apontamentos que o dia já tem
 
@@ -2604,10 +2721,12 @@ def hoje_cidade(s, dia, agora):
     except Exception as e:   # nunca derruba o painel
         print("conclusão média indisponível (%s)" % type(e).__name__)
     idx = indice_hist()
+    if not dados["S"] and tem_coleta(idx["dias"].get(dia)):   # sem gravar por cima: o site fica com a última coleta boa
+        raise RuntimeError("a INLOG devolveu vazio o dia de hoje, que já tem dados")
     guardar_dia(dados, "parcial", idx)
     if CID.get("ruas") or os.path.exists(arq_consulta()):
         try:
-            dados["ruas"] = historico_ruas(s, dia, gps_dia)
+            dados["ruas"], dados["lista"] = historico_ruas(s, dia, gps_dia)
         except SystemExit:
             raise
         except Exception as e:   # a consulta de ruas nunca derruba o painel
@@ -2622,6 +2741,8 @@ def proximo_dia_antigo(idx, dia, feitos):
     for k in range(1, CID.get("dias_busca", DIAS_BUSCA) + 1):
         d = (dt.date.fromisoformat(dia) - dt.timedelta(days=k)).isoformat()
         v = idx["dias"].get(d)
+        if isinstance(v, dict) and time.time() - v.get("tg", 0) < 1800:   # consulta sem resposta: nova tentativa em meia hora ou mais
+            continue
         if isinstance(v, dict) and v.get("s") in ("vazio", "final") and (v.get("v", 1) >= versao() or k > REFAZ_DIAS.get(int(v.get("v", 1)), 10 ** 6)) \
                 and not (v.get("e") and not v.get("re") and k <= 10):   # versões antigas são refeitas; dia que falhou: mais uma tentativa
             continue
@@ -2905,7 +3026,10 @@ def pedidos_manuais(dia):
         if slug not in CIDADES or not pid:
             continue
         usar_cidade(slug)
-        idx = indice_hist()
+        try:
+            idx = indice_hist()
+        except RuntimeError:   # o pedido desta cidade fica para a próxima execução
+            continue
         if pid in (idx.get("manual") or []):
             continue
         ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
@@ -2988,6 +3112,10 @@ def main():
     except Exception as e:
         print("dias de volta ao histórico: falhou (%s)" % type(e).__name__)
     try:
+        trazer_dia_18(dia)
+    except Exception as e:
+        print("18/12 de Trindade: falhou (%s)" % type(e).__name__)
+    try:
         pedidos_manuais(dia)
     except Exception as e:
         print("pedido para refazer dias: falhou (%s)" % type(e).__name__)
@@ -3017,11 +3145,14 @@ def main():
         print("horário de conclusão das rotas: falhou (%s)" % type(e).__name__)
     etapa("conclusão")
     # 2) dias anteriores: fecha o de ontem e completa o histórico aos poucos, em rodízio, enquanto houver tempo
-    feitos = {slug: 0 for slug in CIDADES}
+    feitos, ontem = {slug: 0 for slug in CIDADES}, (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
+    ordem = list(CIDADES)
+    k = int(time.time() // 300) % len(ordem)   # cada coleta começa por uma cidade: a que está falhando não gasta sempre o tempo das outras
+    ordem = ordem[k:] + ordem[:k]
     andou = True
     while andou and time.time() - _T0 < ORCAMENTO:
         andou = False
-        for slug in CIDADES:
+        for slug in ordem:
             if time.time() - _T0 >= ORCAMENTO:
                 break
             usar_cidade(slug)
@@ -3034,15 +3165,35 @@ def main():
                 continue
             andou = True
             feitos[slug] += 1
+            ant = idx["dias"].get(d)
+            tinha = isinstance(ant, dict) and ant.get("s") in ("final", "parcial")   # o dia já tem dados guardados
             try:
                 print("histórico do dia", d, "·", CID["nome"])
+                fora, t0 = _CONS["f"], time.time()
                 dd, _ = montar(s, d, cad_cidade(), "final")
+                sem = not any(x["sit"] != "AGUARDANDO" or x["pct"] for x in dd["S"])
+                if sem and tinha and _CONS["f"] > fora:   # a rota ou o GPS de algum setor ficou sem resposta: não dá para dizer que o dia não teve coleta
+                    ant["tg"] = int(time.time() + max(0, 10 * (time.time() - t0) - 1800))   # tentativa demorada (consultas presas): a próxima só depois de dez vezes esse tempo
+                    raise RuntimeError("a INLOG não respondeu todas as consultas do dia")
+                if sem and tem_coleta(ant):
+                    # ainda aberto, com a grade sem percentual e igual à da última coleta: não é falha, a regra do fechamento é que não aceitou a coleta
+                    lin = linhas_grade(d)
+                    if ant["s"] == "final" or not lin or any(x.get("PorcentagemRound") for x in lin) or assin_pct(lin) != ant.get("ps"):
+                        raise RuntimeError("a INLOG devolveu vazio um dia que já tem dados")
                 guardar_dia(dd, "final", idx)
             except (SystemExit, Exception) as e:   # INLOG sem dados desse dia
-                ant = idx["dias"].get(d)
                 t = (ant.get("t", 0) if isinstance(ant, dict) else 0) + 1
                 print("dia", d, "falhou (%d):" % t, e)
-                idx["dias"][d] = {"s": "vazio", "v": versao(), "e": str(e)[:120], "re": 1} if t >= 3 else {"s": "erro", "t": t, "re": 1}
+                if tinha:   # o que já foi coletado continua valendo; uma tentativa por coleta, para não insistir com a INLOG fora do ar
+                    feitos[slug] = NOVOS_POR_VEZ
+                    if d < ontem:   # ontem é tentado o dia todo; os de antes, na terceira falha, fecham com o que têm (e são refeitos se o percentual mudar na INLOG)
+                        ant["t"] = t
+                        if t >= 3:
+                            ant["s"], ant["v"] = "final" if tem_coleta(ant) else "vazio", versao()
+                            ant.pop("t")
+                            ant.pop("tg", None)
+                else:
+                    idx["dias"][d] = {"s": "vazio", "v": versao(), "e": str(e)[:120], "re": 1} if t >= 3 else {"s": "erro", "t": t, "re": 1}
             salvar_indice(idx, dia)
     etapa("histórico")
     try:
@@ -3087,6 +3238,12 @@ def precisa_refazer(v):
         and not (v.get("s") == "erro" and v.get("t", 0) >= 5)
 
 
+def pode_refazer(v):
+    """O processo de fundo desiste do dia na quinta falha (tf = hora). Antes de 6 horas o dia não é marcado de novo: a INLOG
+    pode recusar para sempre uma consulta dele, e cada tentativa é um login e o dia inteiro consultado."""
+    return time.time() - (v.get("tf") or 0) > 6 * 3600
+
+
 def dias_refazer(idx, dia):
     """Dias da cidade para o processo de fundo refazer: primeiro os marcados (rota editada ou percentual mudado na INLOG
     depois do fechamento), do mais novo para o mais antigo, a partir de anteontem; depois os de versão anterior, do mais
@@ -3111,8 +3268,12 @@ def complementar_apontamentos(s, d, dia):
     """Põe o fim do setor e a chegada à garagem (apontamentos da INLOG) num dia já fechado, sem remontar o resto."""
     g = pegar_json(s, GRID.format(d=d))
     linhas = [x for x in ((g or {}).get("Data") or {}).get("Data") or [] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
+    if not linhas:
+        raise RuntimeError("a INLOG não devolveu o dia")   # os horários guardados ficam
     apt = apontamentos(s, linhas, True, estrito=True)
     dados = abrir_dia(d)
+    if not apt and any(x.get(k) for x in dados.get("S") or [] for k in APONTA.values()):
+        raise RuntimeError("a INLOG não devolveu os apontamentos do dia")
     for x in dados.get("S") or []:
         for k in APONTA.values():
             x.pop(k, None)
@@ -3149,9 +3310,7 @@ def conferir_fechados(s, dia, rf, todos=False):
             linhas = (g or {}).get("Data", {}).get("Data") or []
         except (SystemExit, Exception):
             continue
-        for slug in CIDADES:
-            usar_cidade(slug)
-            idx = indice_hist()
+        for slug, idx in indices():
             v = idx["dias"].get(d)
             lin_c = [x for x in linhas if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
             if situacao(v) != "final" or not isinstance(v, dict) or not lin_c:
@@ -3159,7 +3318,7 @@ def conferir_fechados(s, dia, rf, todos=False):
             ps = assin_pct(lin_c)
             if not v.get("ps"):
                 v["ps"] = ps
-            elif v["ps"] != ps and not v.get("rf"):
+            elif v["ps"] != ps and not v.get("rf") and pode_refazer(v):
                 v["rf"] = 1
                 marcados += 1
             else:
@@ -3179,6 +3338,12 @@ def fundo_pausado():
         return False
 
 
+def refazer_saida():
+    """Código de saída do processo de fundo, que diz ao laço quanto esperar: 0 = ainda há dias para refazer (segue já); 3 = não há
+    (volta em 30 min); 1 = não há, mas o índice de alguma cidade não abriu e pode haver dias pedidos nela (volta em 5 min)."""
+    return 0 if main_refazer() else 1 if _FORA else 3
+
+
 def main_refazer():
     """Refaz, em segundo plano e sem pressa, os dias antigos do histórico que estão numa versão anterior (VERSAO_HIST):
     remonta cada dia na INLOG (só consultas) e grava no histórico; a coleta publica junto com os dados de cada 5 min.
@@ -3195,15 +3360,11 @@ def main_refazer():
     rf.setdefault("feitos", 0); rf.setdefault("falhas", 0)
 
     def faltam():
-        n = 0
-        for slug in CIDADES:
-            usar_cidade(slug)
-            n += len(dias_refazer(indice_hist(), dia))
-        return n
+        return sum(len(dias_refazer(idx, dia)) for _, idx in indices())
     rf["faltam"] = faltam()
     gravar_json(rf, REFAZ_ARQ)
     PARALELO[0], FUNDO[0] = 3, True
-    comp0 = sum(len(dias_complemento((usar_cidade(c), indice_hist())[1], dia)) for c in CIDADES)
+    comp0 = sum(len(dias_complemento(idx, dia)) for _, idx in indices())
     rf["fcompl"] = comp0
     esperar_coleta(fim)
     s = entrar()
@@ -3223,11 +3384,9 @@ def main_refazer():
                 gravar_json(rf, REFAZ_ARQ)
         except Exception as e:
             print("conferência dos dias fechados: falhou (%s)" % type(e).__name__)
-        for slug in CIDADES:
+        for slug, ix0 in indices():
             if time.time() >= fim or seguidas >= 3:
                 break
-            usar_cidade(slug)
-            ix0 = indice_hist()
             fila = [d for d in dias_refazer(ix0, dia) if (slug, d) not in pulados]
             comp = [d for d in dias_complemento(ix0, dia) if (slug, d) not in pulados]
             marc = [d for d in fila if ix0["dias"][d].get("rf")]
@@ -3264,13 +3423,13 @@ def main_refazer():
                 dd, _ = montar(s, d, cad_cidade(), "final")
                 idx = indice_hist()
                 ant = idx["dias"].get(d)
-                tinha = isinstance(ant, dict) and ant.get("s") == "final" and (ant.get("n") or 0) > 0
+                tinha = tem_coleta(ant)
                 novos = [x for x in dd["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
                 if tinha and not novos:   # a INLOG devolveu o dia vazio agora: fica o que já estava (tenta de novo depois)
                     pulados.add((slug, d))
                     ant["tv"] = ant.get("tv", 0) + 1
                     if ant["tv"] >= 3:
-                        ant["v"] = versao()   # três vezes vazio: mantém os dados antigos e não tenta mais
+                        ant["v"], ant["tf"] = versao(), int(time.time())   # três vezes vazio: mantém os dados antigos e não tenta mais (por 6 horas)
                         ant.pop("rf", None)
                     salvar_indice(idx, dia, meus={d})
                     rf["falhas"] += 1
@@ -3289,7 +3448,7 @@ def main_refazer():
                 if isinstance(ant, dict) and ant.get("s") in ("final", "vazio", "parcial"):
                     ant["t"] = t   # o dia antigo continua valendo; só conta a tentativa
                     if t >= 5:
-                        ant["v"] = versao()
+                        ant["v"], ant["t"], ant["tf"] = versao(), 0, int(time.time())
                         ant.pop("rf", None)
                 else:
                     idx["dias"][d] = {"s": "erro", "t": t, "re": 1}
@@ -3300,7 +3459,7 @@ def main_refazer():
             gravar_json(rf, REFAZ_ARQ)
     rf["faltam"] = faltam()
     gravar_json(rf, REFAZ_ARQ)
-    rf["fcompl"] = sum(len(dias_complemento((usar_cidade(c), indice_hist())[1], dia)) for c in CIDADES)
+    rf["fcompl"] = sum(len(dias_complemento(idx, dia)) for _, idx in indices())
     gravar_json(rf, REFAZ_ARQ)
     print("histórico antigo: %d dias refeitos, faltam %d, %d falhas" % (rf["feitos"], rf["faltam"], rf["falhas"]))
     return rf["faltam"] + rf["fcompl"]   # 0: nada para refazer; o laço de fundo volta em 30 min (e confere outros dias fechados)
@@ -3365,7 +3524,11 @@ def recriptografar(limite):
     for slug in CIDADES:
         usar_cidade(slug)
         base = RAW_HIST.format(repo=repo).rsplit("/", 1)[0] + "/"
-        idx, marcou = indice_hist(), False
+        try:
+            idx, marcou = indice_hist(), False
+        except RuntimeError:   # cidade não conferida agora: o log não pode dizer que não faltou nada
+            n["f"] += 1
+            continue
         for d, v in sorted(idx["dias"].items(), reverse=True):
             if situacao(v) not in ("final", "parcial") or slug + "/" + d in feitos or (isinstance(v, dict) and v.get("k") == CRIPTO_V and not antiga):
                 continue
@@ -3417,7 +3580,7 @@ def criptografar(raw, destino=None, comprimir=False, senha=None, it=None):
 
 if __name__ == "__main__":
     if "--refazer" in sys.argv:
-        sys.exit(0 if main_refazer() else 3)   # 3 = nada para refazer (o laço de fundo espera mais)
+        sys.exit(refazer_saida())
     if "--esperar" in sys.argv:   # execuções antigas do laço da coleta: só espera o próximo horário de 5 em 5 min
         time.sleep(max(0, 300 - time.time() % 300))
         sys.exit(0)
