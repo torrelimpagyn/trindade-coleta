@@ -8,7 +8,7 @@ Variáveis de ambiente (cadastradas em Settings > Secrets and variables > Action
   ALERTAS_URL, ALERTAS_CHAVE (opcionais) -> endereço e chave da planilha Google das tratativas dos alertas (vão
                                 criptografados com a senha do site no arquivo dos alertas; sem eles o painel pede no aparelho)
 """
-import base64, datetime as dt, gzip, hashlib, hmac, json, math, os, re, sys, time, unicodedata
+import base64, datetime as dt, gzip, hashlib, hmac, json, math, os, re, subprocess, sys, tempfile, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
@@ -2251,21 +2251,68 @@ def refazer_medias(dia, teto=30):
 
 
 def indice_hist():
+    """Índice do histórico da cidade: o do disco ou, na primeira leitura de uma execução nova, o publicado no ramo dados.
+    Leitura que falha não é histórico vazio (com o índice vazio, a publicação apagaria os dias guardados): tenta de novo
+    e, se não voltar, para aqui, e a cidade fica para a próxima execução. Vazia, só a cidade que ainda não tem índice."""
     arq = os.path.join(HIST, "index.json")
     if os.path.exists(arq):
         return json.load(open(arq))
-    try:
-        repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-        r = requests.get(RAW_HIST.format(repo=repo) + "?t=%d" % dt.datetime.now().timestamp(), timeout=30)
-        if r.ok:
-            return r.json()
-    except Exception as ex:
-        print("sem índice do histórico:", ex)
-    return {"dias": {}}
+    repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+    esperas, sem = (0, 2, 5), 0
+    for espera in esperas:
+        if espera:
+            time.sleep(espera)
+        try:
+            r = requests.get(RAW_HIST.format(repo=repo) + "?t=%d" % (time.time() * 1000), timeout=20)
+            if r.ok:
+                return r.json()
+            sem += r.status_code == 404
+        except Exception as ex:
+            print("sem índice do histórico:", ex)
+    if sem == len(esperas):
+        return {"dias": {}}
+    raise RuntimeError("índice do histórico indisponível")
 
 
 def situacao(v):
     return v.get("s") if isinstance(v, dict) else v
+
+
+# ---------------------------------------------------------------- volta dos dias que saíram do histórico em 24/12/2026
+# Às 04h35 de 24/12 o índice de 7 cidades saiu só com 2 dias, e os arquivos dos outros dias foram tirados do ramo dados. A
+# publicação das 02h20 (VOLTA_DE) estava completa: os dias voltam dela. Depois de VOLTA_ATE isto não roda mais e pode sair daqui.
+VOLTA_DE = "58c884e41092bfcfdcfc98c9265681cbf583242c"
+VOLTA_ATE = "2026-12-26"
+VOLTA_REPO = "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta") + ".git"
+
+
+def trazer_dias_de_volta(dia):
+    """Uma vez por execução: põe de volta, com o arquivo e a marca do índice, os dias da publicação VOLTA_DE que não estão
+    no histórico de agora (ou que voltaram vazios). Dia que a coleta já refez fica como está."""
+    feito = os.path.join(CACHE, "volta.json")
+    if dia > VOLTA_ATE or os.path.exists(feito):
+        return
+    bom, n = lambda v: situacao(v) in ("final", "parcial"), 0
+    with tempfile.TemporaryDirectory() as tmp:
+        git = lambda *a: subprocess.run(("git", "-C", tmp) + a, check=True, capture_output=True, timeout=180).stdout
+        git("init", "-q", "--bare")
+        git("fetch", "-q", "--depth", "1", VOLTA_REPO, VOLTA_DE)
+        for slug in CIDADES:
+            usar_cidade(slug)
+            de = "%s:%shist/" % (VOLTA_DE, CID.get("raiz", "c/%s/" % slug))
+            antes, idx = json.loads(git("cat-file", "blob", de + "index.json"))["dias"], indice_hist()
+            voltam = {d for d, v in antes.items() if d not in idx["dias"] or (bom(v) and not bom(idx["dias"][d]))}
+            os.makedirs(HIST, exist_ok=True)
+            for d in voltam:
+                if bom(antes[d]):
+                    with open(os.path.join(HIST, d + ".enc.json"), "wb") as f:
+                        f.write(git("cat-file", "blob", de + d + ".enc.json"))
+                idx["dias"][d] = antes[d]
+            if voltam:
+                salvar_indice(idx, dia, meus=voltam)
+            n += len(voltam)
+    gravar_json({"dias": n}, feito)
+    print("dias de volta ao histórico: %d, 0 falhas" % n)
 
 
 # ---------------------------------------------------------------- horário de conclusão de cada rota (média dos últimos 6 meses)
@@ -2520,7 +2567,7 @@ def salvar_indice(idx, dia, meus=None):
             tudo = json.load(open(arq))
             disco, man = tudo.get("dias") or {}, tudo.get("manual") or []
         except Exception:
-            disco, man = {}, []
+            disco, man, meus = {}, [], None   # execução nova, ainda sem índice no disco: vale o idx inteiro (o que está publicado)
         ver = lambda v: v.get("v", 0) if isinstance(v, dict) else 0
         erro = lambda v: isinstance(v, dict) and (v.get("s") == "erro" or v.get("re"))
         if meus is not None:
@@ -2937,6 +2984,10 @@ def main():
             print("cidade", CID["nome"], "falhou:", e)
     etapa("hoje")
     try:
+        trazer_dias_de_volta(dia)
+    except Exception as e:
+        print("dias de volta ao histórico: falhou (%s)" % type(e).__name__)
+    try:
         pedidos_manuais(dia)
     except Exception as e:
         print("pedido para refazer dias: falhou (%s)" % type(e).__name__)
@@ -2974,7 +3025,10 @@ def main():
             if time.time() - _T0 >= ORCAMENTO:
                 break
             usar_cidade(slug)
-            idx = indice_hist()
+            try:
+                idx = indice_hist()
+            except Exception:   # índice publicado fora do ar agora: a cidade fica para a próxima execução
+                continue
             d = proximo_dia_antigo(idx, dia, feitos[slug])
             if not d:
                 continue
