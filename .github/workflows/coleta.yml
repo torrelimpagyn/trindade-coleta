@@ -64,11 +64,12 @@ jobs:
         run: |
           publicar() {
             rm -rf /tmp/pub
-            git clone -q --depth 1 -b dados "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/pub 2>/dev/null || mkdir -p /tmp/pub
+            git clone -q --depth 1 -b dados "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/pub 2>/dev/null || return 1   # sem o que já está publicado, não publica (apagaria o histórico)
             rm -rf /tmp/pub/.git && mkdir -p /tmp/pub/hist
             cp docs/dados.enc.json /tmp/pub/ && cp docs/hist/* /tmp/pub/hist/ 2>/dev/null
             mkdir -p /tmp/pub/c && cp -r docs/c/. /tmp/pub/c/ 2>/dev/null
-            python3 -c "import json,os,glob;[os.remove(f) for ix in glob.glob('/tmp/pub/hist/index.json')+glob.glob('/tmp/pub/c/*/hist/index.json') for d in [json.load(open(ix))['dias']] for f in glob.glob(os.path.dirname(ix)+'/*.enc.json') if os.path.basename(f)[:10] not in d]" 2>/dev/null
+            # tira os dias que passaram de 400 dias (DIAS_HIST do coletor). Dia mais novo que isso fora do índice é índice com problema: nenhum sai.
+            python3 -c "import json,os,glob,datetime as t;lim=(t.date.today()-t.timedelta(400)).isoformat();[os.remove(f) for ix in glob.glob('/tmp/pub/hist/index.json')+glob.glob('/tmp/pub/c/*/hist/index.json') for d in [json.load(open(ix))['dias']] for sai in [[f for f in glob.glob(os.path.dirname(ix)+'/*.enc.json') if os.path.basename(f)[:10] not in d]] if all(os.path.basename(f)[:10]<lim for f in sai) or print('falha no índice do histórico de uma cidade: nenhum dia foi apagado') for f in sai]" 2>/dev/null
             cd /tmp/pub && git init -q && git add . \
               && git -c user.name=coletor -c user.email=coletor@users.noreply.github.com commit -qm "dados $(TZ=America/Sao_Paulo date +%H:%M)" \
               && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:dados
