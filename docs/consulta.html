@@ -5,151 +5,203 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: blob: https://server.arcgisonline.com https://unpkg.com/leaflet@1.9.4/; connect-src 'self' https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://geocode.arcgis.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Consulta de endereço</title>
-<script>document.documentElement.className+=" js";</script>
+<script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="acesso.js?v=1"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<link rel="stylesheet" href="base.css?v=1">
+<link rel="stylesheet" href="fontes.css?v=1" media="print" onload="this.media='all'">
 <style>
-:root{
-  color-scheme:light;
-  --page:#f4f5f7; --card:#ffffff; --ink:#111318; --ink2:#4a4f5a; --muted:#80858f; --line:#e3e5ea; --soft:#f1f3f6;
-  --accent:#1f6feb; --accent-ink:#ffffff; --shadow:0 8px 28px rgba(16,24,40,.16),0 2px 6px rgba(16,24,40,.08);
-  --g-dia:#d6457c; --g-sqs-m:#2a78d6; --g-sqs-v:#e8662f; --g-tqs-m:#159a6b; --g-tqs-v:#d39200;
-  --ok:#0f8a3c;
+/* Consulta de endereço: só classes "q-c-". Cores, casca e componentes comuns vêm do base.css. */
+/* cor do setor pelos dias de coleta (grupo calculado no script) */
+.q-c-g--S{--g:var(--d1)}.q-c-g--T{--g:var(--d2)}.q-c-g--D{--g:var(--d3)}.q-c-g--O{--g:var(--ag)}
+
+/* painel e mapa: no celular, um embaixo do outro; no computador, lado a lado. O painel fica sobre o mapa (camada 1000) */
+.q-c-lado{isolation:isolate;display:flex;flex-direction:column;gap:16px;padding:14px 16px 24px}
+.q-c-lado>*,.q-c-painel>*{min-width:0}
+.q-c-painel{display:contents}
+.q-c-cab{display:flex;align-items:center;justify-content:space-between;gap:8px 12px}
+.q-c-h1{margin:0;font:600 23px/1.1 var(--fd);text-wrap:balance}
+.q-c-cid{flex:none;max-width:160px}
+
+/* busca */
+.q-c-busca{position:relative;z-index:1000}
+.q-c-busca-cx{display:flex;align-items:center;gap:8px;min-height:52px;padding:0 2px 0 12px;border:2px solid var(--ink);border-radius:6px;background:var(--sf);color:var(--ink)}
+.q-c-busca-cx:focus-within{outline:3px solid var(--ex);outline-offset:2px}
+.q-c-busca-ic{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.q-c-busca-in{flex:1;min-width:0;min-height:48px;margin:0;padding:0;border:0;outline:0;border-radius:0;background:transparent;color:var(--ink);font:500 17px var(--ft);-webkit-appearance:none;appearance:none}
+.q-c-busca-in::placeholder{color:var(--in2);opacity:1;font-weight:400}
+.q-c-busca-in::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.q-c-busca-bt{flex:none;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:5px;background:transparent;color:var(--ok);cursor:pointer}
+.q-c-busca-bt:hover{background:var(--tr)}
+.q-c-busca-bt>svg{display:block;width:24px;height:24px;margin:auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.q-c-busca-x{display:none;color:var(--in2)}
+.q-c-dica{display:none;margin:6px 0 0;font-size:15px;color:var(--in2)}
+
+/* sugestões: quatro grupos (endereços, ruas, bairros, setores) */
+.q-c-sug{position:absolute;left:0;right:0;top:58px;z-index:5;display:none;max-height:min(420px,60vh);overflow:auto;overscroll-behavior:contain;border:1px solid var(--ag);border-radius:6px;background:var(--sf);box-shadow:0 10px 28px rgba(20,22,18,.22)}
+.q-c-sug-g{padding:10px 14px 4px;font-size:14px;font-weight:600;color:var(--in2)}
+.q-c-sug-bt{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin:0;padding:7px 14px;border:0;border-bottom:1px solid var(--ln);border-radius:0;background:transparent;color:var(--ink);text-align:left;font:400 16px/1.3 var(--ft);cursor:pointer}
+.q-c-sug-bt:hover,.q-c-sug-bt.on{background:var(--tr)}
+.q-c-sug-i{flex:none;width:20px;height:20px;color:var(--in2)}
+.q-c-sug-i>svg{display:block;width:20px;height:20px}
+.q-c-sug-q{display:block;width:14px;height:14px;margin:3px;border-radius:3px;background:var(--g)}
+.q-c-sug-x{min-width:0;overflow-wrap:anywhere}
+.q-c-sug-t{font-weight:600}
+.q-c-sug-s{display:block;font-size:14px;color:var(--in2)}
+.q-c-chip{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--g);color:var(--on);font:700 14px/1.3 var(--fd);vertical-align:1px}
+.q-c-sug-v{padding:14px 14px 6px;color:var(--in2)}
+.q-c-avisos:empty{display:none}
+
+/* resposta */
+.q-c-resp{display:flex;flex-direction:column;gap:16px}
+.q-c-resp:empty{display:none}
+.q-c-ini{margin:0;max-width:44ch;color:var(--in2)}
+.q-c-topo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
+.q-c-topo--sem{grid-template-columns:minmax(0,1fr)}
+.q-placa.q-c-placa{min-width:66px;height:48px;font-size:24px}
+.q-c-tit{margin:0;font:600 23px/1.1 var(--fd);overflow-wrap:anywhere}
+.q-c-onde{font-size:15px;color:var(--in2)}
+.q-c-set{display:flex;flex-direction:column;gap:16px}
+.q-c-set+.q-c-set{padding-top:18px;border-top:2px solid var(--ink)}
+.q-c-set-t{display:flex;align-items:center;gap:10px;margin:0;font:600 21px/1.1 var(--fd)}
+.q-c-sit{padding:13px 16px 14px;border-radius:8px;background:var(--ag);color:var(--on)}
+.q-c-sit--ok{background:var(--ok)}.q-c-sit--ex{background:var(--ex)}.q-c-sit--ba{background:var(--ba)}
+.q-c-sit-t{font:600 27px/1.05 var(--fd);text-wrap:balance}
+.q-c-sit-s{margin-top:5px;line-height:1.35}
+
+/* régua das horas: faixa de sempre, hora de sempre, agora e previsão de hoje */
+.q-c-regua{height:24px;margin:10px 0 22px;border-radius:4px;background:var(--tr)}
+.q-c-regua--rot{margin-top:34px}
+.q-c-regua-f{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--g);opacity:.38}
+.q-c-regua-m{position:absolute;top:-3px;bottom:-3px;width:5px;margin-left:-2px;border-radius:3px;background:var(--g)}
+.q-c-regua .q-horas-m{top:-8px;bottom:-4px}
+.q-c-regua .q-horas-h{top:28px}
+.q-c-regua-r{position:absolute;top:-28px;font-size:14px;font-weight:600;white-space:nowrap}
+.q-c-regua-r--pv{right:0;color:var(--ba)}
+
+/* dias da semana */
+.q-c-sem{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:7px;text-align:center}
+.q-c-dia{display:flex;align-items:center;justify-content:center;height:36px;border:1px solid var(--ln);border-radius:4px;color:var(--in2);font-weight:500}
+.q-c-dia--tem{border-color:var(--g);background:var(--g);color:var(--on);font-weight:700}
+.q-c-hoje{min-height:18px;font-size:14px;font-weight:600;line-height:1.3}
+
+/* pares de nome e valor */
+.q-c-fatos{margin:0}
+.q-c-fatos>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 14px;padding:9px 0;border-top:1px solid var(--ln)}
+.q-c-fatos dt{color:var(--in2)}
+.q-c-fatos dd{margin:0 0 0 auto;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.q-c-fatos dd.q-c-nota{flex:1 1 100%;font-size:14px;font-weight:400;color:var(--in2)}
+.q-c-fatos .q-link{display:inline-flex;align-items:center;min-height:44px;margin:-11px 0}
+.q-c-velha{color:var(--wa)}
+
+/* mapa */
+.q-c-mapa{position:relative;z-index:0;display:flex;flex-direction:column;gap:12px}
+.q-c-mapa-cx{position:relative;height:clamp(230px,60vw,420px);overflow:hidden;border:1px solid var(--ln);border-radius:8px;background:var(--mapa)}
+.q-c-mapa-l{position:absolute;inset:0;z-index:0}
+.q-c-mapa .leaflet-container{background:var(--mapa);font:inherit}
+.q-c-mapa .leaflet-control-attribution{background:color-mix(in srgb,var(--sf) 86%,transparent);color:var(--in2);font:12px/1.5 var(--ft)}
+.q-c-mapa .leaflet-control-attribution a{color:var(--ink)}
+.q-c-mapa .q-c-rot{padding:0;border:0;background:none;box-shadow:none;color:var(--ink);font:700 14px/1 var(--fd);text-shadow:0 0 3px var(--mapa),0 0 3px var(--mapa),0 0 2px var(--mapa),0 0 2px var(--mapa)}
+.q-c-mapa .q-c-rot::before{display:none}
+.q-c-pino{display:block;width:36px;height:54px;overflow:visible}
+.q-c-pino>path{fill:var(--ink);stroke:var(--sf);stroke-width:2.5}
+.q-c-pino>circle{fill:var(--sf)}
+.q-c-mapa .q-zoom{display:none}
+.q-c-mapa-l:focus-visible{outline:3px solid var(--ex);outline-offset:-3px}
+/* no celular o controle fica acima da linha do crédito do mapa (que tem 18 px) */
+.q-c-cam{position:absolute;z-index:1;right:10px;bottom:30px}
+/* "Ver <cidade> no painel": no celular vem depois do mapa */
+.q-c-pe{order:1;margin:0}
+.q-c-leg{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:0;padding:0;list-style:none;font-size:15px}
+.q-c-leg>li{display:flex;align-items:center;gap:8px;min-width:0}
+.q-c-leg-c{flex:none;width:14px;height:14px;border-radius:3px;background:var(--g)}
+/* mapa de ruas escurecido no tema escuro (as fotos de satélite ficam como são) */
+:root[data-theme=dark] .q-c-mapa .q-c-ruas{filter:invert(1) hue-rotate(180deg) grayscale(.55) brightness(.9) contrast(.9)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .q-c-mapa .q-c-ruas{filter:invert(1) hue-rotate(180deg) grayscale(.55) brightness(.9) contrast(.9)}}
+.q-c-sem-dados .q-c-busca,.q-c-sem-dados .q-c-resp,.q-c-sem-dados .q-c-mapa{display:none}
+
+@media(min-width:721px){
+.q-c-mapa .q-zoom{display:flex}
 }
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    color-scheme:dark;
-    --page:#0e1013; --card:#181b20; --ink:#f2f3f5; --ink2:#c2c6ce; --muted:#8b909a; --line:#2a2e35; --soft:#22262d;
-    --accent:#4c8df5; --shadow:0 8px 28px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.4);
-  }
+@media(min-width:1100px){
+.q-c-lado{flex-direction:row;align-items:stretch;gap:0;padding:0}
+.q-c-painel{position:relative;z-index:1000;flex:0 0 480px;display:flex;flex-direction:column;gap:18px;min-height:calc(100vh - 120px);padding:20px 28px 28px 32px;border-right:1px solid var(--ln);background:var(--sf)}
+.q-c-cab{flex-wrap:wrap}
+.q-c-dica{display:block}
+.q-c-h1{font-size:30px;line-height:1}
+.q-c-cid{max-width:none}
+.q-c-resp{gap:18px}
+.q-c-topo{gap:14px}
+.q-placa.q-c-placa{min-width:74px;height:54px;font-size:27px}
+.q-c-tit{font-size:25px}
+.q-c-onde{font-size:16px}
+.q-c-set{gap:18px}
+.q-c-sit{padding:14px 18px 15px}
+.q-c-sit-t{font-size:30px}
+.q-c-sit-s{font-size:17px}
+.q-c-forte{font-size:17px}
+.q-c-regua{height:26px;margin-bottom:24px}
+.q-c-regua .q-horas-h{top:30px}
+.q-c-sem{margin-top:8px}
+.q-c-mapa{position:sticky;top:0;flex:1 1 0;align-self:flex-start;display:block;height:calc(100vh - 120px);min-height:560px;min-width:0;background:var(--mapa)}
+.q-c-mapa-cx{position:absolute;inset:0;height:auto;border:0;border-radius:0}
+.q-c-mapa .q-zoom{right:20px;top:20px}
+.q-c-cam{right:20px;bottom:20px}
+.q-c-pe{margin-top:auto}
+.q-c-leg{position:absolute;z-index:1;left:20px;top:20px;display:flex;flex-wrap:wrap;gap:6px 18px;max-width:calc(100% - 104px);padding:11px 14px;border:1px solid var(--ag);border-radius:6px;background:var(--sf);font-weight:600}
+.q-c-leg-c{width:18px;height:18px;border-radius:4px}
 }
-:root[data-theme="dark"]{ color-scheme:dark;
-  --page:#0e1013; --card:#181b20; --ink:#f2f3f5; --ink2:#c2c6ce; --muted:#8b909a; --line:#2a2e35; --soft:#22262d;
-  --accent:#4c8df5; --shadow:0 8px 28px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.4); }
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.jsonly{display:none} html.js .jsonly{display:block} html.js .static{display:none}
-#app{position:fixed;inset:0}
-#map{position:absolute;inset:0;background:#e8e6e1}
-.panel{position:absolute;z-index:1000;left:16px;top:16px;width:384px;max-height:calc(100% - 32px);display:flex;flex-direction:column;gap:10px;pointer-events:none}
-.panel>*{pointer-events:auto}
-.box{background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line)}
-.head{padding:14px 16px 12px}
-.brand{display:flex;align-items:center;gap:10px}
-.logo{width:34px;height:34px;border-radius:10px;background:var(--accent);display:grid;place-items:center;flex:none}
-.logo svg{width:20px;height:20px}
-.brand h1{font-size:16px;margin:0;font-weight:700;letter-spacing:-.01em}
-.brand p{margin:0;font-size:12.5px;color:var(--ink2)}
-.search{position:relative;margin-top:12px}
-.search input{width:100%;font:inherit;font-size:15px;color:var(--ink);background:var(--soft);border:1.5px solid transparent;border-radius:10px;padding:11px 74px 11px 38px;outline:none}
-.search input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
-.search input:focus{border-color:var(--accent);background:var(--card)}
-.search .ic{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--muted)}
-.search .clr{position:absolute;right:42px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer;padding:4px 6px;display:none}
-.search .gps{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;padding:6px;color:var(--accent);border-radius:8px}
-.search .gps:hover{background:var(--soft)}
-.sugg{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);max-height:min(420px,60vh);overflow:auto;display:none;z-index:5}
-.sugg .grp{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:8px 12px 4px}
-.sugg button{display:flex;width:100%;text-align:left;gap:10px;align-items:flex-start;border:0;background:none;padding:8px 12px;font:inherit;color:var(--ink);cursor:pointer}
-.sugg button:hover,.sugg button.on{background:var(--soft)}
-.sugg .t{font-weight:600}
-.sugg .s{font-size:12px;color:var(--ink2)}
-.sugg .k{flex:none;margin-top:2px;width:18px;height:18px;color:var(--muted)}
-.sugg .empty{padding:12px;color:var(--ink2)}
-.chipS{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:1px}
-.res{padding:14px 16px;overflow:auto}
-.res:empty{display:none}
-.res h2{font-size:13px;margin:0 0 2px;color:var(--ink2);font-weight:600}
-.res .addr{font-size:15px;font-weight:700;margin:0 0 10px}
-.sec{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px}
-.sec .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-.badge{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px}
-.badge i{width:12px;height:12px;border-radius:4px;display:inline-block}
-.today{font-size:11.5px;font-weight:700;color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);padding:2px 8px;border-radius:999px}
-.row{display:flex;gap:10px;align-items:flex-start;margin:7px 0}
-.row svg{flex:none;width:18px;height:18px;margin-top:1px;color:var(--accent)}
-.row b{display:block;font-size:14px}
-.row span{font-size:12.5px;color:var(--ink2)}
-.big{font-size:20px!important;letter-spacing:-.01em}
-.muted{color:var(--muted);font-size:12px}
-.warn{background:color-mix(in srgb,#d03b3b 10%,transparent);color:var(--ink);border-radius:10px;padding:10px 12px;font-size:13px}
-.legend{padding:10px 14px}
-.legend .lt{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--ink2);font-weight:600;margin-bottom:6px}
-.legend .items{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12px;color:var(--ink2)}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
-.toggle{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--ink);user-select:none}
-.toggle input{accent-color:var(--accent)}
-.ctl{position:absolute;right:12px;top:12px;z-index:1000;display:flex;gap:6px}
-.ctl button{font:inherit;font-size:12.5px;font-weight:600;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 11px;cursor:pointer;box-shadow:var(--shadow)}
-.ctl button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-.leaflet-popup-content-wrapper{border-radius:12px;box-shadow:var(--shadow);background:var(--card);color:var(--ink)}
-.leaflet-popup-tip{background:var(--card)}
-.leaflet-popup-content{margin:12px 14px;min-width:220px;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
-.pp h3{margin:0 0 6px;font-size:15px;display:flex;align-items:center;gap:8px}
-.pp .row{margin:5px 0}
-.pp .row svg{width:16px;height:16px;flex:0 0 16px;margin-top:2px;color:var(--accent)}
-.pp .row{display:flex;gap:8px;align-items:flex-start}.pp .row span{display:block;color:var(--ink2);font-size:12px}.pp .pt{font-weight:700;font-size:13.5px;margin-bottom:6px}.pp h3{margin-top:8px}.pp .ult{margin-top:8px}.pp .muted{font-size:11.5px}
-.lbl{background:none;border:0;box-shadow:none;font:700 11px system-ui,sans-serif;color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
-.lbl::before{display:none}
-.leaflet-container{font:inherit}
-.pin{width:26px;height:26px;border-radius:50% 50% 50% 0;background:var(--accent);transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
-@media (max-width:720px){
-  .panel{left:8px;right:8px;top:8px;width:auto;max-height:none;bottom:auto}
-  .head{padding:10px 12px}
-  .brand p{display:none}
-  .search{margin-top:8px}
-  .res{position:fixed;left:8px;right:8px;bottom:8px;max-height:52vh;background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line)}
-  .legend{display:none}
-  .ctl{top:auto;bottom:16px;right:12px}
-  body.hasres .ctl{display:none}
-  .sheetclose{display:block!important}
-  .leaflet-control-zoom{display:none}
-}
-.sheetclose{display:none;position:sticky;top:-14px;margin:-6px -6px 0 auto;float:right;border:0;background:var(--soft);color:var(--ink2);border-radius:999px;width:28px;height:28px;font-size:16px;cursor:pointer}
-/* versão sem JavaScript */
-.static{max-width:980px;margin:0 auto;padding:18px 14px 40px;background:var(--page)}
-.static h1{font-size:20px;margin:0 0 4px}
-.static table{width:100%;border-collapse:collapse;font-size:13px;background:var(--card);border-radius:10px;overflow:hidden}
-.static th,.static td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-.static th{color:var(--ink2);font-weight:600}
-.static details{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:8px 12px}
-.static summary{font-weight:700;cursor:pointer}
-.static .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
-.back{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;color:var(--accent);text-decoration:none;margin-left:auto;white-space:nowrap}
-.cidsel{margin-left:auto;max-width:140px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 6px;cursor:pointer}
-.cidsel+.back{margin-left:8px}
-.ult{background:color-mix(in srgb,var(--ok) 10%,transparent);border-radius:10px;padding:9px 11px;margin-top:8px;font-size:13px}
-.ult b{font-size:14.5px}
-.ult.old{background:color-mix(in srgb,#d39200 14%,transparent)}
-.ult.none{background:var(--soft);color:var(--ink2)}
-.ult a{color:var(--accent);font-weight:600}
+.q-c-forte{font-weight:600}
 </style>
 </head>
-<body>
-<div class="jsonly" id="app">
-  <div id="map" role="application" aria-label="Mapa dos setores de coleta"></div>
-  <div class="panel">
-    <div class="box head">
-      <div class="brand">
-        <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg></div>
-        <div><h1>Consulta de endereço</h1><p>Setor, horário e última coleta da rua</p></div><select id="cid" class="cidsel" aria-label="Cidade"></select><a class="back" id="back" href="./">‹ Painel</a>
-      </div>
-      <div class="search">
-        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="q" type="search" autocomplete="off" placeholder="Rua, número, bairro ou setor" aria-label="Pesquisar endereço">
-        <button class="clr" id="clr" aria-label="Limpar">×</button>
-        <button class="gps" id="gps" title="Usar minha localização" aria-label="Usar minha localização"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/></svg></button>
-        <div class="sugg" id="sugg" role="listbox"></div>
-      </div>
-    </div>
-    <div class="box res" id="res"></div>
-  </div>
-  <div class="ctl"><button id="bMapa" aria-pressed="true">Mapa</button><button id="bSat" aria-pressed="false">Satélite</button><button id="bTema" title="Tema claro/escuro">◐</button></div>
+<body class="q-corpo">
+<a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="q-topo">
+<a class="q-logo" href="index.html?c=todas" aria-label="Quebec Ambiental, todas as cidades"></a>
+<div class="q-topo-acoes">
+<button type="button" class="q-bt q-topo-bt" id="bTema" title="Tema claro ou escuro (fica guardado neste aparelho)"><svg class="q-topo-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span class="q-topo-rot">Tema</span></button>
 </div>
+</header>
+<div class="q-barra">
+<nav class="q-nav" aria-label="Páginas">
+<a class="q-nav-item" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
+<a class="q-nav-item" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
+<a class="q-nav-item" href="alertas.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas</a>
+<a class="q-nav-item" id="navCons" href="consulta.html" aria-current="page"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span class="q-nav-longo">Consulta de endereço</span><span class="q-nav-curto" aria-hidden="true">Endereço</span></a>
+</nav>
+<div class="q-nav-sit" id="sub" role="status"></div>
+</div>
+<main class="q-c-lado" id="conteudo" tabindex="-1">
+<div class="q-c-painel">
+<div class="q-c-cab">
+<h1 class="q-c-h1">Quando passa aqui?</h1>
+<select class="q-campo q-campo--auto q-c-cid" id="cid" aria-label="Cidade"></select>
+</div>
+<div class="q-c-busca">
+<div class="q-c-busca-cx">
+<svg class="q-c-busca-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 16.5L21 21M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0z"/></svg>
+<input class="q-c-busca-in" id="q" type="search" autocomplete="off" placeholder="Rua, número, bairro ou setor" aria-label="Pesquisar endereço: rua, número, bairro ou setor" role="combobox" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false">
+<button type="button" class="q-c-busca-bt q-c-busca-x q-foco" id="clr" aria-label="Limpar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<button type="button" class="q-c-busca-bt q-foco" id="gps" title="Usar minha localização" aria-label="Usar minha localização"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0z"/></svg></button>
+</div>
+<p class="q-c-dica">Ou clique num setor do mapa.</p>
+<div class="q-c-sug" id="sugg" role="listbox" aria-label="Sugestões"></div>
+</div>
+<div class="q-c-avisos" id="res"></div>
+<div class="q-c-resp" id="resp" aria-live="polite"><p class="q-c-ini">Digite uma rua, um endereço com número, um bairro ou um setor para ver os dias de coleta, o horário de sempre e a última passagem do caminhão.</p></div>
+<p class="q-c-pe"><a class="q-link q-link--alvo" id="back" href="./">Ver a cidade no painel</a></p>
+</div>
+<section class="q-c-mapa" aria-label="Mapa dos setores">
+<div class="q-c-mapa-cx">
+<div class="q-c-mapa-l" id="map" role="application" aria-label="Mapa dos setores de coleta"></div>
+<div class="q-zoom"><button type="button" class="q-zoom-bt" id="zMais" aria-label="Aproximar">+</button><button type="button" class="q-zoom-bt" id="zMenos" aria-label="Afastar">&minus;</button></div>
+<div class="q-seg q-seg--sf q-c-cam" role="group" aria-label="Fundo do mapa"><button type="button" class="q-seg-bt" id="bMapa" aria-pressed="true">Mapa</button><button type="button" class="q-seg-bt" id="bSat" aria-pressed="false">Satélite</button></div>
+</div>
+<ul class="q-c-leg" id="leg" aria-label="Cor do setor pelos dias de coleta"></ul>
+</section>
+</main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script>
-
 let C;
 // ---------- cidade (a mesma escolhida no painel)
 const CIDADES = [{s:'trindade',n:'Trindade',p:'',uf:'GO'},{s:'anapolis',n:'Anápolis',uf:'GO'},{s:'araguari',n:'Araguari',uf:'MG'},{s:'ariquemes',n:'Ariquemes',uf:'RO'},{s:'cidade-ocidental',n:'Cidade Ocidental',uf:'GO'},{s:'jandira',n:'Jandira',uf:'SP'},{s:'jatai',n:'Jataí',uf:'GO'},{s:'luziania',n:'Luziânia',uf:'GO'},{s:'pirenopolis',n:'Pirenópolis',uf:'GO'},{s:'santa-vitoria',n:'Santa Vitória',uf:'MG'},{s:'timoteo',n:'Timóteo',uf:'MG'},{s:'valparaiso',n:'Valparaíso',g:'Valparaíso de Goiás',uf:'GO'}];
@@ -160,11 +212,18 @@ const PRE = CX.p != null ? CX.p : 'c/' + CX.s + '/', TRI = CX.s === 'trindade';
 document.title = 'Consulta de endereço · ' + CX.n;
 { const sel = document.querySelector('#cid'); sel.innerHTML = CIDADES.map(c => `<option value="${c.s}"${c === CX ? ' selected' : ''}>${c.n}</option>`).join('');
   sel.onchange = () => { try { localStorage.setItem('tc_cid', sel.value); } catch (e) {} location.search = '?c=' + sel.value; };
-  document.querySelector('#back').href = './?c=' + CX.s; }
+  document.querySelector('#back').href = './?c=' + CX.s; document.querySelector('#back').textContent = 'Ver ' + CX.n + ' no painel'; }
+document.querySelector('#navCons').href = 'consulta.html?c=' + CX.s;
+// ---------- tema (o mesmo do painel: guardado em tc_tema; sem escolha, vale o do aparelho)
+const temaEscuro = () => { const r = document.documentElement; return r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+const temaRotulo = () => { document.querySelector('#bTema .q-topo-rot').textContent = temaEscuro() ? 'Tema claro' : 'Tema escuro'; };
+document.querySelector('#bTema').onclick = () => { const t = temaEscuro() ? 'light' : 'dark'; document.documentElement.dataset.theme = t; try { localStorage.setItem('tc_tema', t); } catch (e) {} temaRotulo(); if (window.__estilo) window.__estilo(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { temaRotulo(); if (window.__estilo) window.__estilo(); });
+temaRotulo();
 // ---------- última coleta (dados do painel, protegidos por senha)
 const RAW = 'https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/dados/' + PRE + 'dados.enc.json';
 const EPOCA = new Date(2026, 0, 1).getTime();
-let ULT = null, ULT_AT = '', ULT_ERR = '';
+let ULT = null, ULT_AT = '', ULT_ERR = '', DD = null;   // DD: o arquivo do painel inteiro (rotas de hoje e hora de sempre de cada rota)
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function carregarUlt(){
   if (!TC.acesso() || !TC.pode(TC.acesso(), CX.s)){ ULT_ERR = 'senha'; return; }   // login sem esta cidade: a consulta funciona sem a última coleta
@@ -172,7 +231,7 @@ async function carregarUlt(){
     let e; try { const r = await fetch(RAW + '?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) e = await r.json(); } catch (x) {}
     if (!e) e = await (await fetch(PRE + 'dados.enc.json?t=' + Date.now(), { cache: 'no-store' })).json();
     const D = await TC.abrir(e, CX.s);
-    ULT = D.ruas || null; ULT_AT = D.at; if (!ULT) ULT_ERR = 'sem';
+    DD = D; ULT = D.ruas || null; ULT_AT = D.at; if (!ULT) ULT_ERR = 'sem';
   } catch (e) { ULT_ERR = 'senha'; }
 }
 function decodeGrid(g){
@@ -186,8 +245,165 @@ function decodeGrid(g){
   g.c = out; return g;
 }
 fetch(PRE + 'consulta_dados.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(() => null).then(d => {
-  if (!d){ const r = document.querySelector('#res'); r.innerHTML = `<div class="warn">A consulta de endereços de ${CX.n} ainda está sendo preparada. Volte mais tarde.</div>`; document.body.classList.add('hasres'); return; }
-  C = d; decodeGrid(C.grid); app(); carregarUlt().then(() => { const r = document.querySelector('#res'); if (window.__ultimo) window.__ultimo(); }); });
+  if (!d){ const r = document.querySelector('#res'); r.innerHTML = `<div class="q-aviso"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg><div class="warn">A consulta de endereços de ${CX.n} ainda está sendo preparada. Volte mais tarde.</div></div>`; document.body.classList.add('hasres'); document.querySelector('#conteudo').classList.add('q-c-sem-dados'); return; }
+  C = d; decodeGrid(C.grid); app(); carregarUlt().then(() => { if (window.__situacao) window.__situacao(); if (window.__ultimo) window.__ultimo(); }); });
+/*QR:ini*/
+// ---------- regras novas: funções puras, sem tela e sem relógio (quem chama passa a hora)
+// Horas em minutos do dia. O dia da coleta vira às 04:00: a madrugada continua o dia anterior (01:00 = 1500).
+const QR = (() => {
+  const mm = t => { const m = /(\d{1,2}):(\d{2})\s*$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  const op = m => m == null ? null : m < 240 ? m + 1440 : m;
+  const hc = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  const durTxt = m => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0'); };
+  const difMin = (a, b) => ((a - b + 720) % 1440 + 1440) % 1440 - 720;   // quanto a hora a passa da hora b, atravessando a meia-noite
+  // cor do setor: S = segunda, quarta e sexta; T = terça, quinta e sábado; D = seis ou sete dias; O = qualquer outra combinação
+  const grupoDias = dow => { const d = [...new Set(dow || [])].sort((a, b) => a - b).join(''); return d.length >= 6 ? 'D' : d === '024' ? 'S' : d === '135' ? 'T' : 'O'; };
+  // uma rota do arquivo do painel (D.S) resumida: ag = aguardando, ex = em execução, fi = finalizada (95% ou mais), in = incompleta
+  // A situação é a mesma do painel: sitPainel repete, com os dados passados em D, as regras stK, rastro, idade, outraRota, naGar,
+  // dentroAnel e pertoAnel do index.html (a consulta é sempre o dia de hoje). Há teste que compara as duas.
+  const minsP = t => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; }, nvP = v => String(v || '').trim().replace(/\s+/g, ' ');
+  const SEGS = new WeakMap();   // trechos de cada caminhão em cada rota, calculados uma vez por arquivo
+  function sitPainel(s, D){
+    D = D || {};
+    const pct = Math.round(Math.max(s.pgps != null ? s.pgps : 0, s.pct || 0));
+    if (!(s.sit !== 'AGUARDANDO' || s.pct > 0 || (s.gps || []).length > 0)) return 'ag';
+    if (D.at === 'final') return pct >= 95 ? 'fi' : 'in';
+    const idade = t => { const a = minsP(D.at), b = minsP(t); if (a == null || b == null) return null;
+      const m = /(\d{1,2})\/(\d{1,2})/.exec(t || ''); if (m){ const [y, mo, da] = String(D.dia).split('-').map(Number); if (![0, 1].some(k => { const x = new Date(y, mo - 1, da + k); return x.getDate() === +m[1] && x.getMonth() + 1 === +m[2]; })) return 9999; }
+      let d = a - b; if (d < -120) d += 1440; return d; };
+    const velho = (t, lim) => { const d = idade(t); return (d == null ? 99 : d) > lim; };
+    const dentro = (p, r) => { let ok = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++){ const [y1, x1] = r[i], [y2, x2] = r[j]; if ((y1 > p[0]) !== (y2 > p[0]) && p[1] < (x2 - x1) * (p[0] - y1) / (y2 - y1) + x1) ok = !ok; } return ok; };
+    const perto = (p, r, m) => { const C = Math.cos(p[0] * Math.PI / 180); for (let i = 0; i < r.length; i++){ const a = r[i], b = r[(i + 1) % r.length], bx = (b[1] - a[1]) * 111320 * C, by = (b[0] - a[0]) * 110574, px = (p[1] - a[1]) * 111320 * C, py = (p[0] - a[0]) * 110574, L2 = bx * bx + by * by, t = L2 ? Math.max(0, Math.min(1, (px * bx + py * by) / L2)) : 0; if (Math.hypot(px - t * bx, py - t * by) <= m) return true; } return false; };
+    const naGar = p => { const g = D.garagem; if (!g || !p) return false; return Math.hypot((p[0] - g[0]) * 110574, (p[1] - g[1]) * 111320 * Math.cos(g[0] * Math.PI / 180)) <= 300; };
+    const noSetor = () => (s.ring || []).some(r => dentro(s.pos, r) || perto(s.pos, r, 150));
+    const segs = () => { let M = SEGS.get(D); if (M) return M; M = {}; SEGS.set(D, M);
+      (D.S || []).forEach(x => (x.gps || []).forEach(g => { let a = minsP(g[1]), b = minsP(g[2]); if (a == null) return; if (a < 240) a += 1440; if (b == null) b = a; if (b < 240) b += 1440; while (b < a) b += 1440; const k = nvP(g[0]); (M[k] = M[k] || []).push({ s: x.s, a, b }); })); return M; };
+    const outra = () => { const M = segs(); let algum = false;
+      for (const g of s.gps || []){ const L = M[nvP(g[0])] || [], meu = L.filter(x => x.s === s.s); if (!meu.length) continue; const a0 = Math.max(...meu.map(x => x.a));
+        if (!L.some(x => x.s !== s.s && x.a > a0 + 5 && !velho(hc(x.b), 30))) return false; algum = true; } return algum; };
+    const rastro = () => {
+      if (s.zf === undefined && s.uset === undefined){ if (!s.pos || !(s.ring || []).length) return null; const d = idade(s.ult); if (d != null && d > 30) return 'saiu'; return !naGar(s.pos) && noSetor() ? 'ex' : 'saiu'; }
+      const du = s.uset != null ? idade(s.uset) : null;
+      if (s.zf === 'setor' && du != null && du <= 15) return 'ex';
+      if (s.zf === 'garagem' || s.volta) return s.uset == null ? 'nunca' : 'saiu';
+      if (outra()) return s.uset == null ? 'nunca' : 'saiu';
+      if (s.pos && !naGar(s.pos) && !velho(s.ult, 15) && noSetor()) return 'ex';
+      if (du != null && du <= 30) return 'ex';
+      if (du != null && s.atp && du <= 120) return 'ex';
+      if (s.uset == null) return !velho(s.ugps, 30) ? 'ainda' : 'nunca';
+      return 'saiu'; };
+    let r;
+    if (s.sit === 'GPS'){ const d = idade(s.fim_gps); r = d != null && d <= 30 ? 'ex' : 'saiu'; }
+    else if (s.pe && s.sit === 'EXECUTADO') r = (s.pe.t === 'coleta' || s.pe.t === 'setor') && !velho(s.pe.u, 30) ? 'ex' : 'saiu';
+    else { r = rastro(); if (r == null) r = s.sit === 'ATIVO' ? 'ex' : 'saiu'; }
+    return r === 'ex' || r === 'ainda' ? 'ex' : r === 'nunca' && !(pct > 0) ? 'ag' : pct >= 95 ? 'fi' : 'in';
+  }
+  function rotaHoje(r, cm, D){
+    if (!r) return null;
+    const pct = Math.round(Math.max(r.pgps != null ? r.pgps : 0, r.pct || 0)), k = sitPainel(r, D);
+    return { k, pct, eta: k === 'ex' ? mm(r.eta) : null, fim: mm(r.uset) != null ? mm(r.uset) : mm(r.ult), cm: cm ? mm(cm[0]) : null };
+  }
+  const estadoTxt = r => r.k === 'ag' ? 'Aguardando' : r.k === 'ex' ? 'Em execução, ' + r.pct + '%' : (r.k === 'fi' ? 'Finalizada' : 'Incompleta') + (r.fim != null ? ' às ' + hc(r.fim) : '') + ', ' + r.pct + '%';
+  const COMUM = ['um domingo comum', 'uma segunda comum', 'uma terça comum', 'uma quarta comum', 'uma quinta comum', 'uma sexta comum', 'um sábado comum'];
+  // A resposta de hoje para um ponto (ponto: true) ou para o setor inteiro (ponto: false).
+  // e = { agora, dsem (0 = domingo), setor: { code, ini, fim }, hp: { med, p20, p80 } ou null, ponto, diaTem, proxHoje, proxTxt,
+  //       ontem: true quando a resposta é a da coleta que começou ontem (diaColeta com recuo 1),
+  //       rota: saída de rotaHoje ou null, passou: saída de passagem ou null,
+  //       semRegistro: true quando não há como saber se o caminhão passou no ponto (painel sem o registro das ruas, ponto longe de rua),
+  //       parado: hora do último dado ("13:54") quando ele tem mais de 20 min, senão null }
+  // Atraso de hoje = fim previsto da rota menos a hora em que ela costuma terminar neste dia da semana.
+  // Lixo: até 30 min antes do começo da faixa de sempre; se esse horário já passou e o caminhão não, vale a previsão de hoje menos 30 min.
+  function respostaHoje(e){
+    const s = e.setor, hp = e.hp, r = e.rota, ag = op(e.agora), lim0 = hp ? hp.p20 - 30 : s.ini != null ? s.ini - 30 : null;
+    // hora de sempre depois da meia-noite: "amanhã, perto das 00:07" seria lido como daqui a pouco, mas é a noite de amanhã
+    const vira = hp && hp.med >= 1440 && hp.med < 1680;
+    const prox = () => 'A próxima é ' + e.proxTxt.charAt(0).toLowerCase() + e.proxTxt.slice(1) + (vira ? ' à noite' : '') + (hp ? ', perto das ' + hc(hp.med) : '') + '.';
+    const lixoProx = lim0 == null ? null : ['Na próxima coleta, pôr o lixo até', hc(lim0)], lixoAte = lim0 == null ? null : ['Pôr o lixo na rua até', hc(lim0)];
+    const lixoJa = ['Pôr o lixo na rua', 'Agora, o caminhão ainda não passou'], aindaDa = lim0 != null && lim0 >= ag;
+    const sabe = e.ponto && !e.semRegistro;   // dá para dizer se o caminhão passou neste ponto
+    let o;
+    if (e.passou) o = { placa: e.passou.ontem ? 'Já passou, ontem às ' + hc(e.passou.min) : 'Já passou hoje, às ' + hc(e.passou.min), cor: 'ok', lixo: lixoProx,
+      sub: !r ? '' : r.k === 'fi' || r.k === 'in' ? 'O setor ' + s.code + ' terminou' + (r.fim != null ? ' às ' + hc(r.fim) : '') + ', com ' + r.pct + '%.' : r.k === 'ex' ? 'O setor ' + s.code + ' está com ' + r.pct + '%.' : '' };
+    // sem a rota do dia, depois da faixa de sempre: não dá para saber se passou, mas não é mais hora de mandar pôr o lixo na rua
+    // (na coleta que começou ontem a faixa se compara no eixo dela; nos outros casos, com o relógio: à 01:00 o caminhão de hoje ainda vem)
+    // na coleta que começou ontem, "pôr o lixo até HH:MM" só vale se essa hora ainda não passou: senão seria lida como a noite de hoje
+    else if (!r) o = e.proxHoje ? (hp && (e.ontem ? ag : e.agora) > hp.p80 ? { placa: 'Tem coleta aqui hoje', sub: 'Costuma passar perto das ' + hc(hp.med) + '. A esta hora o caminhão já costuma ter passado.', cor: 'ex', lixo: null }
+      : { placa: 'Tem coleta aqui hoje', sub: hp ? 'Costuma passar ' + (vira && !e.ontem && e.agora < 240 ? 'à noite, ' : '') + 'perto das ' + hc(hp.med) + '.' : 'O período de coleta vai das ' + hc(s.ini) + ' às ' + hc(s.fim) + '.', cor: 'ex', lixo: e.ontem && !aindaDa ? null : lixoAte })
+      : { placa: e.diaTem ? 'O período de coleta de hoje terminou' : 'Hoje não tem coleta aqui', sub: prox(), cor: 'ag', lixo: lixoProx };
+    else if (r.k === 'fi' || r.k === 'in') { const fim = (r.fim != null ? ' às ' + hc(r.fim) : '') + ', com ' + r.pct + '%.';
+      o = sabe ? { placa: 'Sem registro de passagem hoje', sub: 'O setor ' + s.code + ' foi encerrado' + fim, cor: 'ag', lixo: lixoProx }
+        : { placa: r.k === 'fi' ? 'Já passou hoje' : 'Coleta encerrada hoje', sub: 'O setor terminou' + fim, cor: r.k === 'fi' ? 'ok' : 'ag', lixo: lixoProx }; }
+    // dado velho: a rota pode ter andado desde então, a resposta conta o que se sabia e não afirma nem prevê
+    else if (e.parado) o = { placa: 'Sem dados novos desde as ' + e.parado, cor: 'ag', lixo: aindaDa ? lixoAte : null,
+      sub: r.k === 'ag' ? 'Naquela hora o caminhão ainda não tinha começado a rota.' : 'Naquela hora o setor ' + (e.ponto ? s.code + ' ' : '') + 'estava com ' + r.pct + '%' + (sabe ? ' e o caminhão ainda não tinha passado aqui.' : '.') };
+    else if (r.k === 'ag') { const tarde = ag > (hp ? hp.p80 : s.fim);
+      o = { placa: 'Ainda não passou hoje', sub: 'O caminhão ainda não começou a rota' + (tarde ? ' e o horário de sempre já passou.' : '.'), cor: tarde ? 'ba' : 'ag', lixo: aindaDa ? lixoAte : lixoJa }; }
+    else { const fimTxt = 'O setor ' + (e.ponto ? s.code + ' ' : '') + 'está com ' + r.pct + '%' + (r.eta != null ? ' e deve terminar às ' + hc(r.eta) + '.' : '.');
+      if (!sabe) o = { placa: 'Coleta em andamento', sub: fimTxt, cor: 'ex', lixo: aindaDa ? lixoAte : null };
+      // a previsão de fim fica na volta de 12 h em torno de agora: 04:35 vista às 22:40 é a madrugada que vem, 16:30 vista às 16:40 já passou
+      else { const atraso = r.eta != null && r.cm != null ? difMin(r.eta, r.cm) : null, eta = r.eta == null ? null : ag + difMin(r.eta, ag);
+        let prev = hp && atraso != null ? hp.med + (atraso > 15 ? atraso : 0) : null, ate = false;
+        if (prev != null && eta != null && prev > eta) { prev = eta; ate = true; }   // o ponto não pode ficar para depois do fim previsto da rota
+        if (prev == null) o = { placa: 'Ainda não passou hoje', sub: fimTxt, cor: 'ex', lixo: aindaDa ? lixoAte : lixoJa, atraso };
+        else if (prev <= ag) o = { placa: 'Ainda não passou hoje', sub: 'O horário de sempre já passou e o caminhão ainda não. ' + fimTxt, cor: 'ba', lixo: lixoJa, atraso };
+        else { const lim = Math.min(lim0, prev - 30);
+          o = { placa: 'Ainda não passou hoje', sub: 'Deve passar ' + (ate ? 'até as ' : 'perto das ') + hc(prev) + '. A rota está ' + (atraso > 15 ? durTxt(atraso) + ' atrás de ' : 'no ritmo de ') + COMUM[e.dsem] + '.', cor: atraso > 15 ? 'ba' : 'ex', atraso, prev,
+            lixo: lim >= ag ? ['Pôr o lixo na rua até', hc(lim)] : prev - 30 - ag > 10 ? ['Pôr o lixo na rua', 'Ainda dá tempo, até ' + hc(prev - 30)] : ['Pôr o lixo na rua', 'Agora, o caminhão está perto'] }; } } }
+    return { placa: o.placa, sub: o.sub, cor: o.cor, atraso: o.atraso != null ? o.atraso : null, prev: o.prev != null ? o.prev : null, lixo: e.ponto ? o.lixo : lim0 == null ? null : ['No dia da coleta, pôr o lixo até', hc(lim0)] };   // setor inteiro: sem falar de agora, como sempre foi
+  }
+  // régua das horas: começa e termina em múltiplos de 3 h, com pelo menos 6 h; x(m) = posição em % (0 a 100)
+  // semVolta: a hora de agora não dá a volta da meia-noite (madrugada em que a coleta é só a de hoje à noite: 01:30 não está dentro da faixa)
+  function regua(e){
+    const ini = Math.min(e.ini, e.p20 != null ? e.p20 : e.ini), fim = Math.max(e.fim, e.p80 != null ? e.p80 : e.fim, e.prev != null ? e.prev : e.fim);
+    const a = Math.floor(ini / 180) * 180; let b = Math.ceil(fim / 180) * 180; if (b - a < 360) b = a + 360;
+    const horas = []; for (let t = a; t <= b; t += 180) horas.push((t / 60) % 24);
+    let agora = e.agora; if (agora != null && agora < a && !e.semVolta) agora += 1440; if (agora == null || agora < a || agora > b) agora = null;
+    return { a, b, horas, agora, x: m => Math.round(10000 * (Math.min(b, Math.max(a, m)) - a) / (b - a)) / 100 };
+  }
+  // Passagem do caminhão na rua: vale para hoje se foi no dia de coleta de agora, que começa às 04:00 (antes disso é da rota de ontem).
+  // t e agora em minutos de relógio contados da mesma meia-noite (a página usa 01/01/2026). Devolve { min, ontem } ou null.
+  function passagem(t, agora){
+    if (!t || agora == null) return null;
+    const base = Math.floor((agora - 240) / 1440) * 1440 + 240;
+    return t >= base ? { min: ((t % 1440) + 1440) % 1440, ontem: Math.floor(t / 1440) !== Math.floor(agora / 1440) } : null;
+  }
+  // minutos sem dado novo, como o atraso() do painel: dia e hora do arquivo contra agora (minutos de Date.UTC no horário de Brasília)
+  function atrasoDados(dia, at, agora){
+    if (!dia || !at || !/^\d\d:\d\d$/.test(at) || agora == null) return 0;
+    const [y, mo, da] = dia.split('-').map(Number), [h, m] = at.split(':').map(Number); let t = Date.UTC(y, mo - 1, da, h, m) / 60000; if (h < 4) t += 1440;
+    return Math.max(0, Math.round(agora - t));
+  }
+  // Dia da coleta de um setor. Da 00:00 às 03:59 a resposta é a da coleta que começou ontem (recuo = 1) só quando as três coisas valem:
+  // ontem foi dia de coleta do setor; o setor (fim do período) ou o ponto (p80, fim da faixa de sempre) costuma ser atendido depois das 24:00;
+  // e essa hora ainda não passou. Fora disso vale o dia do calendário. Sem isso a consulta sem acesso dizia "Hoje não tem coleta aqui"
+  // na madrugada em que o caminhão de ontem à noite está passando (em Trindade o período é fixo até 23:20: quem decide é a faixa do ponto).
+  // dows = dias de coleta (0 = domingo); agora = minutos do relógio. Devolve o dia da semana da coleta e a hora no eixo dela.
+  // É a única decisão do dia: a placa, a próxima coleta, a frase "já costuma ter passado", o lixo e a marca "hoje" da faixa dos dias saem dela.
+  const fimDe = (fim, p80) => p80 != null && (fim == null || p80 > fim) ? p80 : fim;
+  function diaColeta(dows, fim, agora, dsem, p80){
+    const f = fimDe(fim, p80), ontem = (dsem + 6) % 7;
+    return agora < 240 && f != null && f > 1440 && agora + 1440 <= f && dows.includes(ontem) ? { dsem: ontem, min: agora + 1440, recuo: 1 } : { dsem, min: agora, recuo: 0 };
+  }
+  const temHoje = (dows, fim, agora, dsem, p80) => dows.includes(diaColeta(dows, fim, agora, dsem, p80).dsem);
+  // Próxima coleta (a regra de sempre, a partir do dia da coleta): { k, d, hoje }, com k = dias contados de hoje no calendário e d = dia da semana; null se o setor não tem dia.
+  function proximaDe(dows, fim, agora, dsem, p80){
+    const o = diaColeta(dows, fim, agora, dsem, p80);
+    for (let k = 0; k < 8; k++){
+      const d = (o.dsem + k) % 7;
+      if (!dows.includes(d)) continue;
+      if (k === 0 && !o.recuo && fim != null && o.min > fimDe(fim, p80)) continue;   // a de hoje só acaba depois do período e da faixa de sempre do ponto; na de ontem (recuo) a hora ainda está dentro dela
+      const kc = Math.max(0, k - o.recuo);
+      return { k: kc, d, hoje: kc === 0 };
+    }
+    return null;
+  }
+  // linha "Próxima coleta": com a rota de hoje aguardando ou rodando e sem passagem aqui, a próxima é hoje, mesmo depois do fim do período do setor
+  const proxTxt = (txt, rota, passou) => rota && (rota.k === 'ag' || rota.k === 'ex') && !passou ? 'Hoje' : txt;
+  // a lista de sugestões só abre com a resposta do pedido atual e com o campo de busca ainda em foco
+  const podeAbrirSug = (pedido, atual, foco) => pedido === atual && !!foco;
+  return { grupoDias, hc, durTxt, difMin, rotaHoje, estadoTxt, respostaHoje, regua, passagem, atrasoDados, proxTxt, podeAbrirSug, diaColeta, temHoje, proximaDe };
+})();
+/*QR:fim*/
 function app(){
 function quando(m){
   const d = new Date(EPOCA + m * 60000), hoje = new Date(); hoje.setHours(0,0,0,0);
@@ -196,14 +412,16 @@ function quando(m){
   const dia = dias === 0 ? 'Hoje' : dias === 1 ? 'Ontem' : `${NOMEDIA[d.getDay()].replace(/^./, c => c.toUpperCase())}, ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
   return { txt: `${dia} às ${h}`, dias };
 }
+const hx = t => t.replace(/(\d\d)h(\d\d)$/, '$1:$2');   // a hora da última coleta escrita como no resto do painel (17:03)
 function ultimaHTML(i, perto){
-  const lbl = perto ? 'Última coleta na rua mais próxima' : 'Última coleta nesta rua';
-  if (ULT_ERR === 'senha') return `<div class="ult none">${lbl}: <a href="./?c=${CX.s}">entre no painel</a> com a senha para ver.</div>`;
-  if (!ULT) return `<div class="ult none">${lbl}: carregando…</div>`;
+  const lbl = perto ? 'Última coleta na rua mais próxima' : 'Última coleta nesta rua', par = (v, nota) => `<div><dt>${lbl}</dt><dd>${v}</dd>${nota ? `<dd class="q-c-nota">${nota}</dd>` : ''}</div>`;
+  if (ULT_ERR === 'senha') return par(`<a class="q-link q-link--sub" href="./?c=${CX.s}">entre no painel</a> com a senha para ver`);
+  if (ULT_ERR === 'sem') return par('indisponível agora', 'O painel está sem o registro das ruas neste momento.');
+  if (!ULT) return par('carregando…');
   const m = ULT[i];
-  if (!m) return `<div class="ult none">${lbl}: <b>sem registro nos últimos dias</b><br><span class="muted">O GPS dos caminhões não passou por esta rua no período registrado.</span></div>`;
+  if (!m) return par('sem registro nos últimos dias', 'O GPS dos caminhões não passou por esta rua no período registrado.');
   const q = quando(m);
-  return `<div class="ult ${q.dias >= 3 ? 'old' : ''}">${lbl}<br><b>${q.txt}</b><br><span class="muted">Pelo GPS do caminhão de coleta (INLOG) · atualizado às ${ULT_AT}</span></div>`;
+  return par(q.dias >= 3 ? `<span class="q-c-velha">${hx(q.txt)} (há ${q.dias} dias)</span>` : hx(q.txt), `Pelo GPS do caminhão de coleta (INLOG) · atualizado às ${ULT_AT}`);
 }
 let RUAPTS = null;
 function ruaPerto(la, lo){
@@ -222,25 +440,20 @@ const JAN = { MATUTINO: [240, 740], MANHA: [240, 740], DIURNO: [420, 1020], INTE
 C.sectors.forEach(s => { if (TRI){ if (s.turno === 'MATUTINO'){ s.ini = 240; s.fim = 740; } else { s.ini = 900; s.fim = 1400; } } else if (s.ini == null || s.fim == null){ [s.ini, s.fim] = JAN[s.turno] || [420, 1020]; } });
 const SEC = Object.fromEntries(C.sectors.map(s => [s.code, s]));
 const NOMEDIA = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
-// grupos de cor
-const MANHA = ['MATUTINO', 'MANHA', 'DIURNO', 'INTEGRAL'];
-const grpKey = s => s.dow.length >= 6 ? 'dia' : (s.dow.includes(0) ? 'sqs' : 'tqs') + (MANHA.includes(s.turno) ? '-m' : '-v');
-const GRPS = [['sqs-m','Seg/Qua/Sex · manhã'],['sqs-v','Seg/Qua/Sex · tarde e noite'],['tqs-m','Ter/Qui/Sáb · manhã'],['tqs-v','Ter/Qui/Sáb · tarde e noite'],['dia','Todos os dias · manhã']];
-const colOf = s => css('--g-' + grpKey(s));
+// cor do setor: pelos dias de coleta dele (a regra antiga só perguntava se havia coleta na segunda)
+const GRUPOS = [['S', 'Seg, qua e sex', '--d1'], ['T', 'Ter, qui e sáb', '--d2'], ['D', C.sectors.some(s => s.dow.length === 6) ? 'Seg a sáb ou todos os dias' : 'Todos os dias', '--d3'], ['O', 'Outros dias', '--ag']];
+const grupo = s => QR.grupoDias(s.dow);
+const colOf = s => css(GRUPOS.find(g => g[0] === grupo(s))[2]);
 const turnoTxt = s => ({ MATUTINO: 'Matutino', MANHA: 'Manhã', DIURNO: 'Diurno', INTEGRAL: 'Integral', VESPERTINO: 'Vespertino', TARDE: 'Tarde', NOTURNO: 'Noturno' })[s.turno] || (s.turno ? s.turno[0] + s.turno.slice(1).toLowerCase() : '');
 const jsDows = s => s.dow.map(d => (d + 1) % 7);          // 0=domingo
-function proxima(s){
-  const now = new Date(), today = now.getDay(), mins = now.getHours()*60 + now.getMinutes();
-  for (let k = 0; k < 8; k++){
-    const d = (today + k) % 7;
-    if (!jsDows(s).includes(d)) continue;
-    if (k === 0 && s.fim != null && mins > s.fim) continue;
-    if (k === 0) return {txt:'Hoje', hoje:true};
-    if (k === 1) return {txt:'Amanhã'};
-    const dt = new Date(now); dt.setDate(now.getDate()+k);
-    return {txt: NOMEDIA[d][0].toUpperCase()+NOMEDIA[d].slice(1) + ` (${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')})`};
-  }
-  return {txt:'—'};
+function proxima(s, p80){
+  // a conta é de QR.proximaDe (igual à de sempre, menos na madrugada da coleta que começou ontem); aqui só o texto. p80 = fim da faixa de sempre do ponto
+  const now = new Date(), p = QR.proximaDe(jsDows(s), s.fim, now.getHours()*60 + now.getMinutes(), now.getDay(), p80);
+  if (!p) return {txt:'—'};
+  if (p.k === 0) return {txt:'Hoje', hoje:true};
+  if (p.k === 1) return {txt:'Amanhã'};
+  const d = p.d, dt = new Date(now); dt.setDate(now.getDate()+p.k);
+  return {txt: NOMEDIA[d][0].toUpperCase()+NOMEDIA[d].slice(1) + ` (${String(dt.getDate()).padStart(2,'0')}/${String(dt.getMonth()+1).padStart(2,'0')})`};
 }
 // ---------- geometria
 function inRing(y, x, r){ let ins=false; for(let i=0,j=r.length-1;i<r.length;j=i++){ const yi=r[i][0],xi=r[i][1],yj=r[j][0],xj=r[j][1]; if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi)) ins=!ins; } return ins; }
@@ -274,76 +487,114 @@ const IC = {
   pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
   web:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
 };
-function secCard(s, la, lo){
-  const px = proxima(s), hp = la != null ? horaPonto(la, lo, s) : null;
-  let h = `<div class="sec"><div class="top"><span class="badge"><i style="background:${colOf(s)}"></i>Setor ${s.code}</span>${px.hoje ? '<span class="today">Coleta hoje</span>' : ''}</div>
-  <div class="row">${IC.cal}<div><b>${s.dias}</b><span>Próxima coleta: ${px.txt}</span></div></div>`;
-  if (hp) h += `<div class="row">${IC.trk}<div><b class="big">por volta das ${hm(hp.med)}</b><span>Nesta rua o caminhão costuma passar entre ${hm(hp.p20)} e ${hm(hp.p80)}</span></div></div>`;
-  h += `<div class="row">${IC.clk}<div><b>Turno ${turnoTxt(s).toLowerCase()} · ${hm(s.ini)} às ${hm(s.fim)}</b><span>Período de coleta</span></div></div>`;
-  const lim = hp ? hp.p20 - 30 : (s.ini != null ? s.ini - 30 : null);
-  if (lim != null) h += `<div class="row">${IC.bag}<div><b>Coloque o lixo até ${hm(lim)}</b><span>Sacos bem fechados, na calçada, no dia da coleta</span></div></div>`;
-  return h + '</div>';
-}
 // ---------- mapa
 const map = L.map('map', { zoomControl: false, zoomSnap: .25, attributionControl: true }).setView([-16.651, -49.49], 13);
 const ALLB = L.latLngBounds(C.sectors.flatMap(s => s.rings.flat()));
-L.control.zoom({ position: 'bottomright' }).addTo(map);
-const ruas = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Mapa © Esri · Ruas © OpenStreetMap' }).addTo(map);
+map.attributionControl.setPosition('bottomleft');
+$('#zMais').onclick = () => map.zoomIn(); $('#zMenos').onclick = () => map.zoomOut();
+const ruas = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, className: 'q-c-ruas', attribution: 'Mapa © Esri · Ruas © OpenStreetMap' }).addTo(map);
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagem © Esri' });
 const satLbl = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 });
 $('#bMapa').onclick = () => { map.removeLayer(sat); map.removeLayer(satLbl); ruas.addTo(map); $('#bMapa').setAttribute('aria-pressed', true); $('#bSat').setAttribute('aria-pressed', false); };
 $('#bSat').onclick = () => { map.removeLayer(ruas); sat.addTo(map); satLbl.addTo(map); $('#bSat').setAttribute('aria-pressed', true); $('#bMapa').setAttribute('aria-pressed', false); };
-$('#bTema').onclick = () => { const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; style(); };
 
 const POLY = {};
 C.sectors.forEach(s => {
   const p = L.polygon(s.rings, { weight: 1.6 }).addTo(map);
-  p.bindTooltip(esc(s.code), { permanent: true, direction: 'center', className: 'lbl' });
+  p.bindTooltip(esc(s.code), { permanent: true, direction: 'center', className: 'q-c-rot' });
   POLY[s.code] = p;
 });
 function style(){
-  const soHoje = false, d = new Date().getDay();
-  C.sectors.forEach(s => { const on = !soHoje || jsDows(s).includes(d); const c = colOf(s);
-    POLY[s.code].setStyle({ color: on ? c : '#9aa0a6', fillColor: on ? c : '#9aa0a6', fillOpacity: on ? .28 : .06, opacity: on ? .95 : .35, weight: sel === s.code ? 3.5 : 1.6 });
-    if (sel === s.code) POLY[s.code].setStyle({ color: '#111318' }); });
+  C.sectors.forEach(s => { const c = colOf(s);
+    POLY[s.code].setStyle({ color: c, fillColor: c, fillOpacity: sel === s.code ? .42 : .28, opacity: .95, weight: sel === s.code ? 3.5 : 1.6 });
+    if (sel === s.code){ POLY[s.code].setStyle({ color: css('--ink') }); POLY[s.code].bringToFront(); } });
 }
-function legend(){ $('#leg').innerHTML = GRPS.map(([k, n]) => `<span><i style="background:${css('--g-' + k)}"></i>${n}</span>`).join(''); }
+function legend(){ $('#leg').innerHTML = GRUPOS.map(([k, n]) => [k, n, C.sectors.filter(s => grupo(s) === k).length]).filter(g => g[2]).map(([k, n, t]) => `<li class="q-c-g--${k}"><span class="q-c-leg-c"></span>${n}, ${t}</li>`).join(''); }
+window.__estilo = () => { style(); streetL.eachLayer(l => l.setStyle({ color: css(l.options.fundo ? '--sf' : '--ex') })); };
 let sel = null;
 const all = L.latLngBounds(C.sectors.flatMap(s => s.rings.flat()));
 if (TRI) map.fitBounds(L.latLngBounds(C.sectors.filter(s=>!['2001','2000'].includes(s.code)).flatMap(s => s.rings.flat())).extend(SEC['2000'].rings[0]), { padding: [20, 20] });
 else map.fitBounds(ALLB, { padding: [20, 20] });
 style();
+legend();
 
-const marker = L.marker([0, 0], { icon: L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [26, 26], iconAnchor: [13, 26] }) });
+const marker = L.marker([0, 0], { icon: L.divIcon({ className: '', html: '<svg class="q-c-pino" viewBox="-18 -52 36 54" aria-hidden="true"><path d="M0 0C-5 -13 -17 -20 -17 -34a17 17 0 1 1 34 0C17 -20 5 -13 0 0Z"/><circle cx="0" cy="-34" r="6.5"/></svg>', iconSize: [36, 54], iconAnchor: [18, 52] }) });
 const streetL = L.layerGroup().addTo(map);
 
 window.fecharRes = () => fecharRes();
 let resT = null;
-function setRes(html){ clearTimeout(resT); const ok = html && html.includes('class="warn"'); $('#res').innerHTML = ok ? html : ''; document.body.classList.toggle('hasres', !!ok); if (ok) resT = setTimeout(() => setRes(''), 6000); }
-function popInfo(s, la, lo){
-  const px = proxima(s), hp = la != null ? horaPonto(la, lo, s) : null;
-  let h = `<h3><i style="display:inline-block;width:12px;height:12px;border-radius:4px;background:${colOf(s)}"></i>Setor ${s.code}${px.hoje ? '<span class="today" style="margin-left:auto">Coleta hoje</span>' : ''}</h3>`;
-  h += `<div class="row">${IC.cal}<div><b>${s.dias}</b><span>Próxima coleta: ${px.txt}</span></div></div>`;
-  if (hp) h += `<div class="row">${IC.trk}<div><b>Passa por volta das ${hm(hp.med)}</b><span>Costuma passar entre ${hm(hp.p20)} e ${hm(hp.p80)}</span></div></div>`;
-  h += `<div class="row">${IC.clk}<div><b>Turno ${turnoTxt(s).toLowerCase()} · ${hm(s.ini)} às ${hm(s.fim)}</b></div></div>`;
-  return h;
+const AVISO = '<svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>';
+function setRes(html){ clearTimeout(resT); const ok = html && html.includes('class="warn"'); $('#res').innerHTML = ok ? `<div class="q-aviso q-aviso--erro" role="alert">${AVISO}${html}</div>` : ''; document.body.classList.toggle('hasres', !!ok); if (ok) resT = setTimeout(() => setRes(''), 6000); }
+const INICIO = $('#resp').innerHTML;
+function fecharRes(){ setRes(''); window.__ultimo = null; $('#resp').innerHTML = INICIO; }
+// ---------- resposta no painel (antes ficava num balão do mapa)
+const PAD = () => innerWidth >= 1100 ? [60, 60] : [24, 24];
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dataDe = t => new Date(+t.slice(0, 4), t.slice(5, 7) - 1, +t.slice(8, 10));
+// a rota de hoje só vale se o arquivo do painel for do dia de agora (o dia da coleta vira às 04:00)
+const diaRotas = () => DD && DD.dia && Array.isArray(DD.S) && DD.dia === iso(new Date(Date.now() - 4 * 36e5)) ? DD.dia : null;
+// dados parados: o mesmo limite do painel (20 min sem dado novo), com a hora de Brasília, como lá
+const PARADO = 20;
+function minBRT(){ const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()), g = t => +p.find(x => x.type === t).value; return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) / 60000; }
+const parado = () => diaRotas() && DD.at !== 'final' && QR.atrasoDados(DD.dia, DD.at, minBRT()) > PARADO ? DD.at : null;
+window.__situacao = () => {
+  const d = diaRotas(), el = $('#sub'); if (!(d && DD.at && DD.at !== 'final')){ el.textContent = ''; return; }
+  const dn = NOMEDIA[dataDe(d).getDay()].replace(/^./, c => c.toUpperCase()), p = parado();
+  if (p) el.innerHTML = esc(dn) + ' <span class="q-nav-alerta">Dados parados desde as ' + esc(p) + '</span>'; else el.textContent = dn + ', rotas de hoje atualizadas às ' + DD.at;
+};
+setInterval(() => window.__situacao(), 60000);   // o aviso de dados parados aparece mesmo com a página aberta e sem consulta nova
+const relAbs = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) - Date.UTC(2026, 0, 1)) / 60000);   // minutos de relógio desde 01/01/2026
+function hojeDe(s, hp, ponto, ru){
+  const n = new Date(), agora = n.getHours() * 60 + n.getMinutes(), dia = diaRotas(), linha = dia ? DD.S.find(x => String(x.s) === s.code) : null, rota = QR.rotaHoje(linha, linha ? (DD.cm || {})[s.code] : null, DD);
+  // o dia da coleta é decidido uma vez (QR.diaColeta) e vale para a placa, a próxima coleta e a marca "hoje" da faixa dos dias (menos com a rota do dia, abaixo)
+  const p80 = hp ? hp.p80 : null, dc = QR.diaColeta(jsDows(s), s.fim, agora, n.getDay(), p80), px = proxima(s, p80);
+  const sabe = ru != null && !!ULT, passou = ponto && sabe && ULT[ru] ? QR.passagem(relAbs(new Date(EPOCA + ULT[ru] * 60000)), relAbs(n)) : null;
+  const tem = jsDows(s).includes(dc.dsem);
+  // rota do dia ainda por passar aqui: a placa fala dela, e a marca "hoje" fica no dia dela (de madrugada é o dia anterior)
+  const marca = rota && (rota.k === 'ag' || rota.k === 'ex') && !passou ? dataDe(dia).getDay() : dc.dsem;
+  return { rota, px, tem, agora, passou, dc: marca, ontem: dc.recuo === 1, R: QR.respostaHoje({ agora, ontem: dc.recuo === 1, dsem: (dia ? dataDe(dia) : n).getDay(), setor: { code: s.code, ini: s.ini, fim: s.fim }, hp, ponto, diaTem: tem, proxHoje: !!px.hoje, proxTxt: px.txt, rota, passou, semRegistro: !sabe, parado: parado() }) };
 }
-function abrirPop(ll, html){ L.popup({ offset: [0, -22], maxWidth: 320, maxHeight: Math.round(innerHeight * .6), autoPanPaddingTopLeft: innerWidth > 720 ? [420, 20] : [10, 150] }).setLatLng(ll).setContent(`<div class="pp">${html}</div>`).openOn(map); }
-function fecharRes(){ setRes(''); map.closePopup(); }
-function mostrarPonto(la, lo, titulo, fromClick){
-  window.__ultimo = () => mostrarPonto(la, lo, titulo, true);
+function reguaHTML(s, hp, H){
+  const R = H.R, pv = R.prev != null && R.atraso > 15 ? R.prev : null, g = QR.regua({ ini: s.ini, fim: s.fim, p20: hp.p20, med: hp.med, p80: hp.p80, agora: H.tem || H.rota ? H.agora : null, semVolta: H.agora < 240 && !H.ontem && !H.rota && Math.max(s.fim, hp.p80) > 1440, prev: pv });
+  const xa = g.agora != null ? g.x(g.agora) : null;
+  let h = `<div><div class="q-c-forte">Costuma passar às ${QR.hc(hp.med)}, entre ${QR.hc(hp.p20)} e ${QR.hc(hp.p80)}.</div><div class="q-horas q-c-regua${xa != null || pv != null ? ' q-c-regua--rot' : ''}"><div class="q-c-regua-f" style="left:${g.x(hp.p20)}%;width:${(g.x(hp.p80) - g.x(hp.p20)).toFixed(2)}%"></div><div class="q-c-regua-m" style="left:${g.x(hp.med)}%"></div>`;
+  if (xa != null) h += `<div class="q-horas-m" style="left:${xa}%"></div><div class="q-c-regua-r" style="${pv != null && xa > 62 ? 'left:0' : xa < 30 ? `left:${xa}%;transform:translateX(6px)` : `left:${xa}%;transform:translateX(-100%) translateX(-6px)`}">agora, ${QR.hc(H.agora)}</div>`;
+  if (pv != null) h += `<div class="q-horas-m q-horas-m--prev" style="left:${g.x(pv)}%"></div><div class="q-c-regua-r q-c-regua-r--pv">previsão ${QR.hc(pv)}</div>`;
+  return h + g.horas.map((t, i, a) => `<div class="q-horas-h" style="left:${(100 * i / (a.length - 1)).toFixed(2)}%${i === 0 ? ';transform:none' : i === a.length - 1 ? ';transform:translateX(-100%)' : ''}">${t}h</div>`).join('') + '</div></div>';
+}
+const CURTO = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+// um setor: situação de hoje, hora de sempre, dias e os pares de nome e valor. o = { ponto, ru, varios, extra, area }
+// area = consulta de bairro ou de setor inteiro: sem hora de sempre (a do centro do setor não é a de nenhuma rua)
+function blocoSetor(s, la, lo, o){
+  const hp = la != null && !o.area ? horaPonto(la, lo, s) : null, H = hojeDe(s, hp, o.ponto, o.ru), R = H.R, hoje = (H.dc + 6) % 7;
+  let h = `<section class="q-c-set q-c-g--${grupo(s)}">`;
+  if (o.varios) h += `<h3 class="q-c-set-t"><span class="q-placa q-placa--p">${esc(s.code)}</span>Setor ${esc(s.code)}</h3>`;
+  h += `<div class="q-c-sit q-c-sit--${R.cor}"><div class="q-c-sit-t">${R.placa}</div>${R.sub ? `<div class="q-c-sit-s">${R.sub}</div>` : ''}</div>`;
+  if (hp) h += reguaHTML(s, hp, H);
+  h += `<div><div class="q-c-forte">${esc(s.dias)}</div><div class="q-c-sem" aria-hidden="true">${CURTO.map((d, i) => `<div><div class="q-c-dia${s.dow.includes(i) ? ' q-c-dia--tem' : ''}">${d}</div><div class="q-c-hoje">${i === hoje ? 'hoje' : ''}</div></div>`).join('')}</div></div>`;
+  const f = [['Próxima coleta', esc(QR.proxTxt(H.px.txt, H.rota, H.passou))], ['Turno ' + turnoTxt(s).toLowerCase(), `das ${QR.hc(s.ini)} às ${QR.hc(s.fim)}`]];
+  if (R.lixo) f.push(R.lixo);
+  if (H.rota) f.push([`Setor ${esc(s.code)} ${DD.at && DD.at !== 'final' ? 'às ' + esc(DD.at) : 'hoje'}`, QR.estadoTxt(H.rota)]);
+  return h + `<dl class="q-c-fatos">${f.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}${o.extra || ''}</dl></section>`;
+}
+const topoHTML = (cod, titulo, onde) => `<div class="q-c-topo${cod ? '' : ' q-c-topo--sem'}">${cod ? `<span class="q-placa q-c-placa">${esc(cod)}</span>` : ''}<div><h2 class="q-c-tit">${esc(titulo)}</h2>${onde ? `<div class="q-c-onde">${esc(onde)}</div>` : ''}</div></div>`;
+const foraHTML = t => `<div class="q-c-sit"><div class="q-c-sit-t">${t}</div></div>`;
+// area = bairro ou setor inteiro (sem rua): a resposta fala do setor, não de uma rua
+function mostrarPonto(la, lo, titulo, fromClick, area){
+  window.__ultimo = () => mostrarPonto(la, lo, titulo, true, area);
   streetL.clearLayers();
   const ss = setoresEm(la, lo).sort((a, b) => (titulo === 'Setor ' + b.code) - (titulo === 'Setor ' + a.code)), s = ss[0]; sel = s ? s.code : null; style();
   marker.setLatLng([la, lo]).addTo(map);
-  const head = `<h2>${titulo ? 'Endereço' : 'Local selecionado'}</h2><p class="addr">${esc(titulo || 'Ponto no mapa')}</p>`;
+  setRes('');
   if (!s){
-    setRes(''); map.removeLayer(marker);
-    L.popup({ offset: [0, -4] }).setLatLng([la, lo]).setContent('<div class="pp" style="min-width:0">Fora da área de coleta domiciliar</div>').openOn(map);
+    $('#resp').innerHTML = topoHTML('', titulo || 'Ponto no mapa', CX.n) + foraHTML('Fora da área de coleta domiciliar');
     if (!fromClick) map.setView([la, lo], Math.max(map.getZoom(), 16)); return;
   }
-  const ru = ruaPerto(la, lo);
-  setRes('');
-  abrirPop([la, lo], (titulo ? `<div class="pt">${esc(titulo)}</div>` : ru != null ? `<div class="pt">${esc(C.streets[ru][0])}</div>` : '') + ss.map(x => popInfo(x, la, lo)).join('') + (ru != null ? ultimaHTML(ru, true) : ''));
+  const ru = ruaPerto(la, lo), rua = ru != null ? C.streets[ru] : null, varios = ss.length > 1;
+  const onde = area ? CX.n + '. Digite uma rua para ver o horário dela.' : !titulo ? (rua && rua[1] ? rua[1] + ', ' : '') + CX.n : titulo === 'Minha localização' && rua ? 'Perto de ' + rua[0] : '';
+  $('#resp').innerHTML = topoHTML(varios ? '' : s.code, titulo || (rua ? rua[0] : 'Ponto no mapa'), onde)
+    + ss.map(x => blocoSetor(x, la, lo, { ponto: !area && !varios, ru, varios, area: !!area, extra: !varios && ru != null ? ultimaHTML(ru, true) : '' })).join('')
+    + (varios && ru != null ? `<dl class="q-c-fatos">${ultimaHTML(ru, true)}</dl>` : '');
   if (!fromClick) map.setView([la, lo], Math.max(map.getZoom(), 16));
 }
 // ---------- ruas locais (offline)
@@ -351,20 +602,19 @@ const ST = C.streets.map((r, i) => ({ i, n: r[0], b: r[1], sec: r[2], g: r[3], k
 function decG(str){ return str.split(';').map(part => { const a = part.split(',').map(x => parseInt(x, 36)); let la = 0, lo = 0; const o = []; for (let i = 0; i < a.length; i += 2){ la += a[i]; lo += a[i+1]; o.push([la/1e5, lo/1e5]); } return o; }); }
 function mostrarRua(st){
   window.__ultimo = () => mostrarRua(st);
-  const lines = decG(st.g); streetL.clearLayers(); map.removeLayer(marker); map.closePopup();
-  L.polyline(lines, { color: '#ffffff', weight: 9, opacity: .9 }).addTo(streetL);
-  L.polyline(lines, { color: '#111318', weight: 5 }).addTo(streetL);
-  map.fitBounds(L.latLngBounds(lines.flat()), { padding: innerWidth > 720 ? [60, 60] : [30, 30], paddingTopLeft: innerWidth > 720 ? [430, 60] : [20, 150], maxZoom: 17 });
+  const lines = decG(st.g); streetL.clearLayers(); map.removeLayer(marker);
+  L.polyline(lines, { color: css('--sf'), weight: 10, opacity: .95, fundo: true }).addTo(streetL);
+  L.polyline(lines, { color: css('--ex'), weight: 5 }).addTo(streetL);
+  map.fitBounds(L.latLngBounds(lines.flat()), { padding: PAD(), maxZoom: 17 });
   sel = st.sec.length === 1 ? st.sec[0][0] : null; style();
-  let h = `<div class="pt">${esc(st.n)}${st.b ? `<span class="muted" style="display:block;font-weight:500">${esc(st.b)}</span>` : ''}</div>`;
-  if (!st.sec.length){ setRes(''); L.popup().setLatLng(lines.flat()[Math.floor(lines.flat().length/2)]).setContent('<div class="pp" style="min-width:0">Rua fora da área de coleta domiciliar</div>').openOn(map); return; }
-  {
-    if (st.sec.length > 1) h += `<div class="muted">A rua passa por ${st.sec.length} setores. Digite o número da casa para ver o horário exato.</div>`;
-    st.sec.forEach(([c]) => { const s = SEC[c]; const mid = midPoint(lines, c); h += popInfo(s, mid && mid[0], mid && mid[1]); });
-  }
-  h += ultimaHTML(st.i);
   setRes('');
-  const fl = lines.flat(); abrirPop(fl[Math.floor(fl.length / 2)], h);
+  const onde = (st.b ? st.b + ', ' : '') + CX.n, um = st.sec.length === 1;
+  if (!st.sec.length){ $('#resp').innerHTML = topoHTML('', st.n, onde) + foraHTML('Rua fora da área de coleta domiciliar'); return; }
+  let h = topoHTML(um ? st.sec[0][0] : '', st.n, onde);
+  if (!um) h += `<p class="q-sub">A rua passa por ${st.sec.length} setores. Digite o número da casa para ver o horário exato.</p>`;
+  st.sec.forEach(([c]) => { const s = SEC[c]; const mid = midPoint(lines, c); h += blocoSetor(s, mid && mid[0], mid && mid[1], { ponto: um, ru: st.i, varios: !um, extra: um ? ultimaHTML(st.i) : '' }); });
+  if (!um) h += `<dl class="q-c-fatos">${ultimaHTML(st.i)}</dl>`;
+  $('#resp').innerHTML = h;
 }
 function midPoint(lines, code){ const s = SEC[code]; const pts = lines.flat().filter(p => s.rings.some(r => inRing(p[0], p[1], r))); return pts.length ? pts[Math.floor(pts.length / 2)] : null; }
 function buscaLocal(q){
@@ -384,7 +634,7 @@ const GEO = 'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer
 let onlineSug = [], seq = 0;
 async function sugOnline(q, my){
   try{ const u = `${GEO}suggest?f=json&countryCode=BRA&maxSuggestions=6&location=${LOC}&searchExtent=${encodeURIComponent(EXT)}&text=${encodeURIComponent(q + (CRE.test(norm(q)) ? '' : ' ' + CNOME + ' ' + CX.uf))}`;
-    const j = await (await fetch(u)).json(); if (my !== seq) return; onlineSug = (j.suggestions || []).filter(s => norm(s.text).includes(CN)); renderSug(); } catch (e) {}
+    const j = await (await fetch(u)).json(); if (my !== seq) return; onlineSug = (j.suggestions || []).filter(s => norm(s.text).includes(CN)); if (QR.podeAbrirSug(my, seq, document.activeElement === $('#q'))) renderSug(); } catch (e) {}
 }
 async function geocode(text, magicKey){
   const u = `${GEO}findAddressCandidates?f=json&countryCode=BRA&maxLocations=1&outFields=Match_addr&location=${LOC}&searchExtent=${encodeURIComponent(EXT)}&SingleLine=${encodeURIComponent(text)}` + (magicKey ? `&magicKey=${encodeURIComponent(magicKey)}` : '');
@@ -397,19 +647,20 @@ let items = [], act = -1, tmr = null;
 function renderSug(){
   const v = q.value.trim(); if (!v){ sg.style.display = 'none'; return; }
   const L0 = buscaLocal(v); items = []; let h = '';
-  const add = (grp, arr, f) => { if (!arr.length) return; h += `<div class="grp">${grp}</div>`; arr.forEach(x => { const o = f(x); items.push(o.go); h += `<button role="option" data-i="${items.length-1}">${o.ic}<span><span class="t">${o.t}</span>${o.s ? `<span class="s" style="display:block">${o.s}</span>` : ''}</span></button>`; }); };
-  add('Endereços', onlineSug, s => ({ ic: `<span class="k">${IC.pin}</span>`, t: esc(s.text.split(',')[0]), s: esc(s.text.split(',').slice(1, 3).join(',')), go: async () => { try { const r = await geocode(s.text, s.magicKey); mostrarPonto(r.la, r.lo, semUF(r.t)); } catch (e) { setRes('<div class="warn">Endereço não encontrado.</div>'); } } }));
-  add('Ruas', L0.ruas, s => ({ ic: `<span class="k">${IC.st}</span>`, t: esc(s.n) + s.sec.map(([c]) => `<span class="chipS" style="background:${colOf(SEC[c])}">${c}</span>`).join(''), s: esc(s.b || '') + (s.sec.length ? '' : (s.b ? ' · ' : '') + 'fora da área de coleta'), go: () => mostrarRua(s) }));
-  add('Bairros', L0.bairros, b => ({ ic: `<span class="k">${IC.pin}</span>`, t: esc(b[0]), s: '', go: () => mostrarPonto(b[1], b[2], b[0]) }));
-  add('Setores', L0.setores, s => ({ ic: `<span class="k"><i style="display:block;width:14px;height:14px;margin:2px;border-radius:4px;background:${colOf(s)}"></i></span>`, t: 'Setor ' + esc(s.code), s: esc(s.dias + ' · ' + turnoTxt(s)), go: () => { const b = POLY[s.code].getBounds(); map.fitBounds(b, { paddingTopLeft: innerWidth > 720 ? [420, 20] : [10, 140] }); mostrarPonto(b.getCenter().lat, b.getCenter().lng, 'Setor ' + s.code, true); } }));
-  if (!items.length) h = `<div class="empty">Nada encontrado. ${/\d/.test(v) ? '' : 'Tente incluir o número da casa.'}<br><button style="padding:8px 0;color:var(--accent);font-weight:600" id="tryOnline">Buscar endereço “${esc(v)}”</button></div>`;
+  const add = (grp, arr, f) => { if (!arr.length) return; h += `<div class="q-c-sug-g">${grp}</div>`; arr.forEach(x => { const o = f(x); items.push(o.go); h += `<button type="button" class="q-c-sug-bt" role="option" data-i="${items.length-1}">${o.ic}<span class="q-c-sug-x"><span class="q-c-sug-t">${o.t}</span>${o.s ? `<span class="q-c-sug-s">${o.s}</span>` : ''}</span></button>`; }); };
+  add('Endereços', onlineSug, s => ({ ic: `<span class="q-c-sug-i">${IC.pin}</span>`, t: esc(s.text.split(',')[0]), s: esc(s.text.split(',').slice(1, 3).join(',')), go: async () => { try { const r = await geocode(s.text, s.magicKey); mostrarPonto(r.la, r.lo, semUF(r.t)); } catch (e) { setRes('<div class="warn">Endereço não encontrado.</div>'); } } }));
+  add('Ruas', L0.ruas, s => ({ ic: `<span class="q-c-sug-i">${IC.st}</span>`, t: esc(s.n) + s.sec.map(([c]) => `<span class="q-c-chip q-c-g--${grupo(SEC[c])}">${c}</span>`).join(''), s: esc(s.b || '') + (s.sec.length ? '' : (s.b ? ' · ' : '') + 'fora da área de coleta'), go: () => mostrarRua(s) }));
+  add('Bairros', L0.bairros, b => ({ ic: `<span class="q-c-sug-i">${IC.pin}</span>`, t: esc(b[0]), s: '', go: () => mostrarPonto(b[1], b[2], b[0], false, true) }));
+  add('Setores', L0.setores, s => ({ ic: `<span class="q-c-sug-i q-c-g--${grupo(s)}"><span class="q-c-sug-q"></span></span>`, t: 'Setor ' + esc(s.code), s: esc(s.dias + ' · ' + turnoTxt(s)), go: () => { const b = POLY[s.code].getBounds(); map.fitBounds(b, { padding: PAD() }); mostrarPonto(b.getCenter().lat, b.getCenter().lng, 'Setor ' + s.code, true, true); } }));
+  if (!items.length) h = `<div class="q-c-sug-v">Nada encontrado. ${/\d/.test(v) ? '' : 'Tente incluir o número da casa.'}<br><button type="button" class="q-link q-link--alvo" id="tryOnline">Buscar endereço “${esc(v)}”</button></div>`;
   sg.innerHTML = h; sg.style.display = 'block'; act = -1;
   sg.querySelectorAll('button[data-i]').forEach(b => b.onmousedown = e => { e.preventDefault(); escolher(+b.dataset.i); });
   const t = $('#tryOnline'); if (t) t.onmousedown = e => { e.preventDefault(); buscarTexto(v); };
 }
-function escolher(i){ const f = items[i]; sg.style.display = 'none'; q.blur(); if (f) f(); }
+// seq++ em escolher e em buscarTexto: a resposta da busca de endereços que chegar depois da escolha não reabre a lista sobre a resposta
+function escolher(i){ const f = items[i]; seq++; sg.style.display = 'none'; q.blur(); if (f) f(); }
 async function buscarTexto(v){
-  sg.style.display = 'none';
+  seq++; sg.style.display = 'none';
   try { const r = await geocode(v + (CRE.test(norm(v)) ? '' : ', ' + CNOME + ', ' + CX.uf)); mostrarPonto(r.la, r.lo, semUF(r.t)); }
   catch (e) { const L0 = buscaLocal(v); if (L0.ruas[0]) mostrarRua(L0.ruas[0]); else setRes('<div class="warn">Não encontramos este endereço. Confira o nome da rua.</div>'); }
 }
@@ -422,13 +673,20 @@ q.addEventListener('keydown', e => {
   else if (e.key === 'Enter'){ e.preventDefault(); const k = SEC[q.value.trim()] ? bs.findIndex(b => b.innerText.includes('Setor ' + q.value.trim())) : -1; if (act >= 0) escolher(+bs[act].dataset.i); else if (k >= 0) escolher(+bs[k].dataset.i); else if (/\d/.test(q.value)) buscarTexto(q.value.trim()); else if (bs.length) escolher(+bs[0].dataset.i); else buscarTexto(q.value.trim()); }
   else if (e.key === 'Escape'){ sg.style.display = 'none'; }
 });
+// leitor de tela: o campo avisa quando a lista está aberta e qual sugestão está marcada (só acompanha a lista; a busca não muda)
+new MutationObserver(() => {
+  const bs = [...sg.querySelectorAll('button[data-i]')], on = bs.find(b => b.classList.contains('on')), aberta = sg.style.display === 'block' && bs.length > 0;
+  bs.forEach(b => { b.id = 'sug' + b.dataset.i; b.setAttribute('aria-selected', b === on ? 'true' : 'false'); });
+  q.setAttribute('aria-expanded', aberta ? 'true' : 'false');
+  if (aberta && on) q.setAttribute('aria-activedescendant', on.id); else q.removeAttribute('aria-activedescendant');
+}).observe(sg, { attributes: true, attributeFilter: ['style', 'class'], childList: true, subtree: true });
 $('#clr').onclick = () => { q.value = ''; $('#clr').style.display = 'none'; sg.style.display = 'none'; streetL.clearLayers(); map.removeLayer(marker); sel = null; style(); fecharRes(); q.focus(); };
 $('#gps').onclick = () => {
   if (!navigator.geolocation){ setRes('<div class="warn">Seu navegador não permite localização.</div>'); return; }
   navigator.geolocation.getCurrentPosition(p => mostrarPonto(p.coords.latitude, p.coords.longitude, 'Minha localização'),
     () => setRes('<div class="warn">Não foi possível obter sua localização. Pesquise pelo endereço.</div>'), { enableHighAccuracy: true, timeout: 10000 });
 };
-map.on('click', e => mostrarPonto(e.latlng.lat, e.latlng.lng, null, true));
+map.on('click', e => { mostrarPonto(e.latlng.lat, e.latlng.lng, null, true); const r = $('#resp'); if (innerWidth < 1100 && r.getBoundingClientRect().top < 56) r.scrollIntoView({ block: 'start' }); });
 }
 </script>
 </body>
