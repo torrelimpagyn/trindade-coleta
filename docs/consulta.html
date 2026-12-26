@@ -9,7 +9,7 @@
 <script src="supabase-config.js?v=1"></script>
 <script src="acesso.js?v=2"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
-<link rel="stylesheet" href="base.css?v=1">
+<link rel="stylesheet" href="base.css?v=2">
 <link rel="stylesheet" href="fontes.css?v=1" media="print" onload="this.media='all'">
 <style>
 /* Consulta de endereço: só classes "q-c-". Cores, casca e componentes comuns vêm do base.css. */
@@ -126,7 +126,7 @@
 }
 @media(min-width:1100px){
 .q-c-lado{flex-direction:row;align-items:stretch;gap:0;padding:0}
-.q-c-painel{position:relative;z-index:1000;flex:0 0 480px;display:flex;flex-direction:column;gap:18px;min-height:calc(100vh - 120px);padding:20px 28px 28px 32px;border-right:1px solid var(--ln);background:var(--sf)}
+.q-c-painel{position:relative;z-index:1000;flex:0 0 480px;display:flex;flex-direction:column;gap:18px;min-height:calc(100vh - 108px);padding:20px 28px 28px 32px;border-right:1px solid var(--ln);background:var(--sf)}
 .q-c-cab{flex-wrap:wrap}
 .q-c-dica{display:block}
 .q-c-h1{font-size:30px;line-height:1}
@@ -144,7 +144,7 @@
 .q-c-regua{height:26px;margin-bottom:24px}
 .q-c-regua .q-horas-h{top:30px}
 .q-c-sem{margin-top:8px}
-.q-c-mapa{position:sticky;top:0;flex:1 1 0;align-self:flex-start;display:block;height:calc(100vh - 120px);min-height:560px;min-width:0;background:var(--mapa)}
+.q-c-mapa{position:sticky;top:0;flex:1 1 0;align-self:flex-start;display:block;height:calc(100vh - 108px);min-height:560px;min-width:0;background:var(--mapa)}
 .q-c-mapa-cx{position:absolute;inset:0;height:auto;border:0;border-radius:0}
 .q-c-mapa .q-zoom{right:20px;top:20px}
 .q-c-cam{right:20px;bottom:20px}
@@ -158,13 +158,14 @@
 <body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo">
-<a class="q-logo" href="index.html?c=todas" aria-label="Quebec Ambiental, todas as cidades"></a>
+<a class="q-logo" href="index.html?v=rotas" aria-label="Quebec Ambiental, todas as rotas"></a>
 <div class="q-topo-acoes">
 <button type="button" class="q-bt q-topo-bt" id="bTema" title="Tema claro ou escuro (fica guardado neste aparelho)"><svg class="q-topo-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span class="q-topo-rot">Tema</span></button>
 </div>
 </header>
 <div class="q-barra">
 <nav class="q-nav" aria-label="Páginas">
+<a class="q-nav-item" href="index.html?v=rotas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/></svg>Rotas</a>
 <a class="q-nav-item" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
 <a class="q-nav-item" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
 <a class="q-nav-item" href="alertas.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas</a>

@@ -2,7 +2,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://kisffiiazvoreosivpjx.supabase.co https://script.google.com https://script.googleusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff"><meta name="referrer" content="no-referrer">
 <title>Alertas da frota</title>
-<link rel="stylesheet" href="base.css?v=1">
+<link rel="stylesheet" href="base.css?v=2">
 <link rel="stylesheet" href="fontes.css?v=1" media="print" onload="this.media='all'">
 <style>
 /* Alertas da frota: só o que é desta página, sempre com o prefixo q-al-. O resto vem do base.css. */
@@ -185,7 +185,7 @@
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo" id="topo">
-<a class="q-logo" href="index.html?c=todas" aria-label="Quebec Ambiental, todas as cidades"></a>
+<a class="q-logo" href="index.html?v=rotas" aria-label="Quebec Ambiental, todas as rotas"></a>
 <div class="q-topo-acoes">
 <button type="button" class="q-bt q-topo-bt" id="tema" title="Tema claro ou escuro (fica guardado neste aparelho)"><svg class="q-topo-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span class="q-topo-rot">Tema</span></button>
 <button type="button" class="q-bt q-topo-bt" id="sair" hidden title="Sair e apagar a senha deste aparelho">Sair</button>
@@ -193,6 +193,7 @@
 </header>
 <div class="q-barra" id="barra">
 <nav class="q-nav" aria-label="Páginas">
+<a class="q-nav-item" id="rotB" href="index.html?v=rotas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/></svg>Rotas</a>
 <a class="q-nav-item" id="cidB" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
 <a class="q-nav-item" id="histB" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
 <a class="q-nav-item" href="alertas.html" aria-current="page"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas<span class="q-nav-n" id="navN" hidden></span></a>
@@ -214,7 +215,7 @@
 <p class="q-sub q-al-entra-fora">Outras páginas: <a class="q-link q-link--alvo" href="index.html">Painel de Coleta</a> <a class="q-link q-link--alvo" href="consulta.html">Consulta de endereço</a></p>
 </div>
 </section>
-<section class="q-quadro" id="semAl" hidden><div class="q-vazio"><h1 class="q-h2">Seu login não inclui os alertas.</h1><p><a class="q-bt q-bt--pri q-bt--m" href="index.html">Ir para as cidades</a></p></div></section>
+<section class="q-quadro" id="semAl" hidden><div class="q-vazio"><h1 class="q-h2">Seu login não inclui os alertas.</h1><p><a class="q-bt q-bt--pri q-bt--m" href="index.html">Ir para as rotas</a></p></div></section>
 <div class="q-al-app" id="app" hidden>
 <div class="q-aviso q-al-so-dados" id="aviso" hidden></div>
 <section class="q-al-cab">
@@ -613,11 +614,11 @@ const aberto=()=>$('dTrat').open||$('dPlan').open||$('dCfg').open||GRAV;
 setInterval(()=>{if(!aberto()&&!document.hidden&&(DADOS||(senha()&&VE)))carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
 setInterval(()=>{if(!document.hidden&&DADOS)conferePlanilha()},45000);            // tratativas feitas em outros aparelhos
 setInterval(cab,30000);
-const VERSAO='2026-12-26.1';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-26.2';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(aberto())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO&&!aberto())location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
-if(senha()){$('cidB').hidden=!TC.podeFuncao('painel');$('histB').hidden=!TC.podeFuncao('hist');if(!TRATA){['app','dTrat'].forEach(i=>$(i).setAttribute('data-ler',''));$('bCfg').hidden=true;$('pTxt').hidden=true}}
+if(senha()){$('rotB').hidden=$('cidB').hidden=!TC.podeFuncao('painel');$('histB').hidden=!TC.podeFuncao('hist');if(!TRATA){['app','dTrat'].forEach(i=>$(i).setAttribute('data-ler',''));$('bCfg').hidden=true;$('pTxt').hidden=true}}
 async function inicia(){let msg='';
  if(!senha()){const r=await TC.revalidar();if(r==='ok'){location.reload();return}
   msg=r==='offline'?'Serviço de login fora do ar. Tente de novo em alguns minutos.':TC.aviso()||''}
