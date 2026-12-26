@@ -648,10 +648,70 @@
 .q-mp-ab{overflow:hidden}
 .q-mp-ab>:not(.q-mp){visibility:hidden}
 }
-/* Janela baixa (celular deitado, zoom de 200% no computador): a legenda curta ficaria por baixo dos botões de zoom, e o painel já diz o que é cada linha.
-   Na cidade as abas deixam de ficar presas e rolam com a página, para sobrar lugar para a lista. Deveria subir para a folha comum. */
+/* Mapa da rota no celular: uma coluna só. Em cima, voltar, nome e percentual; depois a barra e a legenda, fora do desenho; o mapa com quase toda a altura; embaixo, a situação, o percurso com a hora e, só quando pedidos, os detalhes. */
+.q-mp-barra,.q-mp-ag,.q-mp-tudo{display:none}
+.q-mp-abre{display:contents}
+@media(max-width:1099.98px){
+.q-mp{--fd:var(--fr);--ft:var(--fr);--b-verm:#c9362b;--b-amar:#e8b100;--b-verd:#3c9a3a;display:none;font-family:var(--fr);grid-template-columns:52px minmax(0,1fr);grid-template-rows:auto auto minmax(150px,1fr) repeat(6,auto);background:var(--sf)}
+.q-mp.open{display:grid}
+.q-mp-lado,.q-mp-res{display:contents}
+.q-mp-volta{grid-area:1/1;display:flex;align-items:center;justify-content:center;width:52px;min-height:52px;margin:env(safe-area-inset-top) 0 0;padding:0;color:var(--ink)}
+.q-mp-volta>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.q-mp-volta>.q-ico{width:24px;height:24px}
+.q-mp-cab{grid-area:1/2;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;padding:calc(7px + env(safe-area-inset-top)) 16px 7px 0}
+.q-h1.q-mp-tit{grid-area:1/1;font-size:17px;line-height:22px;font-weight:700}
+.q-mp-sub{grid-area:2/1;display:block;margin:0;font-size:13px;line-height:17px}
+.q-mp-sub>.q-st{display:none}
+.q-mp-pm{grid-area:1/2/3/3;font-size:20px;line-height:24px;font-weight:700}
+.q-mp-barra{grid-area:2/1/3/3;display:block;position:relative;height:8px;margin:0 16px 10px;background:var(--trv,#d8d5cd)}
+.q-mp-barra>i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,var(--b-verm) 0%,var(--b-amar) var(--a,61%),var(--b-verd) var(--g,100%))}
+.q-mp-barra>i[data-n=meta]{background:var(--b-verd)}
+.q-mp-barra::after{content:"";position:absolute;left:95%;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink)}
+.q-mp-res>.q-mp-seta{display:none}
+.q-mp-mapa.q-lado-mapa{grid-area:3/1/4/3;min-height:0;border-top:1px solid var(--ln)}
+.q-mp-mapa.q-lado-mapa{display:flex;flex-direction:column}
+.q-mp-leaf{position:relative;inset:auto;order:1;flex:1 1 0;min-height:0}
+.q-mp-leg{position:relative;inset:auto;order:0;flex:none;max-width:none;min-height:32px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 14px;padding:5px 8px;border:0;border-bottom:1px solid var(--ln);border-radius:0;font-size:12px;line-height:16px;white-space:nowrap}
+.q-mp-li{gap:5px}
+.q-mp-li>.q-mp-cs{width:14px}
+.q-mp-mapa:has(.leaflet-popup)>.q-mp-leg{visibility:visible}
+.q-bt.q-mp-b,.q-mp-mapa>.q-zoom{display:none}
+.q-bt.q-mp-tudo{position:absolute;z-index:1;right:10px;bottom:26px;display:flex;width:44px;min-width:0;min-height:44px;padding:0;border-color:var(--ag);background:var(--sf);color:var(--ink)}
+.q-mp-tudo>.q-ico{width:20px;height:20px}
+.q-mp-ag,.q-mp-fr,.q-mp-fs{grid-column:1/3;margin:0;padding:0 16px;font-size:14px;line-height:19px;text-align:center;text-wrap:balance}
+.q-mp-ag{grid-row:4;display:block;padding-top:9px;border-top:1px solid var(--ln);color:var(--in2);font-size:13px;line-height:18px}
+.q-mp-ag>b{color:var(--ink);font-weight:600}
+.q-mp-fr{grid-row:5;padding-top:1px}
+.q-mp-fs{grid-row:6;font-size:13px}
+.q-mp.min .q-mp-fs{display:none}
+#shPc{grid-area:7/1/8/3;padding:4px 16px 0}
+.q-mp-rep{grid-template-columns:44px auto minmax(0,1fr);gap:10px}
+.q-bt.q-mp-play{width:44px;min-width:0;min-height:44px}
+.q-mp-pi{width:18px;height:18px}
+.q-mp-hora{min-width:42px;font-size:15px;line-height:18px}
+.q-mp-pk{margin:0;font-size:12px;line-height:16px}
+.q-mp-tg{grid-area:8/1/9/3;position:static;flex-direction:row;gap:8px;min-height:44px;margin:0;padding-bottom:env(safe-area-inset-bottom);color:var(--ink);font-size:14px}
+.q-mp-pega{width:9px;height:9px;margin-top:4px;border:solid currentColor;border-width:0 2px 2px 0;border-radius:0;background:none;transform:rotate(45deg)}
+.q-mp.min .q-mp-pega{margin-top:0;transform:translateY(3px) rotate(225deg)}
+.q-mp-abre{grid-area:9/1/10/3;display:block;max-height:42vh;overflow-y:auto;overscroll-behavior:contain;padding:4px 16px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--ln)}
+.q-mp.min .q-mp-abre{display:none}
+.q-mp-abre>.q-mp-gps{margin:8px 0 12px}
+.q-mp-gps>.q-bt{min-height:44px;font-size:14px}
+/* No desenho: a placa e os pinos pequenos, sem rótulo em cima. O que o caminhão está fazendo está escrito embaixo. */
+.q-mp-cmk{bottom:-8px;padding-bottom:8px}
+.q-mp-crt{display:none}
+.q-mp-cpl{min-width:30px;height:22px;padding:0 5px;border-width:2px;border-radius:4px;font-size:13px}
+.q-mp-cpl::after{margin:2px 0 0 -5px;border-width:5px 5px 0}
+.q-mp-pb>.q-mp-pino{transform:scale(.68)}
+.q-mp-mapa .leaflet-tooltip.q-mp-lbl{padding:0 4px;font-size:11px;line-height:15px;opacity:.85}
+.q-mp-mapa .leaflet-control-attribution{font-size:10px}
+}
+:root[data-theme=dark] .q-mp{--b-verm:#e5574b;--b-amar:#f0c02e;--b-verd:#5cba52;--trv:#363a39}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .q-mp{--b-verm:#e5574b;--b-amar:#f0c02e;--b-verd:#5cba52;--trv:#363a39}}
+/* Celular deitado: a página rola e o mapa mantém uma altura útil. */
+@media(max-width:1099.98px) and (max-height:500px){.q-mp.open{overflow-y:auto;grid-template-rows:auto auto minmax(62vh,1fr) repeat(6,auto)}.q-mp-abre{max-height:none;overflow:visible}}
+/* Janela baixa (celular deitado, zoom de 200% no computador): na cidade as abas deixam de ficar presas e rolam com a página, para sobrar lugar para a lista. Deveria subir para a folha comum. */
 @media(max-width:1099.98px) and (max-height:500px){
-.q-mp-leg{display:none}
 .q-abas.q-abas--presa{position:static}
 :root:has(.q-topo--cid){scroll-padding-top:calc(56px + env(safe-area-inset-top))}
 }
@@ -667,7 +727,7 @@
 .q-mp-cab{display:block}
 .q-h1.q-mp-tit{font-size:44px}
 .q-mp-sub{margin-top:6px;font-size:16px}
-.q-mp-lado>.q-mp-gps{margin-top:-6px}
+.q-mp-abre>.q-mp-gps{margin-top:-6px}
 .q-mp-res{gap:0}
 .q-mp-pcl{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .q-mp-pc{font:600 32px/1 var(--fd)}
@@ -797,18 +857,19 @@
 <div id="sheet" class="q-mp">
 <aside class="q-mp-lado" id="shL" aria-labelledby="shT">
 <button type="button" class="q-link q-link--alvo q-mp-volta" id="back"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg><span id="backT">Voltar</span></button>
-<button type="button" class="q-mp-tg q-foco" id="shTg" aria-expanded="true" aria-controls="shF"><span class="q-mp-pega"></span><span id="shTgT">Ocultar detalhes</span></button>
 <div class="q-mp-cab"><h1 class="q-h1 q-h1--cid q-mp-tit" id="shT" tabindex="-1"></h1><span class="q-mp-pm" id="shPm" aria-hidden="true"></span><p class="q-sub q-mp-sub" id="shS"></p></div>
 <div class="q-mp-res" id="shR"></div>
 <div class="q-mp-slot" id="shPc"></div>
-<div class="q-mp-gps q-mp-slot" id="shG"></div>
-<div class="q-mp-det" id="shF"></div>
+<button type="button" class="q-mp-tg q-foco" id="shTg" aria-expanded="true" aria-controls="shA"><span class="q-mp-pega"></span><span id="shTgT">Ocultar detalhes</span></button>
+<div class="q-mp-abre" id="shA"><div class="q-mp-gps q-mp-slot" id="shG"></div>
+<div class="q-mp-det" id="shF"></div></div>
 </aside>
 <section class="q-lado-mapa q-mp-mapa" id="shM" aria-label="Mapa">
 <div id="map" class="q-mp-leaf"></div>
 <button type="button" class="q-bt q-bt--ico q-mp-b q-mp-b1" id="backC" aria-label="Voltar"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg></button>
 <button type="button" class="q-bt q-bt--ico q-mp-b q-mp-b2" id="temaR" aria-label="Tema claro ou escuro" title="Tema claro ou escuro (fica guardado neste aparelho)"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>
 <div class="q-mp-leg" id="shLg" aria-hidden="true"></div>
+<button type="button" class="q-bt q-mp-tudo" id="zTudo" aria-label="Mostrar a rota inteira" title="Mostrar a rota inteira"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 <div class="q-zoom"><button type="button" class="q-zoom-bt" id="zMais" aria-label="Aproximar o mapa">+</button><button type="button" class="q-zoom-bt" id="zMenos" aria-label="Afastar o mapa">−</button></div>
 <div class="q-mp-cam" id="shC" role="group" aria-label="O que mostrar no mapa"></div>
 <div class="q-mp-rep" id="shP" hidden>
@@ -1148,21 +1209,25 @@ const pino=(t,z=34)=>L.divIcon({className:'q-mp-pb',html:pinoHtml(t),iconSize:[z
 const cptIcone=()=>L.divIcon({className:'',html:'<span class="q-mp-cpt"></span>',iconSize:[13,13],iconAnchor:[6.5,6.5]});
 const camIcone=(n,txt,cl)=>L.divIcon({html:`<span class="q-mp-cmk"><span class="q-mp-crt${cl?' q-mp-crt--'+cl:''}">${esc(txt)}</span><span class="q-mp-cpl">${esc(n)}</span></span>`,className:'q-mp-ck',iconSize:[52,34],iconAnchor:[26,45]});   // placa verde-limão do caminhão, com um rótulo em cima; a caixa do marcador é a da placa (é ela que recebe o foco)
 const gpsPop=(p,t='GPS até o caminhão')=>`<a class="q-bt q-bt--pri q-mp-pop" target="_blank" rel="noopener" href="${rotaAte(p)}">${t}</a>`;
+const barraMp=(p,m,rot)=>{p=Math.max(0,Math.min(100,p||0));return`<span class="q-mp-barra" role="img" aria-label="${esc(rot)}, meta de ${META}%"><i${p>=META?' data-n="meta"':''} style="width:${p}%${window.TelaRotas&&TelaRotas.puras?TelaRotas.puras.corBarra(p):''}"></i></span><p class="q-mp-ag">${m}</p>`};   // celular: a barra e a linha com o que o caminhão está fazendo (no computador isso está no painel e na placa)
+const agoraMp=(x,velho,n)=>{const t=placaVel(x[5]!=null?x[5]:x[4],velho?x[3]:'').txt,m=t.charAt(0).toLowerCase()+t.slice(1);return n?esc(velho?'às '+x[3]:m.split(',')[0]):esc(m)+(velho?'':' às '+esc(x[3]))},
+ variosMp=(VV,velho)=>{const G=new Map();VV.forEach(x=>{const k=agoraMp(x,velho,true);G.set(k,(G.get(k)||[]).concat(esc(nv(x[0]))))});return'caminhões '+[...G].map(([k,v])=>(v.length>1?v.slice(0,-1).join(', ')+' e '+v[v.length-1]:v[0])+' '+k).join(', ')};   // vários caminhões numa linha curta: "7 e 18 coletando"
+const enquadraMp=()=>{if(!map||!SH.tudo)return;SH.auto=true;try{SH.tudo()}finally{SH.auto=false;SH.mexeu=false}};   // mostra a rota inteira. SH.mexeu: a pessoa arrastou ou aproximou depois disso
 function mapa(){const sh=gi('sheet');if(!sh.classList.contains('open')){SH.foco=document.activeElement;SH.y=window.scrollY;SH.nova=true;sh.classList.add('open');document.body.classList.add('q-mp-ab');window.scrollTo(0,0)}
  repPara();gi('shM').appendChild(gi('shC'));gi('shM').appendChild(gi('shP'));   // os controles voltam para junto do mapa antes de o painel ser reescrito
  if(!map){map=L.map('map',{zoomControl:false});const tl=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri',keepBuffer:4}).addTo(map);
   tl.on('tileerror',e=>{const t=e.tile,n=(+t.dataset.r||0)+1;if(n<4){t.dataset.r=n;setTimeout(()=>{t.src=t.src.split('?_r=')[0]+'?_r='+n},600*n)}});
-  lay=L.layerGroup().addTo(map);try{new ResizeObserver(()=>map.invalidateSize({pan:false})).observe(gi('map'))}catch(e){}}
+  lay=L.layerGroup().addTo(map);map.on('movestart zoomstart',()=>{if(!SH.auto)SH.mexeu=true});try{new ResizeObserver(()=>map.invalidateSize({pan:false})).observe(gi('map'))}catch(e){}}
  map.closePopup();lay.clearLayers()}
 function arruma(){const lg=LARGO.matches,p=gi('shP'),sc=gi('shCc');gi('backT').textContent=voltaTxt(VIEW,CX.n);   // no computador as camadas e o controle do percurso ficam sobre o mapa; no celular, dentro do painel
  (lg?gi('shM'):gi('shPc')).appendChild(p);if(lg||!sc)gi('shM').insertBefore(gi('shC'),gi('map'));else sc.appendChild(gi('shC'));   // no computador as camadas ficam no alto do mapa: entram antes dele também na ordem do teclado
  gi('play').classList.toggle('q-bt--pri',lg);gi('shM').classList.toggle('q-mp-mapa--rep',lg&&!p.hidden);if(map)map.invalidateSize({pan:false});
  if(SH.nova){SH.nova=false;try{gi('shT').focus({preventScroll:true})}catch(e){}}}
-const enquadra=()=>LARGO.matches?{paddingTopLeft:[28,88],paddingBottomRight:[28,REP?Math.max(132,gi('shP').offsetHeight+52):28],animate:false}:{paddingTopLeft:[24,84],paddingBottomRight:[24,24],animate:false};   // a rota inteira aparece sem ficar atrás dos controles (no celular, com lugar para o rótulo de cima da placa)
+const enquadra=()=>LARGO.matches?{paddingTopLeft:[28,88],paddingBottomRight:[28,REP?Math.max(132,gi('shP').offsetHeight+52):28],animate:false}:{paddingTopLeft:[22,34],paddingBottomRight:[22,22],animate:false};   // a rota inteira aparece sem ficar atrás dos controles (no celular, com lugar para o rótulo de cima da placa)
 function desvia(){const M=gi('shM'),m=M.getBoundingClientRect(),rt=b=>({l:b.left-m.left,t:b.top-m.top,r:b.right-m.left,b:b.bottom-m.top}),cx=[...M.querySelectorAll('.q-mp-ck[title] .q-mp-cmk')].map(e=>rt(e.getBoundingClientRect()));if(!cx.length||!m.width)return;   // depois de enquadrar: se a placa do caminhão (com o rótulo) ficou atrás de um controle do mapa ou cortada na borda, o mapa anda o mínimo para ela aparecer
  const c=cx.reduce((a,b)=>({l:Math.min(a.l,b.l),t:Math.min(a.t,b.t),r:Math.max(a.r,b.r),b:Math.max(a.b,b.b)})),O=[...M.children].flatMap(e=>e.id==='map'?[]:e.id==='shC'?[...e.children]:[e]).filter(e=>e.getClientRects().length).map(e=>rt(e.getBoundingClientRect())),d=desvio(c,O,{l:4,t:4,r:m.width-4,b:m.height-4});
  if(d[0]||d[1])map.panBy([-d[0],-d[1]],{animate:false})}
-const popOp=()=>LARGO.matches?{}:{maxWidth:Math.max(180,Math.min(300,gi('shM').clientWidth-104)),autoPanPaddingTopLeft:[66,8],autoPanPaddingBottomRight:[8,8]};   // celular: o balão abre ao lado dos botões de voltar e de tema, sem passar por baixo deles
+const popOp=()=>LARGO.matches?{}:{maxWidth:Math.max(180,Math.min(300,gi('shM').clientWidth-104)),autoPanPaddingTopLeft:[10,10],autoPanPaddingBottomRight:[10,10]};
 function marcaCaminhao(x,velho){   // caminhão na posição mais recente do GPS, com a velocidade (média dos últimos 10 min) escrita em cima da placa; com a cidade sem dados novos (velho), a placa diz a hora do ponto
  const vel=x[5]!=null?x[5]:x[4],pv=placaVel(vel,velho?x[3]:''),n=nv(x[0]);
  L.marker([x[1],x[2]],{icon:camIcone(n,pv.txt,pv.cl),zIndexOffset:1000,title:'Caminhão '+n})
@@ -1196,7 +1261,7 @@ function openMap(c){const s=D.S.find(x=>x.s===c);if(!s)return;mapa();SH.tipo='ro
  const fr=fraseRota({k,p:i.p,vivo:f.vivo,velho:velho&&k==='ex',at:f.at,atr:f.atr,tarde:i.tarde,passaMin:i.tarde?r.eta-r.fim:0,semp:i.semp,etaTxt:f.vivo&&k==='ex'&&i.p<META?r.etaTxt:'',fim:r.eta!=null?r.fim:null,apoio:r.apoio,presa:i.presa,cmH:i.cm,cmD:SEMP[f.dsem],uset:k==='fi'||k==='in'?s.uset:'',faltaKm:k==='ag'?0:FT.reduce((a,l)=>a+compr(l),0),ritmo:f.vivo&&k==='ex'?r.ritmo:null});
  gi('shT').textContent='Rota '+s.s;gi('shM').setAttribute('aria-label','Mapa da rota '+s.s);gi('shPm').textContent=i.pc;
  gi('shS').innerHTML=`<span class="q-st q-st--${i.st}">${ST[k]}</span><span>${esc(i.veT)}, ${TTXT[tno(s)]||'turno '+esc(tno(s))}${s.agd?' (agenda '+agd(s)+')':''}</span>`;
- gi('shR').innerHTML=`<div class="q-mp-pcl"><span class="q-mp-pc">${k==='ag'?'Ainda não começou':nf(i.p)+'% coletado'}</span><span class="q-sub">meta ${META}%</span></div><span class="q-seta${i.seta?' q-seta--'+i.seta:''} q-mp-seta" role="img" aria-label="${k==='ag'?'Nada coletado ainda':nf(i.p)+'% coletado, meta de '+META+'%'}"><span class="q-seta-v" style="width:${k==='ag'?0:Math.min(100,i.p)}%"></span></span><p class="q-mp-fr${fr.r?' q-mp-fr--r':''}">${esc(fr.t)}</p>${fr.s?`<p class="q-mp-fs">${esc(fr.s)}</p>`:''}`;
+ gi('shR').innerHTML=barraMp(k==='ag'?0:i.p,'<b>'+ST[k]+'</b>'+(VV.length?', '+(VV.length>1?variosMp(VV,velho):agoraMp(VV[0],velho,false)):vv?', posição das '+esc(s.ult||'–'):''),k==='ag'?'Nada coletado ainda':nf(i.p)+'% coletado')+`<div class="q-mp-pcl"><span class="q-mp-pc">${k==='ag'?'Ainda não começou':nf(i.p)+'% coletado'}</span><span class="q-sub">meta ${META}%</span></div><span class="q-seta${i.seta?' q-seta--'+i.seta:''} q-mp-seta" role="img" aria-label="${k==='ag'?'Nada coletado ainda':nf(i.p)+'% coletado, meta de '+META+'%'}"><span class="q-seta-v" style="width:${k==='ag'?0:Math.min(100,i.p)}%"></span></span><p class="q-mp-fr${fr.r?' q-mp-fr--r':''}">${esc(fr.t)}</p>${fr.s?`<p class="q-mp-fs">${esc(fr.s)}</p>`:''}`;
  const en=entS(s),SG=T.map(g=>({v:g[0],a:ax(g[1])})).filter(x=>x.a!=null).sort((x,y)=>x.a-y.a),visto=new Set(),voltas=SG.map((x,n)=>{const novo=!visto.has(x.v);visto.add(x.v);return n?[x.a,x.v,novo&&x.v!==SG[0].v]:null}).filter(Boolean);
  const E=eventosRota({saida:ax(s.sg||s.saida),einlog:en[1]?ax(en[1]):null,entrada:ax(s.is||en[0]),idas:(s.uat||[]).map(u=>ax(u[2])),aterro:atS(s).map(x=>[ax((x.ini||'').slice(11)),x.fim?ax(x.fim.slice(11)):null]),pesos:(s.pd||[]).filter(p=>p[0]).map(p=>[ax(p[0]),p[1]]),voltas,varios:VS.length>1,
   paradas:(s.par||[]).map(p=>[ax(p[0]),ax(p[1])]).filter(p=>p[0]!=null&&p[1]!=null).map(p=>[p[0],p[1]<p[0]?p[1]+1440:p[1]]),saiu:(k==='fi'||k==='in')&&s.uset?ax(s.uset):null,volta:ax(s.cg||s.volta),agora:k==='ex'&&f.vivo&&!velho?ax(f.at):null,p:i.p,eta:k==='ex'&&f.vivo&&!velho&&i.p<META?r.eta:null,t0:REP?REP.t0:null,t1:REP?REP.t1:null});
@@ -1209,9 +1274,9 @@ function openMap(c){const s=D.S.find(x=>x.s===c);if(!s)return;mapa();SH.tipo='ro
    +(s.ini?lgi(pinoHtml('ini',' q-mp-pino--leg'),'Início da rota'):'')+((s.uat||[]).length?lgi(pinoHtml('uat',' q-mp-pino--leg'),'Último ponto de coleta antes do aterro'):'')+((s.par||[]).length?lgi(pinoHtml('par',' q-mp-pino--leg'),'Parada longa'):'')+(nC?lgi('<span class="q-mp-cpt"></span>','Compactação'):'')+(VV.length?LG_PLACA:vv?lgi('<span class="q-mp-cs q-mp-cs--pl"></span>','Caminhão: toque nele para abrir o GPS até ele'):'');
  gi('shG').innerHTML=gps;gi('shF').innerHTML=(btCam||gpsN?`<div class="q-mp-gps">${btCam}${gpsN?`<p class="q-peq">${gpsN}</p>`:''}</div>`:'')+notaRota(s)+'<div class="q-mp-slot" id="shCc"></div>'+evHtml(E,'O dia desta rota')+`<dl class="q-fatos q-mp-kv">${KV.map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl><section class="q-mp-sec"><h2 class="q-h3">No mapa</h2><ul class="q-mp-lgd">${LG}</ul>${VS.length?LG_DICA:''}</section><details class="q-det q-mp-mais"><summary class="q-det-sum">${ICO_SETA}Todos os dados da rota</summary>${fatosHtml(fatosRota(r,f))}</details>`;
  gi('shC').innerHTML=VS.map((v,n)=>camBt('v'+n,true,cs('q-mp-v'+n%6)+'Caminhão '+esc(v))).join('')+(temRota?camBt('p',VIS.p,cs('q-mp-cs--p')+'Rota programada'):'')+camBt('r',VIS.r,cs('q-mp-cs--r')+'Falta coletar')+(temX?camBt('x',VIS.x,cs('q-mp-cs--x')+'Paradas e aterro'):'')+(nC?camBt('c',VIS.c,cs('q-mp-cs--c')+'Compactações, '+nC,'btC'):'');
- gi('shLg').innerHTML=(VS.length?`<span class="q-mp-li">${cs('q-mp-v0')}Percurso</span>`:'')+(temRota?`<span class="q-mp-li">${cs('q-mp-cs--p')}Coletada</span>`:'')+`<span class="q-mp-li">${cs('q-mp-cs--r')}Falta coletar</span>`;
+ gi('shLg').innerHTML=(VS.length?`<span class="q-mp-li">${cs('q-mp-v0')}Percurso</span>`:'')+(temRota?`<span class="q-mp-li">${cs('q-mp-cs--p')}Coletado ${kmL(RG.feito.concat(RG.dok))}</span>`:'')+(FT.length?`<span class="q-mp-li">${cs('q-mp-cs--r')}Falta ${kmL(FT)}</span>`:'');
  arruma();repTela();
- if(!SH.fixo)setTimeout(()=>{map.invalidateSize();const pts=((s.lin||[]).length?s.lin.flatMap(l=>l[1]).concat((s.dsl||[]).flat()):(s.ring||[]).flat()).concat(s.ini?[s.ini.slice(0,2)]:[],VV.length?VV.map(x=>[x[1],x[2]]):vv?[s.pos]:[]);if(!pts.length&&T.length)pts.push(...T[0][3]);if(!pts.length)return;const bb=L.latLngBounds(pts),bz=bb.pad(.5);T.forEach(g=>g[3].forEach(p=>{if(bz.contains(p))bb.extend(p)}));map.fitBounds(bb,enquadra());desvia()},30)}
+ SH.tudo=()=>{map.invalidateSize();const pts=((s.lin||[]).length?s.lin.flatMap(l=>l[1]).concat((s.dsl||[]).flat()):(s.ring||[]).flat()).concat(s.ini?[s.ini.slice(0,2)]:[],VV.length?VV.map(x=>[x[1],x[2]]):vv?[s.pos]:[]);if(!pts.length&&T.length)pts.push(...T[0][3]);if(!pts.length)return;const bb=L.latLngBounds(pts),bz=bb.pad(.5);T.forEach(g=>g[3].forEach(p=>{if(bz.contains(p))bb.extend(p)}));map.fitBounds(bb,enquadra());desvia()};if(!SH.fixo)setTimeout(enquadraMp,30)}
 function openTruck(v){const t=caminhoes(D.S.filter(s=>tno(s)===TURNO)).find(x=>x.v===v)||caminhoes(D.S).find(x=>x.v===v);if(!t)return;mapa();SH.tipo='cam';SH.id=v;const C=coresMapa(),pts=[];
  t.Ss.forEach(s=>{(s.ring||[]).forEach(r=>{L.polygon(r,areaSetor(C)).addTo(lay).bindTooltip(esc(s.s),{permanent:true,direction:'center',className:'q-mp-lbl'})});rotaLayer(s,lay,`Setor ${esc(s.s)} · `,C)});
  t.Ss.forEach(s=>{const FT=faltam(s);if(FT.length)L.polyline(FT,{color:C.ba,weight:5,opacity:.85}).bindTooltip(`Setor ${esc(s.s)} · rota programada · falta coletar`,{sticky:true}).addTo(lay)});
@@ -1234,7 +1299,7 @@ function openTruck(v){const t=caminhoes(D.S.filter(s=>tno(s)===TURNO)).find(x=>x
  if(vx)marcaCaminhao(vx,velho);
  gi('shT').textContent='Caminhão '+t.v;gi('shM').setAttribute('aria-label','Mapa do percurso do caminhão '+t.v);gi('shPm').textContent=t.media==null?'':nf(t.media)+'%';
  gi('shS').innerHTML=`<span>${esc((t.Ss.length>1?'Rotas ':'Rota ')+listaE(t.Ss.map(s=>s.s)))}, ${TTXT[tn0]||'turno '+esc(tn0)}</span>`;
- gi('shR').innerHTML=`<div class="q-mp-pcl"><span class="q-mp-pc">${t.media==null?'Sem média':nf(t.media)+'% de média'}</span><span class="q-sub">meta ${META}%</span></div><p class="q-mp-fr">${esc(frase)}</p><p class="q-mp-fs">${plural(t.Ss.length,'rota','rotas')} no turno, ${nf(t.km,1)} km rodados pelo rastreio.</p>`;
+ gi('shR').innerHTML=barraMp(t.media,vx?'<b>'+(velho?'Última posição':'Agora')+'</b>, '+agoraMp(vx,velho,false):vv?'Posição das '+esc(t.ex.ult||'–'):plural(t.Ss.length,'rota','rotas')+' no turno',t.media==null?'Sem média':nf(t.media)+'% de média')+`<div class="q-mp-pcl"><span class="q-mp-pc">${t.media==null?'Sem média':nf(t.media)+'% de média'}</span><span class="q-sub">meta ${META}%</span></div><p class="q-mp-fr">${esc(frase)}</p><p class="q-mp-fs">${plural(t.Ss.length,'rota','rotas')} no turno, ${nf(t.km,1)} km rodados pelo rastreio.</p>`;
  const sd=t.Ss.filter(s=>(s.veic||[]).map(nv).includes(t.v)).map(s=>ax(mins(s.saida))).filter(m=>m!=null),a0=segs.length?segs[0].a:null,saida=sd.length&&a0!=null&&Math.min(...sd)<a0&&a0-Math.min(...sd)<240?Math.min(...sd):null,
   AT=(D.aterro||[]).filter(x=>nv(x.v)===t.v&&(x.s||[]).some(c=>t.S.has(c))).map(x=>[ax(mins((x.ini||'').slice(11))),x.fim?ax(mins(x.fim.slice(11))):null]),
   PR=t.Ss.flatMap(s=>(s.par||[]).map(p=>[ax(mins(p[0])),ax(mins(p[1])),s.s])).filter(p=>p[0]!=null&&p[1]!=null&&segs.some(x=>x.s===p[2]&&p[0]>=x.a-1&&p[1]<=x.b+1)),
@@ -1245,9 +1310,9 @@ function openTruck(v){const t=caminhoes(D.S.filter(s=>tno(s)===TURNO)).find(x=>x
    +(S1?lgi(pinoHtml('ini',' q-mp-pino--leg'),'Início do percurso'):'')+(!vv&&S2?lgi(pinoHtml('fim',' q-mp-pino--leg'),'Último ponto do percurso'):'')+(nX?lgi(pinoHtml('uat',' q-mp-pino--leg'),'Último ponto de coleta antes do aterro'):'')+(nCL?lgi('<span class="q-mp-cpt"></span>','Compactação'):'')+(vx?LG_PLACA:vv?lgi('<span class="q-mp-cs q-mp-cs--pl"></span>','Caminhão: toque nele para abrir o GPS até ele'):'');
  gi('shG').innerHTML=gp?`<a class="q-bt q-bt--pri" target="_blank" rel="noopener" href="${rotaAte(gp)}">GPS até o caminhão</a>`:'';gi('shF').innerHTML=(gp?`<p class="q-peq q-mp-nota">Caminhão na posição das ${esc(vx?vx[3]:t.ex.ult||'–')}.</p>`:'')+'<div class="q-mp-slot" id="shCc"></div>'+`<section class="q-mp-sec"><h2 class="q-h3">${t.Ss.length>1?'As rotas deste caminhão':'A rota deste caminhão'}</h2><ul class="q-mp-rts">${RT}</ul></section>`+evHtml(E,'O dia deste caminhão')+`<section class="q-mp-sec"><h2 class="q-h3">No mapa</h2><ul class="q-mp-lgd">${LG}</ul>${segs.length?LG_DICA:''}</section>`;
  gi('shC').innerHTML=(nX?camBt('x',VIS.x,cs('q-mp-cs--x')+'Idas ao aterro'):'')+(nCL?camBt('c',VIS.c,cs('q-mp-cs--c')+'Compactações, '+nCL,'btC'):'');
- gi('shLg').innerHTML=`<span class="q-mp-li">${cs('q-mp-v0')}Percurso</span><span class="q-mp-li">${cs('q-mp-cs--p')}Coletada</span><span class="q-mp-li">${cs('q-mp-cs--r')}Falta coletar</span>`;
+ gi('shLg').innerHTML=`<span class="q-mp-li">${cs('q-mp-v0')}Percurso</span><span class="q-mp-li">${cs('q-mp-cs--p')}Coletado ${kmL(fe)}</span>${fa.length?`<span class="q-mp-li">${cs('q-mp-cs--r')}Falta ${kmL(fa)}</span>`:''}`;
  arruma();repTela();
- if(!SH.fixo)setTimeout(()=>{map.invalidateSize();const all=pts.concat(vv?[vv]:[]);t.Ss.forEach(s=>(s.ring||[]).forEach(r=>all.push(...r)));if(all.length){map.fitBounds(L.latLngBounds(all),enquadra());desvia()}},30)}
+ SH.tudo=()=>{map.invalidateSize();const all=pts.concat(vx?[[vx[1],vx[2]]]:vv?[vv]:[]);t.Ss.forEach(s=>(s.ring||[]).forEach(r=>all.push(...r)));if(all.length){map.fitBounds(L.latLngBounds(all),enquadra());desvia()}};if(!SH.fixo)setTimeout(enquadraMp,30)}
 // O percurso com controle de hora: reproduzir, pausar e arrastar a régua. Cada caminhão anda pelos próprios pontos, na hora de cada um (trilha e ondeReplay).
 function repLimpa(R){R.T.forEach(x=>{if(x.mk){lay.removeLayer(x.mk);lay.removeLayer(x.ln);x.mk=x.ln=null}})}
 function repPara(){const R=REP;REP=null;if(!R)return;if(R.raf)cancelAnimationFrame(R.raf);clearTimeout(R.to);repLimpa(R)}
@@ -1279,8 +1344,8 @@ function reabre(){if(!gi('sheet').classList.contains('open')||!map||!D)return;co
 function fechaMapa(nav){const sh=gi('sheet');if(!sh.classList.contains('open'))return;repPara();if(map)map.closePopup();sh.classList.remove('open');document.body.classList.remove('q-mp-ab');const a=SH.foco;SH.foco=null;if(nav===true)return;window.scrollTo(0,SH.y||0);   // nav: a página vai trocar de tela (outra cidade, outro dia, sair), não há para onde devolver o foco
  try{if(a&&document.contains(a))a.focus({preventScroll:true})}catch(e){}}
 document.querySelectorAll('#vt button').forEach(b=>b.onclick=()=>irView(b.dataset.v));
-{const sh=gi('sheet'),tg=gi('shTg'),pos=m=>{sh.classList.toggle('min',m);tg.setAttribute('aria-expanded',String(!m));gi('shTgT').textContent=m?'Mostrar detalhes':'Ocultar detalhes'};let m0=false;try{m0=localStorage.getItem('tc_mapa_min')==='1'}catch(e){}pos(m0);tg.onclick=()=>{const m=!sh.classList.contains('min');pos(m);try{localStorage.setItem('tc_mapa_min',m?'1':'0')}catch(e){}}}   // celular: o painel de baixo do mapa é retrátil (lembra a escolha)
-gi('back').onclick=gi('backC').onclick=()=>fechaMapa();gi('temaR').onclick=()=>gi('tema').click();gi('zMais').onclick=()=>{if(map)map.zoomIn()};gi('zMenos').onclick=()=>{if(map)map.zoomOut()};gi('play').onclick=repToca;
+{const sh=gi('sheet'),tg=gi('shTg'),pos=m=>{sh.classList.toggle('min',m);tg.setAttribute('aria-expanded',String(!m));gi('shTgT').textContent=m?'Ver detalhes e GPS':'Fechar detalhes'};let m0=true;try{m0=localStorage.getItem('tc_mapa_det')!=='1'}catch(e){}pos(m0);tg.onclick=()=>{const m=!sh.classList.contains('min'),vi=map&&SH.mexeu?[map.getCenter(),map.getZoom()]:null;pos(m);try{localStorage.setItem('tc_mapa_det',m?'0':'1')}catch(e){}if(!LARGO.matches&&map)setTimeout(()=>{if(!vi)return enquadraMp();map.invalidateSize({pan:false});map.setView(vi[0],vi[1],{animate:false})},30)}}   // celular: os detalhes começam fechados, para o mapa ocupar a tela (lembra a escolha)
+gi('back').onclick=gi('backC').onclick=()=>fechaMapa();gi('zTudo').onclick=enquadraMp;gi('temaR').onclick=()=>gi('tema').click();gi('zMais').onclick=()=>{if(map)map.zoomIn()};gi('zMenos').onclick=()=>{if(map)map.zoomOut()};gi('play').onclick=repToca;
 gi('repR').addEventListener('input',e=>{if(!REP)return;repPausa();repPoe(+e.target.value)});
 try{new ResizeObserver(()=>{const h=gi('shP').offsetHeight;if(h)gi('shM').style.setProperty('--mp-rep',h+'px')}).observe(gi('shP'))}catch(e){}   // o crédito do mapa sobe conforme a altura real da barra do percurso (ela ganha uma linha quando a janela é estreita)
 gi('shC').addEventListener('click',e=>{const b=e.target.closest('button[data-l]');if(!b)return;const k=b.dataset.l,on=b.getAttribute('aria-pressed')!=='true',g=GL[k];b.setAttribute('aria-pressed',String(on));if(!/^v\d/.test(k))VIS[k]=on;if(!g)return;if(on){g.addTo(lay);if(k==='p')g.eachLayer(l=>l.bringToBack&&l.bringToBack())}else lay.removeLayer(g)});
@@ -1658,7 +1723,7 @@ document.getElementById('tema').onclick=()=>{const r=document.documentElement,es
 function temaTxt(){const r=document.documentElement,e0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.getElementById('temaT').textContent=e0?'Tema claro':'Tema escuro'}temaTxt();   // tema claro/escuro (sem escolha: o do aparelho)
 document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};document.getElementById('pw').oninput=e=>e.target.removeAttribute('aria-invalid');document.getElementById('usr').onkeydown=e=>{if(e.key==='Enter')document.getElementById('pw').focus()};
 const GPSt=' <span class="q-peq">pelo GPS</span>';   // horário que veio do rastreio (sem o apontamento do motorista)
-const VERSAO='2026-12-26.2';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-26.3';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(DIA||document.getElementById('rel')||document.getElementById('sheet').classList.contains('open'))return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO)location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
