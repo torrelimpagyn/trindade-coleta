@@ -1,0 +1,4 @@
+__pycache__/
+.pytest_cache/
+coletor/cache/
+tests/node_modules/
