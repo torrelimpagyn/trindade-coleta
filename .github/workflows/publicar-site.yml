@@ -1,0 +1,48 @@
+name: Publicar site
+
+# Publica as páginas (pasta docs) em poucos minutos quando alguma delas muda na main, ou pelo botão "Run workflow".
+# Os dados das cidades não passam por aqui: a coleta publica no ramo "dados" e as páginas leem de lá.
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**"]
+  workflow_dispatch:
+
+# Ações de terceiros fixadas pelo commit (SHA). O job só recebe as permissões de que precisa.
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-site
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: docs
+      # Até 3 tentativas: a publicação do GitHub às vezes falha sem motivo. O job só fica verde se uma delas publicou.
+      - name: Publicar (1ª tentativa)
+        id: pub1
+        continue-on-error: true
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      - name: Publicar (2ª tentativa)
+        id: pub2
+        if: steps.pub1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      - name: Publicar (3ª tentativa)
+        if: steps.pub2.outcome == 'failure'
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
