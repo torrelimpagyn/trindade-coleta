@@ -7,6 +7,8 @@ Variáveis de ambiente (cadastradas em Settings > Secrets and variables > Action
   LOG_DETALHADO (variável, opcional) = 1 -> log com detalhes de setores e caminhões (o log do GitHub é público)
   ALERTAS_URL, ALERTAS_CHAVE (opcionais) -> endereço e chave da planilha Google das tratativas dos alertas (vão
                                 criptografados com a senha do site no arquivo dos alertas; sem eles o painel pede no aparelho)
+  SUPABASE_URL (variável), TOKEN_COLETOR (opcionais) -> serviço de login: recebe as chaves de leitura de cada cidade
+                                e função; sem as duas, nada é enviado
 """
 import base64, datetime as dt, gzip, hashlib, hmac, json, math, os, re, subprocess, sys, tempfile, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -2937,6 +2939,50 @@ def usuarios():
     gravar_json({"v": 1, "u": {}}, USUARIOS_ARQ)
 
 
+ENVIO_ARQ = "chaves_enviadas.json"   # em CACHE (nunca publicado): resumo da última carga aceita e a hora
+ENVIO_SEG = 7200                     # a mesma carga é enviada de novo a cada 2 horas
+
+
+def chaves_do_site():
+    """Chaves de leitura que o serviço de login entrega a cada usuário, conforme as permissões dele: painel e alertas
+    das cidades, mais os alertas dos caminhões sem cidade ("_outras")."""
+    if not os.environ.get("SENHA_SITE"):
+        return []
+    return [{"cidade": c, "funcao": "painel", "senha": senha_cidade(c)} for c in CIDADES] \
+        + [{"cidade": c, "funcao": "alertas", "senha": senha_alertas(c)} for c in list(CIDADES) + ["_outras"]]
+
+
+def enviar_chaves():
+    """Envia as chaves de leitura à função "coletor" do serviço de login. Só envia de novo se algo mudou ou depois de
+    ENVIO_SEG. O log é público: em erro sai só o tipo do erro ou o código da resposta."""
+    url, token = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/"), (os.environ.get("TOKEN_COLETOR") or "").strip()
+    chaves = chaves_do_site() if url and token else []
+    if not chaves:
+        return
+    carga = {"chaves": chaves}
+    planilha = {"url": os.environ.get("ALERTAS_URL") or "", "chave": os.environ.get("ALERTAS_CHAVE") or ""}
+    if all(planilha.values()):
+        carga["tratativas"] = planilha
+    resumo = hashlib.sha256(json.dumps(carga, sort_keys=True).encode()).hexdigest()
+    arq = os.path.join(CACHE, ENVIO_ARQ)
+    try:
+        ult = json.load(open(arq))
+        if ult["h"] == resumo and time.time() - ult["t"] < ENVIO_SEG:
+            return
+    except Exception:   # primeira vez, ou registro que não dá para ler: envia
+        pass
+    try:
+        r = requests.post(url + "/functions/v1/coletor", json=carga, headers={"x-coletor-token": token}, timeout=10, allow_redirects=False)
+        j = r.json() if r.status_code == 200 else None
+        erro = None if isinstance(j, dict) and j.get("ok") is True else r.status_code
+    except Exception as e:
+        erro = type(e).__name__
+    if erro:
+        print("ERRO no envio das chaves (%s)" % erro)
+        return
+    gravar_json({"h": resumo, "t": time.time()}, arq)
+
+
 def alertas(s):
     """Arquivo dos alertas pendentes das últimas ALERTAS_HORAS horas para o painel de alertas (criptografado como os
     dados). Sem o nome do motorista. O alarme de ontem muda pouco: é consultado de novo a cada 30 minutos. Cada alarme
@@ -2992,7 +3038,15 @@ def alertas(s):
              "url": os.environ.get("ALERTAS_URL") or "", "chave": os.environ.get("ALERTAS_CHAVE") or "",
              "tipos": list(tipos), "veic": vl, "A": A, "locais": list(nomes)}
     criptografar(json.dumps(dados, separators=(",", ":"), ensure_ascii=False).encode(), ALERTAS_ARQ, True, senha=os.environ.get("SENHA_SITE"))
-    for slug in list(CIDADES) + ["_outras"]:   # logins: cada cidade no seu arquivo ("_outras": caminhão sem cidade, só a senha do site)
+    gravar_alertas_por_cidade(dados, A, vl, nomes)
+    print("alertas: %d nas últimas %d h · %d com local (%d localizados agora)" % (len(A), ALERTAS_HORAS, sum(1 for a in A if len(a) > 6 and a[6] is not None), novos))
+
+
+def gravar_alertas_por_cidade(dados, A, vl, nomes, pasta=None):
+    """Logins: os alertas de cada cidade no arquivo dela, com a chave própria dos alertas ("_outras": caminhão sem
+    cidade). O endereço e a chave da planilha das tratativas não vão nestes arquivos."""
+    pasta = pasta or os.path.join(AQUI, "..", "docs", "c")
+    for slug in list(CIDADES) + ["_outras"]:
         alvo = "" if slug == "_outras" else slug
         mv, ml, Ac = {}, {}, []
         for a in A:
@@ -3004,10 +3058,9 @@ def alertas(s):
                 b_[8] = ml.setdefault(b_[8], len(ml))
             Ac.append(b_)
         nl = list(nomes)
-        dc = dict(dados, veic=[vl[k] for k in mv], A=Ac, locais=[nl[k] for k in ml])
+        dc = dict(dados, veic=[vl[k] for k in mv], A=Ac, locais=[nl[k] for k in ml], url="", chave="")
         criptografar(json.dumps(dc, separators=(",", ":"), ensure_ascii=False).encode(),
-                     os.path.join(AQUI, "..", "docs", "c", slug, "alertas.enc.json"), True, senha=senha_cidade(slug))
-    print("alertas: %d nas últimas %d h · %d com local (%d localizados agora)" % (len(A), ALERTAS_HORAS, sum(1 for a in A if len(a) > 6 and a[6] is not None), novos))
+                     os.path.join(pasta, slug, "alertas.enc.json"), True, senha=senha_alertas(slug))
 
 
 MANUAL_ARQ = os.path.join(AQUI, "refazer_manual.json")   # pedidos da Torre de Controle para refazer dias (cidade e período)
@@ -3125,6 +3178,10 @@ def main():
         usuarios()
     except Exception as e:
         print("ERRO nos logins do site (%s)" % type(e).__name__)
+    try:
+        enviar_chaves()
+    except Exception as e:
+        print("ERRO no envio das chaves (%s)" % type(e).__name__)
     try:
         recriptografar(ORCAMENTO)
     except Exception as e:
@@ -3475,11 +3532,16 @@ def chave_de(senha, sal, it):
 
 def senha_cidade(slug, mestra=None):
     """Senha dos dados de uma cidade: HMAC-SHA256(senha do site, "tc-cidade|<cidade>") em base64. Quem tem a senha do site
-    abre tudo; quem tem login de usuário recebe só as senhas das cidades liberadas (arquivo c/usuarios.json)."""
+    abre tudo; quem tem login de usuário recebe do serviço de login só as chaves liberadas para ele (chaves_do_site)."""
     m = mestra if mestra is not None else os.environ.get("SENHA_SITE")
     if not m or not slug:
         return None
     return base64.urlsafe_b64encode(hmac.new(m.encode(), ("tc-cidade|" + slug).encode(), hashlib.sha256).digest()).decode().rstrip("=")
+
+
+def senha_alertas(slug):
+    """Chave própria do arquivo de alertas de uma cidade, diferente da chave do painel dela."""
+    return senha_cidade("alertas|" + slug)
 
 
 def senhas_abrir(slug=None):
