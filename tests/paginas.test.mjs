@@ -34,8 +34,15 @@ test('o domínio do e-mail interno é o mesmo no site e na função usuarios', (
   assert.equal(/const DOMINIO = '([^']+)'/.exec(ler('supabase/functions/usuarios/index.ts'))[1], SB.dominio);
 });
 
-test('Configurações não é item da barra de páginas', () => {
-  for (const p of PAGINAS) assert.equal((ler('docs/' + p).match(/class="q-nav-item"/g) || []).length, 4, p);
+test('a barra tem as mesmas cinco páginas em todas as telas, com Rotas na frente; Configurações não é item dela', () => {
+  for (const p of PAGINAS) {
+    const itens = [...ler('docs/' + p).matchAll(/<a class="q-nav-item"[^>]*href="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(itens, ['index.html?v=rotas', 'index.html?c=todas', 'index.html?v=hist', 'alertas.html', 'consulta.html'], p);
+  }
+});
+
+test('todas as telas pedem a mesma versão do base.css', () => {
+  assert.deepEqual([...new Set(PAGINAS.map(p => (ler('docs/' + p).match(/base\.css\?v=\d+/) || [])[0]))].length, 1);
 });
 
 test('as telas abertas conseguem ler o número da versão publicada', () => {
