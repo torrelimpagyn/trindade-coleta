@@ -2,11 +2,12 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: blob: https://server.arcgisonline.com https://unpkg.com/leaflet@1.9.4/; connect-src 'self' https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://geocode.arcgis.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: blob: https://server.arcgisonline.com https://unpkg.com/leaflet@1.9.4/; connect-src 'self' https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://kisffiiazvoreosivpjx.supabase.co https://geocode.arcgis.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Consulta de endereço</title>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
-<script src="acesso.js?v=1"></script>
+<script src="supabase-config.js?v=1"></script>
+<script src="acesso.js?v=2"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <link rel="stylesheet" href="base.css?v=1">
 <link rel="stylesheet" href="fontes.css?v=1" media="print" onload="this.media='all'">
@@ -226,6 +227,9 @@ const EPOCA = new Date(2026, 0, 1).getTime();
 let ULT = null, ULT_AT = '', ULT_ERR = '', DD = null;   // DD: o arquivo do painel inteiro (rotas de hoje e hora de sempre de cada rota)
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function carregarUlt(){
+  // login: confirma com o serviço (bloqueio, cidades e chaves novas), sem segurar a página por mais de 3 segundos; senha geral: responde na hora
+  const tinha = TC.acesso(), r = await (tinha ? Promise.race([TC.revalidar(), new Promise(f => setTimeout(f, 3000))]) : TC.revalidar());
+  if (!tinha && r === 'ok'){ location.reload(); return; }
   if (!TC.acesso() || !TC.pode(TC.acesso(), CX.s)){ ULT_ERR = 'senha'; return; }   // login sem esta cidade: a consulta funciona sem a última coleta
   try {
     let e; try { const r = await fetch(RAW + '?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) e = await r.json(); } catch (x) {}
@@ -246,7 +250,7 @@ function decodeGrid(g){
 }
 fetch(PRE + 'consulta_dados.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(() => null).then(d => {
   if (!d){ const r = document.querySelector('#res'); r.innerHTML = `<div class="q-aviso"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg><div class="warn">A consulta de endereços de ${CX.n} ainda está sendo preparada. Volte mais tarde.</div></div>`; document.body.classList.add('hasres'); document.querySelector('#conteudo').classList.add('q-c-sem-dados'); return; }
-  C = d; decodeGrid(C.grid); app(); carregarUlt().then(() => { if (window.__situacao) window.__situacao(); if (window.__ultimo) window.__ultimo(); }); });
+  C = d; decodeGrid(C.grid); app(); carregarUlt().then(() => { if (window.__situacao) window.__situacao(); if (window.__ultimo) window.__ultimo(); TC.vigiar(() => location.reload()); }); });
 /*QR:ini*/
 // ---------- regras novas: funções puras, sem tela e sem relógio (quem chama passa a hora)
 // Horas em minutos do dia. O dia da coleta vira às 04:00: a madrugada continua o dia anterior (01:00 = 1500).

@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://script.google.com https://script.googleusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://kisffiiazvoreosivpjx.supabase.co https://script.google.com https://script.googleusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff"><meta name="referrer" content="no-referrer">
 <title>Alertas da frota</title>
 <link rel="stylesheet" href="base.css?v=1">
@@ -170,9 +170,18 @@
 .q-al-row:is([data-on],[data-m]) .q-al-barra,.q-al-bt:hover .q-al-barra{background:var(--ln)}
 .q-al-barra span{height:5px;border-radius:3px;background:var(--ag)}
 .q-al-mapa{min-height:0}
+.q-al-app[data-ler] .q-al-row{grid-template-columns:minmax(0,1fr)}
+.q-al-app[data-ler] .q-al-bt{padding-left:16px}
+.q-al-app[data-ler] .q-al-cabec{padding-left:16px}
 }
+/* acesso que vê e não trata (data-ler): sem marcar, sem o painel de tratar; no celular a folha só mostra o alerta */
+.q-al-app[data-ler] :is(.q-al-ck,.q-al-lado,.q-al-sel,#bMulti){display:none}
+.q-al-folha[data-ler] :is(.q-al-grupo,.q-al-form-pe,.q-al-form>.q-rot){display:none}
+.q-al-folha[data-ler] .q-al-form{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.q-nav:has(>[hidden]){grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
 </style>
-<script src="acesso.js?v=1"></script>
+<script src="supabase-config.js?v=1"></script>
+<script src="acesso.js?v=2"></script>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo" id="topo">
@@ -184,8 +193,8 @@
 </header>
 <div class="q-barra" id="barra">
 <nav class="q-nav" aria-label="Páginas">
-<a class="q-nav-item" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
-<a class="q-nav-item" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
+<a class="q-nav-item" id="cidB" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
+<a class="q-nav-item" id="histB" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
 <a class="q-nav-item" href="alertas.html" aria-current="page"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas<span class="q-nav-n" id="navN" hidden></span></a>
 <a class="q-nav-item" href="consulta.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span class="q-nav-longo">Consulta de endereço</span><span class="q-nav-curto" aria-hidden="true">Endereço</span></a>
 </nav>
@@ -205,6 +214,7 @@
 <p class="q-sub q-al-entra-fora">Outras páginas: <a class="q-link q-link--alvo" href="index.html">Painel de Coleta</a> <a class="q-link q-link--alvo" href="consulta.html">Consulta de endereço</a></p>
 </div>
 </section>
+<section class="q-quadro" id="semAl" hidden><div class="q-vazio"><h1 class="q-h2">Seu login não inclui os alertas.</h1><p><a class="q-bt q-bt--pri q-bt--m" href="index.html">Ir para as cidades</a></p></div></section>
 <div class="q-al-app" id="app" hidden>
 <div class="q-aviso q-al-so-dados" id="aviso" hidden></div>
 <section class="q-al-cab">
@@ -254,7 +264,7 @@
 </main>
 <dialog class="q-al-jan q-al-folha" id="dTrat" aria-labelledby="tTit"></dialog>
 <dialog class="q-al-jan" id="dPlan" aria-labelledby="pTit"><div class="q-al-jan-m">
-<div><h2 class="q-h2 q-h2--g" id="pTit">Planilha do turno</h2><p class="q-sub">Gera um arquivo Excel com todos os alertas do período: os tratados (com a tratativa) e os que ficaram sem tratativa.</p></div>
+<div><h2 class="q-h2 q-h2--g" id="pTit">Planilha do turno</h2><p class="q-sub">Gera um arquivo Excel com todos os alertas do período<span id="pTxt">: os tratados (com a tratativa) e os que ficaram sem tratativa</span>.</p></div>
 <fieldset class="q-al-grupo"><legend class="q-al-leg">Período</legend><div id="pPer"></div></fieldset>
 <div class="q-al-datas" id="pCust" hidden><label class="q-rot">De<input class="q-campo" id="pDe" type="datetime-local"></label><label class="q-rot">Até<input class="q-campo" id="pAte" type="datetime-local"></label></div>
 <div class="q-al-msg" id="pMsg" role="status"></div>
@@ -286,7 +296,9 @@ const F=Object.assign({per:'turno',cid:'',crit:'',busca:'',agr:true,ord:'ant',ti
 // início do período mostrado: turno do dia 04h–16h, da noite 16h–04h
 function iniPer(){const a=new Date(),h=a.getHours(),d=new Date(a);d.setMinutes(0,0,0);if(F.per==='12')return Date.now()-12*3600e3;if(F.per==='30')return 0;
  if(h>=4&&h<16)d.setHours(4);else if(h>=16)d.setHours(16);else{d.setDate(d.getDate()-1);d.setHours(16)}return d.getTime()}
-const cfg=()=>{const c=ls.get('tc_alertas_cfg',{});return {url:(DADOS&&DADOS.url)||c.url||'',chave:(DADOS&&DADOS.chave)||c.chave||'',doServidor:!!(DADOS&&DADOS.url)}};
+// O que o acesso inclui (sem acesso, a tela é a de entrada). A ligação com a planilha das tratativas vem do login, do arquivo da senha geral ou deste aparelho.
+const VE=TC.podeFuncao('alertas'),TRATA=TC.podeFuncao('tratar'),SEMT='Este acesso não mostra quais alertas já foram tratados.';
+const cfg=()=>{if(!TRATA)return {url:'',chave:'',doServidor:false};const c=ls.get('tc_alertas_cfg',{}),s=(TC.acesso()||{}).trat||DADOS||{};return {url:s.url||c.url||'',chave:s.chave||c.chave||'',doServidor:!!s.url}};
 
 // detalhe do alerta em texto curto (o texto da INLOG vai inteiro para a planilha)
 function det(tipo,t){t=t||'';let m;
@@ -372,13 +384,13 @@ function render(){const fo=focoDe(),i0=iniPer(),agora=Date.now();OCC=ocorrencias
  $('fTipos').innerHTML=`<button type="button" class="q-filtro" data-t="" aria-pressed="${so===''}" title="Mostrar todos os tipos">Todos, ${base.length}</button>`+TP.map(t=>`<button type="button" class="q-filtro q-al-tp" data-t="${esc(t)}" data-off="${off.has(t)?1:0}" title="Clique para ${off.has(t)?'mostrar':'esconder'} este tipo" aria-label="${esc(t)}, ${tc[t]}, ${off.has(t)?'escondido':'na lista'}">${esc(t)}, ${tc[t]}</button>`).join('');
  const ts=$('fTipoSel');ts.innerHTML=`<option value="">Todos os tipos, ${base.length}</option>`+TP.map(t=>`<option value="${esc(t)}">${esc(t)}, ${tc[t]}</option>`).join('')+(so==='*'?'<option value="*">Alguns tipos (veja em Mais filtros)</option>':'');ts.value=so;
  VIS=ordena(filtra(PO));if(!VIS.some(o=>o.k===ATUAL))ATUAL=VIS.length?VIS[0].k:null;
- const hj=new Date();hj.setHours(0,0,0,0);const trHoje=[...TRAT.values(),...LOCAL.values()].filter(x=>x>=hj.getTime()).length;
+ const hj=new Date();hj.setHours(0,0,0,0);const lim=TC.acesso(),meus=lim&&!lim.m&&!lim.adm?new Set(AL.map(a=>a.id)):null,trHoje=[...TRAT,...LOCAL].filter(([id,x])=>x>=hj.getTime()&&(!meus||meus.has(id))).length;
  const crit=PO.filter(o=>o.crit).length,mais30=PO.filter(o=>agora-o.ini>30*60000).length,fora=OCC.length-PO.length;
  // título, resumo e números (os mesmos quatro de sempre: aguardando, críticas, mais de 30 min, tratados hoje)
  const velhos=PO.filter(o=>agora-o.ini>=3600e3).length,nAl=PO.reduce((a,o)=>a+o.n,0),noPer=AL.filter(a=>a.ms>=i0),trPer=noPer.filter(a=>tratado(a.id)).length,perTx=F.per==='12'?'nas últimas 12 horas':F.per==='30'?'nas últimas 30 horas':'neste turno';
  $('alTit').textContent=titulo(PO.length,velhos,F.agr);const nn=$('navN');nn.textContent=PO.length;nn.hidden=!PO.length;
- $('resumo').innerHTML=(F.agr&&nAl!==PO.length?`São ${nf(nAl)} alertas em ${nf(PO.length)} ${pl(PO.length,'ocorrência','ocorrências')}. `:'')+(noPer.length?`${pl(noPer.length,'Foi 1 alerta','Foram '+nf(noPer.length)+' alertas')} ${perTx} e ${nf(trPer)} já ${pl(trPer,'tem','têm')} tratativa.`:`Nenhum alerta ${perTx}.`)+(fora?` Há mais ${nf(fora)} de antes${F.per==='turno'?' do turno':''}: veja em Período.`:'')+' Tratar aqui não altera nada na INLOG.'+(PO.length?'<span class="q-al-cel"> Toque num alerta para tratar.</span>':'');
- $('kp').innerHTML=`<div><dd${crit?' class="q-al-ba"':''}>${nf(crit)}</dd><dt>${F.agr?pl(crit,'crítica','críticas'):pl(crit,'crítico','críticos')}</dt></div><div><dd${mais30?' class="q-al-wa"':''}>${nf(mais30)}</dd><dt>esperando há mais de 30 min</dt></div><div><dd${trHoje?' class="q-al-ok"':''}>${nf(trHoje)}</dd><dt>${pl(trHoje,'alerta tratado hoje','alertas tratados hoje')}</dt></div>`;
+ $('resumo').innerHTML=(F.agr&&nAl!==PO.length?`São ${nf(nAl)} alertas em ${nf(PO.length)} ${pl(PO.length,'ocorrência','ocorrências')}. `:'')+(noPer.length?`${pl(noPer.length,'Foi 1 alerta','Foram '+nf(noPer.length)+' alertas')} ${perTx}${TRATA?` e ${nf(trPer)} já ${pl(trPer,'tem','têm')} tratativa`:''}.`:`Nenhum alerta ${perTx}.`)+(fora?` Há mais ${nf(fora)} de antes${F.per==='turno'?' do turno':''}: veja em Período.`:'')+(TRATA?' Tratar aqui não altera nada na INLOG.':'')+(PO.length?`<span class="q-al-cel"> Toque num alerta para ${TRATA?'tratar':'ver os detalhes'}.</span>`:'');
+ $('kp').innerHTML=`<div><dd${crit?' class="q-al-ba"':''}>${nf(crit)}</dd><dt>${F.agr?pl(crit,'crítica','críticas'):pl(crit,'crítico','críticos')}</dt></div><div><dd${mais30?' class="q-al-wa"':''}>${nf(mais30)}</dd><dt>esperando há mais de 30 min</dt></div>`+(TRATA?`<div><dd${trHoje?' class="q-al-ok"':''}>${nf(trHoje)}</dd><dt>${pl(trHoje,'alerta tratado hoje','alertas tratados hoje')}</dt></div>`:'');
  // quem mais repete e alertas por hora (todos os alertas das últimas 12 horas, com ou sem tratativa)
  const RP=repete(AL,agora,12,3),rp=$('rep');rp.hidden=!RP.length;rp.innerHTML=RP.length?'<li class="q-al-rep-t">Quem mais repete nas últimas 12 horas</li>'+RP.map(x=>`<li>${esc(veicNome(x.ident))}, ${esc(CID[x.cid]||'Outras operações')}: <b class="q-forte">${nf(x.n)}</b></li>`).join(''):'';
  const PH=porHora(AL,agora,12),px=Math.min(5.5,92/Math.max(1,...PH.map(x=>x.n+x.c))),gf=$('graf');
@@ -404,12 +416,15 @@ function render(){const fo=focoDe(),i0=iniPer(),agora=Date.now();OCC=ocorrencias
  $('pe').hidden=!multi;tsb.disabled=!SEL.size;tsb.textContent=SEL.size?`Tratar ${SEL.size} ${F.agr?pl(SEL.size,'marcada','marcadas'):pl(SEL.size,'marcado','marcados')}`:'Toque nos alertas para marcar';
  if(fo){const e=document.querySelector(fo);if(e&&e!==document.activeElement)e.focus({preventScroll:true})}
  painel(PO.length);avisos()}
+const faltam=()=>((DADOS&&DADOS._FALTA)||[]).join(', ');
 function avisos(){const a=[],c=cfg();let bt='';
- if(!c.url||!c.chave){a.push('A planilha Google das tratativas ainda não está ligada: dá para ver os alertas, mas para tratar é preciso configurar em “Planilha Google”.');bt='<button type="button" class="q-bt q-aviso-acao" data-cfg>Planilha Google</button>'}
+ if(!TRATA)a.push(SEMT);
+ else if(!c.url||!c.chave){a.push('A planilha Google das tratativas ainda não está ligada: dá para ver os alertas, mas para tratar é preciso configurar em “Planilha Google”.');bt='<button type="button" class="q-bt q-aviso-acao" data-cfg>Planilha Google</button>'}
  else if(PLAN_OK===false)a.push('A planilha Google não respondeu na última conferência. As tratativas feitas neste aparelho continuam valendo; as de outros aparelhos aparecem quando ela voltar a responder.');
  if(DADOS&&Date.now()-DADOS.t>20*60000)a.push(`Os alertas foram atualizados pela última vez às ${esc(DADOS.at)}: a coleta da INLOG pode estar atrasada.`);
+ if(faltam())a.push(`Não deu para atualizar os alertas de ${esc(faltam())}: a fila pode estar incompleta. A página tenta de novo a cada minuto.`);
  const e=$('aviso'),h=a.length?ICO.av+'<div>'+a.join('<br>')+'</div>'+bt:'';e.hidden=!a.length;if(e.innerHTML!==h)e.innerHTML=h}
-function cab(){$('sub').innerHTML=DADOS?`${Date.now()-DADOS.t>20*60000?'<span class="q-nav-alerta">atrasado</span>':''}<span>Alertas da INLOG atualizados às ${esc(DADOS.at)} · tratativas conferidas ${ULT_PLAN?'às '+hhmm(ULT_PLAN):'—'}</span>`:'Carregando…'}
+function cab(){$('sub').innerHTML=DADOS?`${Date.now()-DADOS.t>20*60000?'<span class="q-nav-alerta">atrasado</span>':''}<span>Alertas da INLOG atualizados às ${esc(DADOS.at)}${TRATA?` · tratativas conferidas ${ULT_PLAN?'às '+hhmm(ULT_PLAN):'—'}`:''}</span>`:'Carregando…'}
 
 // eventos da fila (delegados)
 $('lista').addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;USU=true;e.target.checked?SEL.add(+k):SEL.delete(+k);render()});
@@ -456,14 +471,14 @@ function painel(pend){const L=alvo(),k=L.map(o=>o.k).join(','),usu=USU;USU=false
  $('tForm').hidden=!L.length;const nd=$('tNada');nd.hidden=!!L.length;
  if(!L.length){nd.innerHTML=pend?'<b class="q-forte">Nada com esses filtros</b><div class="q-c-in2">Mude a busca ou limpe os filtros para ver a fila.</div>':'<b class="q-forte">Tudo tratado</b><div class="q-c-in2">Os próximos alertas aparecem aqui sozinhos.</div>';if($('dTrat').open)$('dTrat').close();return}
  const n=L.reduce((a,o)=>a+o.n,0),tp={};L.forEach(o=>{tp[o.tipo]=(tp[o.tipo]||0)+1});
- $('tTit').textContent=L.length>1?`Tratar ${L.length} ${F.agr?'ocorrências':'alertas'}`:'Tratar alerta';
+ $('tTit').textContent=!TRATA?'Alerta':L.length>1?`Tratar ${L.length} ${F.agr?'ocorrências':'alertas'}`:'Tratar alerta';
  $('tRes').innerHTML=L.length===1?`<b class="q-forte">${esc(L[0].tipo)}</b>, ${esc(veicNome(L[0].ident))}${L[0].placa?' ('+esc(L[0].placa)+')':''}, ${esc(CID[L[0].cid]||'Outras operações')}.${L[0].det?' '+esc(L[0].det)+'.':''}<br>${localHtml(L[0])}`:`<b class="q-forte">${L.length} ${F.agr?'ocorrências':'alertas'}</b>${F.agr?` (${n} ${pl(n,'alerta','alertas')})`:''}: ${Object.entries(tp).map(([t,q])=>`${esc(t)}, ${q}`).join('; ')}.<br>A mesma tratativa vale para todos os marcados.`;
  ajuda()}
 // celular: abre a folha de tratar. Sem planilha ligada ela abre do mesmo jeito (placa, detalhe e mapa só existem nela);
 // o aviso fica embaixo do botão e é o "Registrar tratativa" que leva à ligação, como no painel do computador
 function abrirTrat(){if(!alvo().length||PC.matches)return;const d=$('dTrat');if(!d.open)d.showModal()}
 $('tCanc').onclick=()=>$('dTrat').close();
-$('tOk').onclick=async()=>{const c=cfg();if(!c.url||!c.chave){abrirCfg('Para tratar alertas, ligue antes a planilha Google das tratativas.');return}
+$('tOk').onclick=async()=>{if(!TRATA)return;const c=cfg();if(!c.url||!c.chave){abrirCfg('Para tratar alertas, ligue antes a planilha Google das tratativas.');return}
  EM_TRAT=alvo();if(!EM_TRAT.length)return;const acao=acaoMarcada(),pr=PROC,qm=quem.value.trim(),obs=$('tObs').value.trim();
  if(!acao||!pr||!qm){MSG={t:'e',x:!acao?'Escolha a ação tomada.':!pr?'Marque se o alerta procede.':'Informe quem tratou.'};ajuda();(!acao?document.querySelector('input[name=tAcao]'):!pr?document.querySelector('#tProc [data-proc]'):quem).focus();return}
  quem.value=qm;ls.set('tc_operador',qm);const agora=Date.now();
@@ -508,15 +523,18 @@ const iso=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${p2(d.getMonth()
 $('bPlan').onclick=()=>{const T=turnos();$('pPer').innerHTML=T.map((t,i)=>`<label class="q-al-op q-al-op--g"><input type="radio" class="q-caixa" name="pPer" value="${t[0]}"${i===0?' checked':''}><span>${esc(t[1])}${t[2]!=null?`<span class="q-peq"><br>${dh(t[2])} a ${dh(t[3])}</span>`:''}</span></label>`).join('');
  $('pDe').value=iso(T[0][2]);$('pAte').value=iso(Math.min(T[0][3],Date.now()));$('pCust').hidden=true;poe($('pMsg'),'','');
  document.querySelectorAll('input[name=pPer]').forEach(r=>r.onchange=()=>{$('pCust').hidden=r.value!=='cust'||!r.checked});$('dPlan').showModal()};
+// o app da planilha devolve as linhas de todas as cidades: o login limitado fica só com as dele
+const minhasLinhas=L=>{const g=TC.acesso();if(!g)return [];if(g.m||g.adm)return L;const nomes=Object.keys(CID).reduce((a,c)=>(a[CID[c]]=c,a),{});return L.filter(l=>TC.pode(g,nomes[l.cid]||'_outras'))};
 $('pCanc').onclick=()=>$('dPlan').close();
 $('pOk').onclick=async()=>{const m=$('pMsg'),v=(document.querySelector('input[name=pPer]:checked')||{}).value,t=turnos().find(x=>x[0]===v);let de,ate,nome;
  if(v==='cust'){de=new Date($('pDe').value).getTime();ate=new Date($('pAte').value).getTime();nome='periodo'}else{de=t[2];ate=t[3];nome=v==='hoje'?'dia':'turno'}
  if(!(de<ate)){poe(m,'e','Confira o período.');return}
- poe(m,'','Buscando as tratativas…');$('pOk').disabled=true;
+ poe(m,'',TRATA?'Buscando as tratativas…':'Gerando a planilha…');$('pOk').disabled=true;
  let linhas=[],semPlan=false;const c=cfg();
- if(c.url&&c.chave){try{linhas=(await gs({acao:'linhas',de,ate})).linhas||[]}catch(e){semPlan=true}}else semPlan=true;
+ if(c.url&&c.chave){try{linhas=minhasLinhas((await gs({acao:'linhas',de,ate})).linhas||[])}catch(e){semPlan=true}}else semPlan=true;
  try{const blob=planilha(de,ate,linhas,semPlan),a=document.createElement('a');a.href=URL.createObjectURL(blob);const d=new Date(de);a.download=`alertas-${nome}-${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}-${p2(d.getHours())}h.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
-  poe(m,semPlan?'e':'o',semPlan?'Planilha gerada SEM as tratativas: a planilha Google não respondeu. Gere de novo quando ela voltar.':'Planilha gerada.'+(Date.now()-de>((DADOS&&DADOS.horas)||30)*3600e3+600e3?' Os alertas sem tratativa só aparecem para as últimas 30 horas.':''))}
+  poe(m,!TRATA?'':semPlan?'e':'o',!TRATA?'Planilha gerada. '+SEMT:semPlan?'Planilha gerada SEM as tratativas: a planilha Google não respondeu. Gere de novo quando ela voltar.':'Planilha gerada.'+(Date.now()-de>((DADOS&&DADOS.horas)||30)*3600e3+600e3?' Os alertas sem tratativa só aparecem para as últimas 30 horas.':''));
+  if(faltam())poe(m,'e',m.textContent+' Pode faltar alerta de '+faltam()+': não deu para atualizar agora.')}
  catch(e){poe(m,'e','Erro ao gerar a planilha: '+(e.message||e))}
  $('pOk').disabled=false};
 function planilha(de,ate,linhas,semPlan){
@@ -534,7 +552,7 @@ function planilha(de,ate,linhas,semPlan){
   return [[nome,'Ocorrências','Alertas','Tratadas','Sem tratativa','Procedentes']].concat([...M.entries()].sort((a,b)=>b[1].t-a[1].t).map(([k,x])=>[k,x.t,x.n,x.ok,x.s,x.p]))};
  const Rt=res('Tipo de alerta',r=>r[6]),Rc=res('Cidade',r=>r[3]),Rq=res('Quem tratou',r=>r[0]==='Tratado'?r[14]:'(sem tratativa)');
  const tot=R.length,ok=R.filter(r=>r.row[0]==='Tratado').length,esp=R.filter(r=>r.row[0]==='Tratado').map(r=>r.row[13]),med=esp.length?Math.round(esp.reduce((a,b)=>a+b,0)/esp.length):'';
- const resumo=[['Planilha de alertas do turno',''],['Período',`${dh(de)} a ${dh(ate)}`],['Gerada em',dh(Date.now())],['Ocorrências',tot],['Tratadas',ok],['Sem tratativa',tot-ok],['Tempo médio até a tratativa (min)',med],semPlan?['Atenção','A planilha Google não respondeu: as tratativas não entraram.']:['',''],['','']].concat(Rt,[['']],Rc,[['']],Rq);
+ const resumo=[['Planilha de alertas do turno',''],['Período',`${dh(de)} a ${dh(ate)}`],['Gerada em',dh(Date.now())],['Ocorrências',tot],['Tratadas',ok],['Sem tratativa',tot-ok],['Tempo médio até a tratativa (min)',med],semPlan?['Atenção',TRATA?'A planilha Google não respondeu: as tratativas não entraram.':SEMT]:['',''],['','']].concat(Rt,[['']],Rc,[['']],Rq);
  return xlsx([{nome:'Alertas',rows,larg:[14,17,17,16,12,11,34,11,9,40,38,13,17,10,18,32,11,36,60,24],filtro:true},{nome:'Resumo',rows:resumo,larg:[40,14,12,12,14,13],cab:false}])}
 
 // arquivo .xlsx sem biblioteca: planilhas em XML dentro de um zip sem compressão
@@ -563,18 +581,26 @@ function xlsx(abas){const x=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g
 let ULT_IV='';
 async function baixa(arq){let e=null;try{const r=await fetch(BASE+arq+'?t='+Date.now(),{cache:'no-store'});if(r.ok)e=await r.json()}catch(x){}
  if(!e){const r=await fetch(arq+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('sem arquivo');e=await r.json()}return e}
-// Senha geral: o arquivo com todas as cidades. Login de usuário: o arquivo de cada cidade liberada para ele (c/<cidade>/alertas.enc.json).
+// Senha geral: o arquivo com todas as cidades. Login de usuário: o arquivo de cada cidade liberada para ele (c/<cidade>/alertas.enc.json) e, se liberado, o dos veículos sem cidade (c/_outras).
+const BONS=new Map();   // últimos dados que abriram de cada cidade: se uma falhar, os alertas dela continuam na fila e o aviso diz qual foi
 async function abrir(){const g=TC.acesso();
- if(g.m){const e=await baixa(ARQ);if(DADOS&&e.iv===ULT_IV)return DADOS;const d=await TC.abrir(e,'_todas');ULT_IV=e.iv;return d}
- let sem=0;const R=await Promise.all(Object.keys(CID).filter(c=>TC.pode(g,c)).map(async c=>{let e;try{e=await baixa('c/'+c+'/alertas.enc.json')}catch(x){return null}try{return await TC.abrir(e,c)}catch(x){sem++;return null}}));
+ if(g.m){const e=await baixa(ARQ);if(DADOS&&e.iv===ULT_IV)return Object.assign(DADOS,{_FALTA:[]});const d=await TC.abrir(e,'_todas');ULT_IV=e.iv;return d}
+ let sem=0;const cs=[...Object.keys(CID),'_outras'].filter(c=>TC.pode(g,c)),R=await Promise.all(cs.map(async c=>{let e;try{e=await baixa('c/'+c+'/alertas.enc.json')}catch(x){return null}try{return await TC.abrir(e,c,'alertas')}catch(x){sem++;return null}}));
  const ok=R.filter(Boolean);if(!ok.length){const x=new Error(sem?'sem acesso':'sem arquivo');if(sem)x.name='OperationError';throw x}
- const u=ok.reduce((a,d)=>d.t>a.t?d:a,ok[0]);return Object.assign({},u,{_AL:ok.flatMap(decodifica).sort((a,b)=>a.ms-b.ms)})}
+ const vale=c=>TC.pode(TC.acesso(),c);   // a permissão pode ter mudado durante a carga
+ const u=ok.reduce((a,d)=>d.t>a.t?d:a,ok[0]);cs.forEach((c,i)=>{if(R[i])BONS.set(c,R[i])});
+ return Object.assign({},u,{_AL:cs.flatMap((c,i)=>{if(R[i])return decodifica(R[i]);const d=vale(c)&&BONS.get(c);return d?decodifica(d).filter(a=>a.ms>=Date.now()-(d.horas||30)*3600e3):[]}).sort((a,b)=>a.ms-b.ms),_FALTA:cs.filter((c,i)=>!R[i]&&vale(c)).map(c=>CID[c]||'Outras operações')})}
 function senha(){return TC.acesso()}
 function esquecer(){TC.sair()}
-const tela=t=>{$('lock').hidden=t!=='lock';$('app').hidden=t!=='app';$('barra').hidden=t==='lock';$('topo').classList.toggle('q-topo--ent',t==='lock')};   // sem acesso, a barra de páginas some
-async function carregar(){const pw=senha();$('sair').hidden=!pw;if(!pw){tela('lock');$('sub').textContent='Acesso restrito';return}
+const tela=t=>{$('lock').hidden=t!=='lock';$('app').hidden=t!=='app';$('semAl').hidden=t!=='semAl';$('barra').hidden=t==='lock';$('topo').classList.toggle('q-topo--ent',t==='lock')};   // sem acesso, a barra de páginas some
+async function carregar(){const pw=senha();$('sair').hidden=!pw;if(!pw){if(DADOS){location.reload();return}tela('lock');$('sub').textContent='Acesso restrito';return}
+ if(!VE){tela('semAl');$('sub').textContent='';return}
  try{DADOS=await abrir();AL=DADOS._AL||decodifica(DADOS);tela('app');$('app').removeAttribute('data-sem');cab();render();if(!ULT_PLAN&&PLAN_OK!==false)conferePlanilha()}
- catch(e){if(e&&e.name==='OperationError'){esquecer();$('sair').hidden=true;tela('lock');$('err').className='q-erro';$('err').textContent='Usuário ou senha incorretos.';erroEnt();return}
+ catch(e){if(e&&e.name==='OperationError'){const r=await TC.revalidar();   // só sai daqui quem não tem mais acesso; com o login valendo, ou sem resposta do serviço, a pessoa continua dentro
+   if(r==='inativo'){location.reload();return}
+   if(r==='geral'){esquecer();$('sair').hidden=true;tela('lock');$('err').className='q-erro';$('err').textContent='Usuário ou senha incorretos.';erroEnt();return}
+   tela('app');$('app').toggleAttribute('data-sem',!DADOS);$('sub').textContent='Dados indisponíveis no momento.';if(!DADOS)$('lista').innerHTML='<div class="q-vazio">Dados indisponíveis no momento.</div>';return}
+  if(DADOS){DADOS._FALTA=['todas as cidades'];tela('app');cab();avisos();return}   // falha de rede: a fila que já estava na tela continua
   tela('app');$('app').toggleAttribute('data-sem',!DADOS);$('sub').textContent='Os alertas ainda não estão disponíveis. Volte em alguns minutos.';$('lista').innerHTML='<div class="q-vazio">Os alertas ainda não foram publicados pela coleta.</div>'}}
 $('go').onclick=async()=>{const i=$('pw'),v=i.value,er=$('err');if(!v)return;er.className='q-sub';er.textContent='Entrando…';try{await TC.entrar($('usr').value,v,$('lembra').checked);i.value='';location.reload()}catch(e){er.className='q-erro';er.textContent=e.message||'Usuário ou senha incorretos.';erroEnt()}};
 const erroEnt=()=>{const p=$('pw');p.setAttribute('aria-invalid','true');try{p.focus()}catch(e){}};   // erro na entrada: o foco volta ao campo da senha, que fica marcado até a pessoa digitar de novo
@@ -584,8 +610,19 @@ const temaEscuro=()=>{const r=document.documentElement;return r.dataset.theme?r.
 const temaRot=()=>{document.querySelector('#tema .q-topo-rot').textContent=temaEscuro()?'Tema claro':'Tema escuro'};
 $('tema').onclick=()=>{const r=document.documentElement,esc0=temaEscuro();r.dataset.theme=esc0?'light':'dark';try{localStorage.setItem('tc_tema',r.dataset.theme)}catch(e){}temaRot()};temaRot();
 const aberto=()=>$('dTrat').open||$('dPlan').open||$('dCfg').open||GRAV;
-setInterval(()=>{if(!aberto()&&!document.hidden&&DADOS)carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
+setInterval(()=>{if(!aberto()&&!document.hidden&&(DADOS||(senha()&&VE)))carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
 setInterval(()=>{if(!document.hidden&&DADOS)conferePlanilha()},45000);            // tratativas feitas em outros aparelhos
 setInterval(cab,30000);
-carregar();
+const VERSAO='2026-12-26.1';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
+setInterval(async()=>{if(aberto())return;
+ try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO&&!aberto())location.reload()}catch(e){}},600000);
+// abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
+if(senha()){$('cidB').hidden=!TC.podeFuncao('painel');$('histB').hidden=!TC.podeFuncao('hist');if(!TRATA){['app','dTrat'].forEach(i=>$(i).setAttribute('data-ler',''));$('bCfg').hidden=true;$('pTxt').hidden=true}}
+async function inicia(){let msg='';
+ if(!senha()){const r=await TC.revalidar();if(r==='ok'){location.reload();return}
+  msg=r==='offline'?'Serviço de login fora do ar. Tente de novo em alguns minutos.':TC.aviso()||''}
+ carregar();if(msg)$('err').textContent=msg}
+inicia();
+const refaz=r=>{if(GRAV&&r!=='inativo')setTimeout(refaz,1000,r);else location.reload()};   // o acesso terminou ou mudou: a página se refaz (uma tratativa sendo gravada termina antes)
+TC.vigiar(refaz);
 </script></body></html>

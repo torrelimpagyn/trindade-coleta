@@ -1,5 +1,5 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: blob: https://server.arcgisonline.com https://unpkg.com/leaflet@1.9.4/; connect-src 'self' data: blob: https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://server.arcgisonline.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/ https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/; img-src 'self' data: blob: https://server.arcgisonline.com https://unpkg.com/leaflet@1.9.4/; connect-src 'self' data: blob: https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://kisffiiazvoreosivpjx.supabase.co https://server.arcgisonline.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#ffffff">
 <title>Coleta · Hoje</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
@@ -28,6 +28,11 @@
 .q-main:focus{outline:0}
 /* No papel não existe barra de baixo: sem esta regra, o espaço dela (a folha A4 tem largura de celular) empurra uma página em branco no fim do relatório impresso. */
 @media print{.q-corpo{min-height:0;padding-bottom:0}}
+/* Barra de páginas com item escondido (função fora do acesso): os que sobram dividem a largura do celular. */
+.q-nav:has(>[hidden]){grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+/* Configurações (só administrador): botão no topo do computador; no celular, link no fim das cidades. */
+@media(max-width:1099.98px){.q-topo-acoes .q-topo-cfg{display:none}}
+@media(min-width:1100px){.q-cfg-l{display:none}}
 
 .q-ini-l{display:none}
 
@@ -693,7 +698,8 @@
 .q-mp-mapa--rep .leaflet-bottom{bottom:calc(var(--mp-rep,80px) + 34px)}
 }
 </style>
-<script src="acesso.js?v=1"></script>
+<script src="supabase-config.js?v=1"></script>
+<script src="acesso.js?v=2"></script>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo" id="topo">
@@ -702,6 +708,7 @@
 <div class="q-topo-cid"><span class="q-topo-nome" id="topoNome" aria-hidden="true"></span><span class="q-topo-leg" id="topoLeg"></span></div>
 <div class="q-topo-acoes">
 <a class="q-bt q-topo-bt q-topo-dia" id="diaCel" href="index.html?v=hist"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span class="q-topo-rot">Histórico e troca de dia</span></a>
+<a class="q-bt q-topo-bt q-topo-cfg" id="cfgB" href="config.html" hidden>Configurações</a>
 <button type="button" class="q-bt q-topo-bt" id="tema" title="Tema claro ou escuro (fica guardado neste aparelho)"><svg class="q-topo-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span class="q-topo-rot" id="temaT">Tema</span></button>
 <button type="button" class="q-bt q-topo-bt" id="sair" hidden title="Sair e apagar a senha deste aparelho">Sair</button>
 </div>
@@ -729,6 +736,7 @@
 <p class="q-sub q-ent-fora">Outras páginas: <a class="q-link q-link--alvo" id="consL" href="consulta.html">Consulta de endereço</a> <a class="q-link q-link--alvo" href="alertas.html">Alertas</a></p>
 </div>
 </div>
+<section class="q-quadro" id="semp" hidden><div class="q-vazio"><h1 class="q-h2">Seu acesso é ao painel de alertas.</h1><p><a class="q-bt q-bt--pri q-bt--m" href="alertas.html">Abrir os alertas</a></p></div></section>
 <div class="q-ini" id="home" hidden>
 <section class="q-ini-topo">
 <div class="q-ini-res" id="hsum"></div>
@@ -741,6 +749,7 @@
 <div class="q-quadro-pe q-legenda q-ini-legenda"><span class="q-st q-st--ex q-st--seta">Em execução, no horário</span><span class="q-st q-st--r q-st--seta">Em execução, vai passar do expediente</span><span class="q-st q-st--in">Incompleta, saiu do setor antes dos 95%</span><span class="q-st q-st--fi">Finalizada</span><span class="q-st q-st--ag">Aguardando saída, em vermelho se já passou da hora em que a rota costuma terminar</span><span class="q-st q-st--sem">Sem dados novos</span></div>
 </section>
 <p class="q-sub">Cada cidade mostra só o turno que está rodando agora (o que tem rotas em execução; sem nenhuma, o turno do horário). Percentual de cada rota como na tela da cidade.</p>
+<p class="q-cfg-l" id="cfgL" hidden><a class="q-link q-link--alvo" href="config.html">Configurações</a></p>
 </div>
 <div class="q-his" id="hist" hidden>
 <section class="q-his-cab"><div><h1 class="q-h1" id="histT">Histórico</h1><p class="q-sub"><span class="q-ini-l">Média do dia das rotas que saíram, da cidade mais baixa para a mais alta. Clique num dia para ver o resumo.</span><span class="q-ini-c">Cada quadrinho é um dia. Toque na cidade para abrir o mês.</span></p></div>
@@ -809,9 +818,11 @@
 <script>
 let D=null,DIA=null,IDX={},VIEW='col';let TURNO=null,OPEN=new Set(),FILT='all',ORD='acao';
 const CIDADES_TODAS=[{s:'trindade',n:'Trindade',p:'',c:1},{s:'anapolis',n:'Anápolis'},{s:'araguari',n:'Araguari'},{s:'ariquemes',n:'Ariquemes'},{s:'cidade-ocidental',n:'Cidade Ocidental'},{s:'jandira',n:'Jandira'},{s:'jatai',n:'Jataí'},{s:'luziania',n:'Luziânia'},{s:'pirenopolis',n:'Pirenópolis'},{s:'santa-vitoria',n:'Santa Vitória'},{s:'timoteo',n:'Timóteo'},{s:'valparaiso',n:'Valparaíso'}],CIDADES=TC.cidades(CIDADES_TODAS);   // só as cidades liberadas para o login
+// O que o acesso inclui. Sem acesso nenhum (tela de entrada) nada é escondido aqui. SOAL: o login não tem painel, só alertas; aí CIDADES pode vir vazia e CX fica sem cidade.
+const SOAL=!!TC.acesso()&&(!TC.podeFuncao('painel')||!CIDADES.length),TEMH=!TC.acesso()||TC.podeFuncao('hist');
 let CX=CIDADES[0];{let q=new URLSearchParams(location.search).get('c'),m=null;try{m=localStorage.getItem('tc_cid')}catch(e){}CX=CIDADES.find(c=>c.s===q)||CIDADES.find(c=>c.s===m)||CIDADES[0]}
-let HOME=(()=>{if(CIDADES.length<2)return false;const q=new URLSearchParams(location.search).get('c');return q==='todas'||(!q&&matchMedia('(min-width:1100px)').matches)})();   // página inicial com todas as cidades: abre sozinha no computador
-let HIST=new URLSearchParams(location.search).get('v')==='hist';   // tela do Histórico aberta (index.html?v=hist abre direto nela)
+let HOME=(()=>{if(SOAL||CIDADES.length<2)return false;const q=new URLSearchParams(location.search).get('c');return q==='todas'||(!q&&matchMedia('(min-width:1100px)').matches)})();   // página inicial com todas as cidades: abre sozinha no computador
+let HIST=!SOAL&&TEMH&&new URLSearchParams(location.search).get('v')==='hist';   // tela do Histórico aberta (index.html?v=hist abre direto nela)
 const PRE=()=>CX.p!=null?CX.p:'c/'+CX.s+'/';
 const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const nf=(v,d=0)=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -1449,23 +1460,29 @@ function rotulo(){const b=gi('diaBtn');if(!DIA){let n='Hoje',e='';if(D){const a=
 function avisoDia(){const pa=gi('past');pa.hidden=!DIA;if(!DIA){pa.innerHTML='';return}const [y,m,a]=DIA.split('-');pa.innerHTML=ICO_DIA+`<div>Você está vendo um dia anterior, ${a}/${m}/${y}. Os dados desse dia não mudam mais.</div><button type="button" class="q-bt q-aviso-acao" id="hojeB">Voltar a hoje</button>`}   // aviso de dia anterior, com a volta para hoje
 function botoes(){const L=comDados();rotulo();const i=DIA?L.indexOf(DIA):L.length;document.getElementById('prev').disabled=i<=0;document.getElementById('next').disabled=!DIA}
 document.getElementById('diaBtn').onclick=()=>irHist(CX.s,DIA);   // o botão do dia abre o Histórico (o calendário antigo, #cal, não é mais usado)
-async function irPara(d){if(HIST){HIST=false;endereco()}DIA=d||null;D=null;OPEN.clear();FILT='all';botoes();avisoDia();vazioCid('Carregando…');await carregar();botoes()}   // os dados do dia que estava na tela saem na hora, nas três abas
+async function irPara(d){if(!TEMH)return;if(HIST){HIST=false;endereco()}DIA=d||null;D=null;OPEN.clear();FILT='all';botoes();avisoDia();vazioCid('Carregando…');await carregar();botoes()}   // os dados do dia que estava na tela saem na hora, nas três abas
 document.getElementById('prev').onclick=()=>{const L=comDados(),i=DIA?L.indexOf(DIA):L.length;if(i>0)irPara(L[i-1])};
 document.getElementById('next').onclick=()=>{const L=comDados(),i=L.indexOf(DIA);irPara(i>=0&&i<L.length-1?L[i+1]:'')};
 function abrir(){const c=CX;return baixar(DIA?'hist/'+DIA+'.enc.json':'dados.enc.json').then(e=>TC.abrir(e,c.s))}   // arquivo da cidade aberto com a senha dela (acesso.js); a cidade é a de quando o pedido saiu
 function senha(){return TC.acesso()}
 function esquecer(){TC.sair()}
 let SEQ=0,FALHA=false;   // SEQ: número do último pedido de dados da cidade; FALHA: a última atualização não chegou e a tela mostra os dados de antes
-async function carregar(){fechaMapa(true);const pw=senha()&&CIDADES.length?senha():null;document.getElementById('sair').hidden=!pw;if(!pw){D=null;tela('lock');return}
+// Os dados não abriram com as chaves do acesso: confirma com o serviço de login. Devolve true quando a tela vai para a entrada
+// (senha geral que não abre mais, como sempre foi, ou login que terminou); com o login valendo, ou sem resposta do serviço, a pessoa continua dentro.
+async function semAcesso(){const r=await TC.revalidar();if(r==='geral')trancar('Usuário ou senha incorretos, ou dados indisponíveis.');else if(r==='inativo')location.reload();return r==='geral'||r==='inativo'}
+const INDISP='Dados indisponíveis no momento.';
+async function carregar(){if(SOAL&&senha()){document.getElementById('sair').hidden=false;tela('semp');return}
+ fechaMapa(true);const pw=senha()&&CIDADES.length?senha():null;document.getElementById('sair').hidden=!pw;
+ if(!pw){if(['home','hist','app'].some(i=>!gi(i).hidden)){location.reload();return}D=null;tela('lock');return}   // o acesso venceu com a tela aberta: a abertura confirma de novo e mostra a mensagem certa
  if(HIST)return carregarHist();if(HOME)return carregarHome(pw);
  const n=++SEQ,c=CX,dia=DIA,vale=()=>pedidoVale(n,SEQ,c.s,CX.s,dia,DIA)&&!HOME&&!HIST;tela('app');if(!D&&!/Carregando/.test(gi('list').textContent))vazioCid('Carregando…');
  try{const d=await abrir(pw);if(!vale())return;D=d;FALHA=false;HOK=true;render();if(!DIA)HOJE=D.dia;if(!Object.keys(IDX).length)indice();else botoes()}
- catch(e){if(!vale())return;const q=aoFalhar({dia,temD:!!D,senhaErrada:e.name==='OperationError'});
-  if(q==='sair'){trancar('Usuário ou senha incorretos, ou dados indisponíveis.');return}
+ catch(e){if(!vale())return;let q=aoFalhar({dia,temD:!!D,senhaErrada:e.name==='OperationError'}),msg=dia&&!(e.name==='OperationError'&&(senha()||{}).sb)?'Não há dados guardados desse dia.':'';
+  if(q==='sair'||!senha()){if(await semAcesso()||!vale())return;q=D?'manter':'aviso';msg=INDISP}
   if(q==='manter'){FALHA=true;cabecalho();botoes();return}   // a atualização falhou: a tela fica como estava e a barra avisa que os dados estão parados
-  D=null;gi('tit').textContent=CX.n;document.title='Coleta '+CX.n;gi('sub').textContent='';topoCid();avisoDia();vazioCid(DIA?'Não há dados guardados desse dia.':'Os dados desta cidade ainda não estão disponíveis. Volte em alguns minutos.');botoes()}}
+  D=null;gi('tit').textContent=CX.n;document.title='Coleta '+CX.n;gi('sub').textContent='';topoCid();avisoDia();vazioCid(msg||(DIA?INDISP:'Os dados desta cidade ainda não estão disponíveis. Volte em alguns minutos.'));botoes()}}
 // ------------------------------------------------ página inicial: todas as cidades (resumo de hoje por turno)
-const HD=new Map(),HE=new Map();let HP=new Set(),HCAR=false,HSEQ=0,HORD='acao';   // HD: dados de hoje de cada cidade; HE: cidades cuja última carga falhou; HP: cidades ainda baixando nesta rodada; HCAR: já tentou baixar todas; HSEQ: número da rodada; HORD: ordem da tabela
+const HD=new Map(),HE=new Map();let HSEMD=false,HP=new Set(),HCAR=false,HSEQ=0,HORD='acao';   // HD: dados de hoje de cada cidade; HE: cidades cuja última carga falhou; HP: cidades ainda baixando nesta rodada; HCAR: já tentou baixar todas; HSEQ: número da rodada; HORD: ordem da tabela; HSEMD: nenhuma cidade abriu, com o login valendo
 async function abrirCid(c,pw){const pre=c.p!=null?c.p:'c/'+c.s+'/';let e=null;try{const r=await fetch(BASE+pre+'dados.enc.json?t='+Date.now(),{cache:'no-store'});if(r.ok)e=await r.json()}catch(x){}
  if(!e)e=await(await fetch(pre+'dados.enc.json?t='+Date.now(),{cache:'no-store'})).json();
  return TC.abrir(e,c.s)}
@@ -1478,9 +1495,9 @@ function resumoCid(c,d){const D0=D,C0=CX,V0=DIA;D=d;CX=c;DIA=null;   // usa as m
 // ------------------------------------------------ casca: qual tela está aberta, barra de páginas e linha de situação
 const DSEM=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'],SEMC=['dom','seg','ter','qua','qui','sex','sáb'],LARGO=matchMedia('(min-width:1100px)');
 const p2=v=>String(v).padStart(2,'0'),dataTxt=d=>`${DSEM[d.getDay()]}, ${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()}`;
-function tela(t){const $=i=>document.getElementById(i);['lock','home','hist','app'].forEach(i=>{$(i).hidden=i!==t});   // uma tela por vez; na entrada a barra de páginas some
+function tela(t){const $=i=>document.getElementById(i);['lock','semp','home','hist','app'].forEach(i=>{$(i).hidden=i!==t});   // uma tela por vez; na entrada a barra de páginas some
  $('barra').hidden=t==='lock';$('topo').classList.toggle('q-topo--ent',t==='lock');$('topo').classList.toggle('q-topo--cid',t==='app');if(t!=='app')$('past').hidden=true;if(t==='lock')$('sub').textContent='';navega()}
-function navega(){const $=i=>document.getElementById(i),uma=navCidades(CIDADES.length)==='cidade',dest=uma?'index.html?c='+CX.s:'index.html?c=todas';
+function navega(){if(SOAL)return;const $=i=>document.getElementById(i),uma=navCidades(CIDADES.length)==='cidade',dest=uma?'index.html?c='+CX.s:'index.html?c=todas';
  ['homeB','logoB','voltaB'].forEach(i=>{$(i).href=dest});$('voltaB').hidden=uma;$('voltaC').href=dest;$('voltaC').hidden=uma;$('logoB').setAttribute('aria-label','Quebec Ambiental, '+(uma?CX.n:'todas as cidades'));
  $('cons').href=$('consL').href=HOME||HIST?'consulta.html':'consulta.html?c='+CX.s;$(HIST?'histB':'homeB').setAttribute('aria-current','page');$(HIST?'homeB':'histB').removeAttribute('aria-current')}
 function endereco(){const u=new URL(location.href);if(HIST)u.searchParams.set('v','hist');else{u.searchParams.delete('v');u.searchParams.set('c',HOME?'todas':CX.s)}history.replaceState(null,'',u)}
@@ -1488,11 +1505,11 @@ function sit(o){const s=textoSit(o);document.getElementById('sub').innerHTML=esc
 function topoCid(){let t='';if(D&&D.dia){const [y,m,a]=D.dia.split('-').map(Number);t=(DIA?WD[new Date(y,m-1,a).getDay()]:'Hoje')+', '+(a===1?'1º':a)+' de '+MESP[m-1]}document.getElementById('topoNome').textContent=CX.n;document.getElementById('topoLeg').textContent=t}
 function erroEnt(){const p=document.getElementById('pw');p.setAttribute('aria-invalid','true');try{p.focus()}catch(e){}}   // erro na entrada: o foco volta ao campo da senha, que fica marcado até a pessoa digitar de novo
 function trancar(msg){esquecer();D=null;document.getElementById('sair').hidden=true;tela('lock');const er=document.getElementById('err');er.classList.remove('q-ent-info');er.textContent=msg;if(msg)erroEnt()}   // o acesso guardado não abriu os dados: volta para a entrada
-function irCidade(slug,dia){HOME=false;HIST=false;window.scrollTo({top:0});CX=CIDADES.find(c=>c.s===slug)||CIDADES[0];try{localStorage.setItem('tc_cid',CX.s)}catch(e){}endereco();
+function irCidade(slug,dia){if(!TEMH)dia=null;HOME=false;HIST=false;window.scrollTo({top:0});CX=CIDADES.find(c=>c.s===slug)||CIDADES[0];try{localStorage.setItem('tc_cid',CX.s)}catch(e){}endereco();
  gi('cid').value='';D=null;DIA=dia||null;IDX=dia&&HIDX.get(CX.s)||{};HOJE=dia?iso(new Date()):null;TURNO=null;FILT='all';OPEN.clear();FALHA=false;
  topoCid();botoes();avisoDia();vazioCid('Carregando…');return carregar()}
 function irHome(){HOME=true;HIST=false;DIA=null;D=null;endereco();gi('cid').value='';window.scrollTo({top:0});carregar()}
-function irInicio(e){if(e)e.preventDefault();if(!senha())return;if(navCidades(CIDADES.length)==='todas')irHome();else irCidade(CX.s)}
+function irInicio(e){if(e)e.preventDefault();if(!senha()||SOAL)return;if(navCidades(CIDADES.length)==='todas')irHome();else irCidade(CX.s)}
 function abrirCidade(slug,t,rota){irCidade(slug);if(t)TURNO=t;if(rota)OPEN.add(rota)}
 ['homeB','logoB','voltaB'].forEach(i=>{document.getElementById(i).onclick=irInicio});
 document.getElementById('histB').onclick=e=>{e.preventDefault();irHist()};
@@ -1536,7 +1553,7 @@ function renderHome(re){const agora=new Date(),hg=document.getElementById('hgrid
  const A=listaAcoes(F,PARADO),V=F.filter(f=>f.rotas),tot={ag:0,ex:0,fi:0,in:0},car=F.filter(f=>f.car).length;let km=0,peso=0,sp=0,np=0,ue=null;
  V.forEach(f=>{km+=f.km;peso+=f.peso;f.rotas.forEach(r=>{tot[r.k]++;if(r.k!=='ag'){sp+=r.p;np++}if(f.vivo&&!(f.atr>PARADO)&&r.k==='ex'&&r.eta!=null&&(ue==null||r.eta>ue.eta))ue=r})});
  const nR=tot.ag+tot.ex+tot.fi+tot.in,nC=V.filter(f=>f.rotas.length).length,FX=[['','Aguardando',tot.ag],['ex','Em execução',tot.ex],['fi','Finalizadas',tot.fi],['in','Incompletas',tot.in]],pl=(n,a,b)=>n+' '+(n===1?a:b);
- document.getElementById('hsum').innerHTML=`<h1 class="q-h1">${car===F.length?'Todas as cidades':esc(tituloAcoes(A))}</h1><p class="q-sub q-ini-sub">${nR?`De ${pl(nR,'rota','rotas')} do turno de agora, em ${pl(nC,'cidade','cidades')}.`:car?'':'Nenhuma rota no turno de agora.'}${car?` Carregando ${car} de ${pl(F.length,'cidade','cidades')}…`:''}</p>
+ document.getElementById('hsum').innerHTML=`<h1 class="q-h1">${car===F.length?'Todas as cidades':esc(tituloAcoes(A))}</h1><p class="q-sub q-ini-sub">${HSEMD?INDISP:nR?`De ${pl(nR,'rota','rotas')} do turno de agora, em ${pl(nC,'cidade','cidades')}.`:car?'':'Nenhuma rota no turno de agora.'}${car?` Carregando ${car} de ${pl(F.length,'cidade','cidades')}…`:''}</p>
 <div class="q-fx" role="img" aria-label="${FX.map(x=>x[1]+': '+x[2]).join(', ')}">${FX.map(x=>`<span class="q-fx-p${x[0]?' q-fx-p--'+x[0]:''}" style="flex-grow:${x[2]}">${x[2]}</span>`).join('')}</div>
 <div class="q-legenda q-fx-leg">${FX.map(x=>`<span class="q-st${x[0]?' q-st--'+x[0]:''}">${x[1]}</span>`).join('')}</div>`;
  document.getElementById('acoes').innerHTML=A.length?A.map(acaoHtml).join(''):`<p class="q-ac-vz">${car?'Carregando…':'Nada pede ação agora. A lista mostra rota que passa do expediente, rota ainda na garagem depois da hora, cidade sem dados novos e rota incompleta.'}</p>`;
@@ -1552,17 +1569,17 @@ document.getElementById('hgrid').onclick=e=>{const a=e.target.closest('a[data-c]
 document.getElementById('acoes').onclick=e=>{const a=e.target.closest('a[data-c]');if(!a||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(a.dataset.c)abrirCidade(a.dataset.c,a.dataset.t,a.dataset.r);else document.getElementById('cidT').scrollIntoView()};
 document.getElementById('hord').onclick=e=>{const b=e.target.closest('[data-o]');if(!b)return;HORD=b.dataset.o;renderHome()};
 function carregarHome(pw){const n=++HSEQ,E=[];let falta=CIDADES.length;tela('home');HP=new Set(CIDADES.map(c=>c.s));renderHome();   // a tela aparece já, com o que houver; cada cidade entra quando chega
- CIDADES.forEach(c=>abrirCid(c,pw).then(d=>{if(n!==HSEQ)return;HD.set(c.s,d);HE.delete(c.s);HOK=true;const t=new Date();HULT=p2(t.getHours())+':'+p2(t.getMinutes())},e=>{if(n!==HSEQ)return;E.push(e);HE.set(c.s,e);if(e&&e.name==='OperationError')HD.delete(c.s)}).then(()=>{if(n!==HSEQ)return;HP.delete(c.s);falta--;
-  if(!falta){HCAR=true;if(HOME&&!HIST&&E.length===CIDADES.length&&E.some(e=>e&&e.name==='OperationError')){HD.clear();trancar('Usuário ou senha incorretos, ou dados indisponíveis.');return}}
+ CIDADES.forEach(c=>abrirCid(c,pw).then(d=>{if(n!==HSEQ)return;HSEMD=false;HD.set(c.s,d);HE.delete(c.s);HOK=true;const t=new Date();HULT=p2(t.getHours())+':'+p2(t.getMinutes())},e=>{if(n!==HSEQ)return;E.push(e);HE.set(c.s,e);if(e&&e.name==='OperationError')HD.delete(c.s)}).then(()=>{if(n!==HSEQ)return;HP.delete(c.s);falta--;
+  if(!falta){HCAR=true;if(HOME&&!HIST&&(E.length===CIDADES.length||!senha())&&E.some(e=>e&&e.name==='OperationError')){semAcesso().then(saiu=>{if(saiu){HD.clear();return}if(n!==HSEQ||!HOME||HIST)return;HSEMD=E.length===CIDADES.length;renderHome()});return}}
   if(HOME&&!HIST&&senha())renderHome()}))}
 
 // ------------------------------------------------ Histórico: a média de cada dia nas cidades do acesso (hist/index.json de cada uma)
 const HIDX=new Map();let HM=null,HSEL=null,HABR=null,HISEQ=0,HIP=new Set(),HOK=false;   // HOK: o acesso já foi conferido nesta página; HIDX: índice de cada cidade (null = não veio); HM: 1º dia do mês na tela; HSEL: {c,d} dia escolhido; HABR: cidade aberta no celular; HIP: índices ainda baixando
 function baixarIdx(c){const pre=c.p!=null?c.p:'c/'+c.s+'/';return fetch(BASE+pre+'hist/index.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('sem dados');return r.json()}).then(j=>j.dias||{})}
-function irHist(slug,dia){if(!senha())return;HIST=true;const k=dia||iso(new Date());HM=new Date(+k.slice(0,4),k.slice(5,7)-1,1);if(slug)HSEL={c:slug,d:k};HABR=slug||null;endereco();window.scrollTo({top:0});carregar()}
+function irHist(slug,dia){if(!senha()||SOAL||!TEMH)return;HIST=true;const k=dia||iso(new Date());HM=new Date(+k.slice(0,4),k.slice(5,7)-1,1);if(slug)HSEL={c:slug,d:k};HABR=slug||null;endereco();window.scrollTo({top:0});carregar()}
 function carregarHist(){const n=++HISEQ,t=new Date();tela('hist');if(!HM)HM=new Date(t.getFullYear(),t.getMonth(),1);HIP=new Set(CIDADES.map(c=>c.s));document.title='Coleta · Histórico';document.getElementById('sub').textContent=dataTxt(t);
  if(!HOK){document.getElementById('histT').textContent='Histórico';document.getElementById('mesN').textContent=MES[HM.getMonth()]+' de '+HM.getFullYear();document.getElementById('histG').innerHTML='<p class="q-sub">Carregando…</p>';document.getElementById('histR').hidden=true;   // confere o acesso com os dados de hoje de uma cidade; senha errada volta para a entrada, falta de internet não
-  abrirCid(CX,senha()).then(d=>{HOK=true;HD.set(CX.s,d)},e=>{if(e&&e.name==='OperationError')throw e}).then(()=>{if(n===HISEQ&&HIST)baixarHist(n)},()=>{if(n===HISEQ&&HIST)trancar('Usuário ou senha incorretos, ou dados indisponíveis.')});return}
+  abrirCid(CX,senha()).then(d=>{HOK=true;HD.set(CX.s,d)},e=>{if(e&&e.name==='OperationError')throw e}).then(()=>{if(n===HISEQ&&HIST)baixarHist(n)},async()=>{if(n===HISEQ&&HIST&&!await semAcesso()&&n===HISEQ&&HIST)baixarHist(n)});return}
  baixarHist(n)}
 function baixarHist(n){renderHist();
  CIDADES.forEach(c=>baixarIdx(c).then(d=>{HIDX.set(c.s,d)},()=>{if(!HIDX.get(c.s))HIDX.set(c.s,null)}).then(()=>{if(n!==HISEQ)return;HIP.delete(c.s);if(HIST)renderHist()}))}
@@ -1622,9 +1639,16 @@ document.getElementById('tema').onclick=()=>{const r=document.documentElement,es
 function temaTxt(){const r=document.documentElement,e0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.getElementById('temaT').textContent=e0?'Tema claro':'Tema escuro'}temaTxt();   // tema claro/escuro (sem escolha: o do aparelho)
 document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};document.getElementById('pw').oninput=e=>e.target.removeAttribute('aria-invalid');document.getElementById('usr').onkeydown=e=>{if(e.key==='Enter')document.getElementById('pw').focus()};
 const GPSt=' <span class="q-peq">pelo GPS</span>';   // horário que veio do rastreio (sem o apontamento do motorista)
-const VERSAO='2026-12-25.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-26.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(DIA||document.getElementById('rel')||document.getElementById('sheet').classList.contains('open'))return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO)location.reload()}catch(e){}},600000);
-cidades();carregar();setInterval(()=>{if(HIST){if(HOK&&senha())baixarHist(HISEQ)}else if(!DIA&&!HOME)indice()},900000);   // a cada 15 min: dias novos da cidade aberta ou, com o Histórico aberto, de todas as cidades (sem apagar o que está na tela)
+// abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
+{const g=TC.acesso(),some=(i,s)=>{gi(i).hidden=s},adm=!!g&&!!g.sb&&TC.podeFuncao('adm');some('homeB',SOAL);some('histB',SOAL||!TEMH);some('diaCel',!TEMH);some('alB',!!g&&!TC.podeFuncao('alertas'));some('cfgB',!adm);some('cfgL',!adm);if(!TEMH)document.querySelector('.q-cid-dias').hidden=true}
+async function inicia(){let msg='';
+ if(!senha()){gi('sub').textContent='Conferindo o acesso…';const r=await TC.revalidar();if(r==='ok'){location.reload();return}   // recarrega: a lista de cidades é montada na abertura
+  msg=r==='offline'?'Serviço de login fora do ar. Tente de novo em alguns minutos.':TC.aviso()||''}
+ if(!SOAL)cidades();carregar();if(msg)gi('err').textContent=msg}
+inicia();TC.vigiar(()=>location.reload());   // o acesso terminou ou mudou: a página se refaz com o que vale agora
+setInterval(()=>{if(SOAL)return;if(HIST){if(HOK&&senha())baixarHist(HISEQ)}else if(!DIA&&!HOME)indice()},900000);   // a cada 15 min: dias novos da cidade aberta ou, com o Histórico aberto, de todas as cidades (sem apagar o que está na tela)
 setInterval(()=>{if(deveAtualizar({home:HOME,hist:HIST,dia:DIA,acesso:!!senha(),mapa:document.getElementById('sheet').classList.contains('open'),rel:!!document.getElementById('rel')}))carregar()},120000);
 </script></body></html>

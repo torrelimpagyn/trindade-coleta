@@ -1,0 +1,78 @@
+/* Configurações: só o que o base.css não tem, sempre com o prefixo q-cf-. Celular primeiro; o computador vem no @media de 1100 px. */
+.q-main:focus{outline:0}
+.q-cf{display:flex;flex-direction:column;gap:16px}
+.q-cf>*{min-width:0}
+.q-cf-cab{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 24px}
+.q-cf-cab .q-sub{margin-top:4px}
+.q-cf-acoes{display:flex;flex-wrap:wrap;gap:10px;flex:1 1 300px}
+.q-cf-acoes .q-bt{flex:1 1 auto}
+.q-cf-abas{border-bottom:1px solid var(--ln)}
+.q-cf-n{overflow-wrap:anywhere}
+
+/* listas: no celular cada linha vira um bloco, com o nome da coluna antes do valor */
+.q-cf-tab thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.q-cf-tab,.q-cf-tab tbody{display:block}
+.q-cf-tab tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 14px;border-bottom:1px solid var(--ln)}
+.q-cf-tab tbody tr:last-child{border-bottom:0}
+.q-tab.q-cf-tab tbody td{grid-column:1/-1;height:auto;padding:0;border:0}
+.q-cf-tab td[data-r]::before{content:attr(data-r) ": ";color:var(--in2)}
+.q-tab.q-cf-tab tbody .q-cf-c1{grid-column:1;align-self:center;font-weight:600;overflow-wrap:anywhere}
+.q-tab.q-cf-tab tbody .q-cf-ed{grid-column:2;grid-row:1}
+
+/* janelas */
+.q-cf-jan{width:calc(100% - 24px);max-width:460px;max-height:calc(100% - 24px);padding:0;border:0;border-radius:10px;background:var(--sf);color:var(--ink);overflow-y:auto}
+.q-cf-jan::backdrop{background:rgba(18,20,15,.55)}
+.q-cf-form{display:flex;flex-direction:column;gap:16px;padding:18px 18px 20px}
+.q-cf-form>*{min-width:0}
+.q-cf-form h2{overflow-wrap:anywhere}
+.q-cf-form .q-sub{margin-top:4px}
+.q-cf-p{margin:0;overflow-wrap:anywhere}
+.q-cf-jan-topo{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.q-cf-x{flex:none;margin-right:-8px;color:var(--ink)}
+.q-cf-dupla{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}
+.q-cf-grupo{position:relative;min-width:0;margin:0;padding:0;border:0}
+.q-cf-leg{padding:0;font-weight:600;line-height:30px}
+.q-cf-leg--bt{line-height:44px}
+.q-cf-todas{position:absolute;right:-12px;top:-44px}
+.q-cf-caixas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:0 12px}
+.q-cf-caixas--cid{grid-template-columns:repeat(auto-fill,minmax(min(148px,100%),1fr))}
+.q-cf-caixas .q-marcar{gap:10px;line-height:1.2}
+.q-marcar:has(:disabled){color:var(--in2);cursor:default}
+.q-cf-grupo>.q-ajuda{margin-top:0}
+.q-cf-adm{margin-bottom:6px}
+#fMud:empty{display:none}
+.q-cf-conta{display:flex;flex-direction:column;gap:10px;padding-top:14px;border-top:1px solid var(--ln)}
+.q-cf-bts{display:flex;flex-wrap:wrap;gap:10px}
+.q-cf-bts--pe{justify-content:flex-end}
+.q-bt.q-cf-perigo{border-color:var(--ba);color:var(--ba)}
+.q-campo[readonly]{background-color:var(--tr);color:var(--in2)}
+/* os botões de salvar ficam presos no pé da janela: não é preciso rolar para achar */
+.q-cf-jan--g{scroll-padding-bottom:100px}
+.q-cf-pe{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;margin:0 -18px -20px;padding:12px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--ln);background:var(--sf)}
+.q-cf-nova{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.q-cf-senha{flex:1 1 230px;min-width:0;padding:11px 14px;border:1px solid var(--ag);border-radius:6px;background:var(--bg);font:600 20px/1.3 Consolas,'Courier New',monospace;overflow-wrap:anywhere;user-select:all}
+@media(max-width:1099.98px){
+.q-cf-jan--g{width:100%;max-width:100%;height:100%;max-height:100%;border-radius:0}
+.q-cf-jan--g>.q-cf-form{min-height:100%}
+.q-cf-jan--g .q-cf-pe{margin-top:auto}
+.q-cf-pe .q-bt{flex:1}
+}
+@media(min-width:1100px){
+.q-cf{gap:20px}
+.q-cf-acoes{flex:none}
+.q-cf-abas{justify-content:flex-start}
+.q-cf-tab{display:table}
+.q-cf-tab thead{position:static;width:auto;height:auto;clip-path:none;overflow:visible}
+.q-cf-tab tbody{display:table-row-group}
+.q-cf-tab tbody tr{display:table-row}
+.q-cf-tab tbody tr:last-child td{border-bottom:0}
+.q-tab.q-cf-tab tbody td{height:54px;padding:8px 16px 8px 0;border-bottom:1px solid var(--ln)}
+.q-tab.q-cf-tab tbody td:first-child{padding-left:20px}
+.q-tab.q-cf-tab tbody td:last-child{padding-right:20px}
+.q-cf-tab td[data-r]::before{content:none}
+.q-cf-ed{width:1%;text-align:right}
+.q-cf-fix{white-space:nowrap}
+.q-cf-jan--g{max-width:680px}
+.q-cf-form{padding:22px 26px 24px}
+.q-cf-pe{margin:0 -26px -24px;padding:14px 26px 16px}
+}

@@ -1,0 +1,83 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://kisffiiazvoreosivpjx.supabase.co; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>Configurações</title>
+<link rel="stylesheet" href="base.css?v=1">
+<link rel="stylesheet" href="config.css?v=1">
+<script src="supabase-config.js?v=1"></script>
+<script src="acesso.js?v=2"></script>
+<script src="config.js?v=1"></script>
+<link rel="stylesheet" href="fontes.css?v=1">
+</head><body class="q-corpo">
+<a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="q-topo" id="topo">
+<a class="q-logo" href="index.html?c=todas" aria-label="Quebec Ambiental, todas as cidades"></a>
+<div class="q-topo-acoes">
+<button type="button" class="q-bt q-topo-bt" id="tema" title="Tema claro ou escuro (fica guardado neste aparelho)"><svg class="q-topo-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span class="q-topo-rot">Tema</span></button>
+<button type="button" class="q-bt q-topo-bt" id="sair" hidden title="Sair e apagar o acesso deste aparelho">Sair</button>
+</div>
+</header>
+<div class="q-barra" id="barra">
+<nav class="q-nav" aria-label="Páginas">
+<a class="q-nav-item" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
+<a class="q-nav-item" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
+<a class="q-nav-item" href="alertas.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas</a>
+<a class="q-nav-item" href="consulta.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span class="q-nav-longo">Consulta de endereço</span><span class="q-nav-curto" aria-hidden="true">Endereço</span></a>
+</nav>
+<div class="q-nav-sit" id="sub" role="status">Conferindo o acesso…</div>
+</div>
+<main class="q-main" id="conteudo" tabindex="-1">
+<section class="q-quadro" id="restrita" hidden><div class="q-vazio"><h1 class="q-h2">Área restrita a administradores</h1><p id="restT" hidden></p><p><a class="q-bt q-bt--pri q-bt--m" href="index.html?c=todas">Voltar para o painel</a></p></div></section>
+<div class="q-cf" id="cf" hidden>
+<section class="q-cf-cab"><div><h1 class="q-h1">Configurações</h1><p class="q-sub">Logins do painel: quem entra, quais cidades vê e o que pode usar.</p></div>
+<div class="q-cf-acoes"><button type="button" class="q-bt q-bt--m" id="bExp">Exportar usuários</button><button type="button" class="q-bt q-bt--pri q-bt--m" id="bNovo">+ Novo usuário</button></div></section>
+<div class="q-aviso"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg><div>Nesta etapa, crie logins só para quem já usa a senha geral. “Tratar alertas” ainda vale para todas as cidades.</div></div>
+<div class="q-aviso" id="msg" role="status" hidden></div>
+<div class="q-abas q-cf-abas" role="tablist" aria-label="Partes das Configurações"><button type="button" class="q-aba" role="tab" id="aUsu" aria-controls="vUsu" aria-selected="true">Usuários</button><button type="button" class="q-aba" role="tab" id="aReg" aria-controls="vReg" aria-selected="false">Registro de alterações</button></div>
+<section class="q-quadro" id="vUsu" role="tabpanel" aria-labelledby="aUsu"><div id="lista"></div></section>
+<section class="q-quadro" id="vReg" role="tabpanel" aria-labelledby="aReg" hidden><div id="reg"></div></section>
+</div>
+</main>
+
+<dialog class="q-cf-jan q-cf-jan--g" id="dForm" aria-labelledby="fTit"><form class="q-cf-form" id="fForm" novalidate>
+<div class="q-cf-jan-topo"><h2 class="q-h2 q-h2--g" id="fTit">Novo usuário</h2><button type="button" class="q-bt q-bt--ico q-bt--disc q-cf-x" data-fecha aria-label="Fechar"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="q-cf-dupla">
+<label class="q-rot q-rot--g">Nome<input class="q-campo q-campo--g" id="fNome" type="text" maxlength="80" autocomplete="off"></label>
+<label class="q-rot q-rot--g">Usuário<input class="q-campo q-campo--g" id="fUsu" type="text" maxlength="80" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="fUsuA"><span class="q-ajuda" id="fUsuA"></span></label>
+</div>
+<fieldset class="q-cf-grupo"><legend class="q-cf-leg">Funções</legend><p class="q-ajuda q-cf-adm" id="fAdmF" hidden>Administrador: vê todas as cidades e usa todas as funções.</p><div class="q-cf-caixas" id="fFun"></div></fieldset>
+<fieldset class="q-cf-grupo"><legend class="q-cf-leg q-cf-leg--bt">Cidades</legend><button type="button" class="q-bt q-bt--disc q-cf-todas" id="fTodas">Marcar todas</button><div class="q-cf-caixas q-cf-caixas--cid" id="fCid"></div></fieldset>
+<fieldset class="q-cf-grupo"><legend class="q-so">Administração</legend><label class="q-marcar"><input class="q-caixa" type="checkbox" id="fAdm" aria-describedby="fAdmA">Administrador</label><span class="q-ajuda" id="fAdmA"></span></fieldset>
+<label class="q-rot q-rot--g" id="fSenL">Senha<input class="q-campo q-campo--g" id="fSen" type="text" maxlength="72" autocomplete="off" autocapitalize="none" spellcheck="false"><span class="q-ajuda">Opcional. Em branco, o sistema gera a senha. Digitada, precisa de 10 caracteres ou mais.</span></label>
+<section class="q-cf-conta" id="fConta" aria-labelledby="fContaT"><h3 class="q-h3" id="fContaT">Acesso deste login</h3><p class="q-sub" id="fMud" role="status"></p><div class="q-cf-bts"><button type="button" class="q-bt q-bt--m" id="bSenha">Nova senha</button><button type="button" class="q-bt q-bt--m" id="bBloq">Bloquear</button><button type="button" class="q-bt q-bt--m q-cf-perigo" id="bExc">Excluir</button></div><p class="q-sub" id="fEu" hidden>Este é o seu login: outro administrador é quem pode bloquear, excluir ou tirar você da administração.</p></section>
+<div class="q-cf-pe"><p class="q-erro" id="fErr" role="alert"></p><div class="q-cf-bts q-cf-bts--pe"><button type="button" class="q-bt q-bt--m" data-fecha>Cancelar</button><button type="submit" class="q-bt q-bt--pri q-bt--m" id="fOk">Salvar</button></div></div>
+</form></dialog>
+
+<dialog class="q-cf-jan" id="dTroca" aria-labelledby="tTit"><form class="q-cf-form" id="fTroca" novalidate>
+<div><h2 class="q-h2 q-h2--g" id="tTit">Nova senha</h2><p class="q-sub" id="tTxt"></p></div>
+<label class="q-rot q-rot--g">Senha<input class="q-campo q-campo--g" id="tSen" type="text" maxlength="72" autocomplete="off" autocapitalize="none" spellcheck="false"><span class="q-ajuda">Opcional. Em branco, o sistema gera a senha. Digitada, precisa de 10 caracteres ou mais.</span></label>
+<p class="q-erro" id="tErr" role="alert"></p>
+<div class="q-cf-bts q-cf-bts--pe"><button type="button" class="q-bt q-bt--m" data-fecha>Cancelar</button><button type="submit" class="q-bt q-bt--pri q-bt--m">Trocar a senha</button></div>
+</form></dialog>
+
+<dialog class="q-cf-jan" id="dConf" aria-labelledby="cTit" aria-describedby="cTxt"><form class="q-cf-form" id="fConf" novalidate>
+<h2 class="q-h2 q-h2--g" id="cTit"></h2><p class="q-cf-p" id="cTxt"></p>
+<p class="q-erro" id="cErr" role="alert"></p>
+<div class="q-cf-bts q-cf-bts--pe"><button type="button" class="q-bt q-bt--m" data-fecha autofocus>Cancelar</button><button type="submit" class="q-bt q-bt--m q-cf-perigo" id="cOk"></button></div>
+</form></dialog>
+
+<dialog class="q-cf-jan" id="dNova" aria-labelledby="nTit"><div class="q-cf-form">
+<div><h2 class="q-h2 q-h2--g" id="nTit"></h2><p class="q-sub">Usuário: <b class="q-forte" id="nUsu"></b></p></div>
+<div class="q-cf-nova"><output class="q-cf-senha q-foco" id="nSen" tabindex="0"></output><button type="button" class="q-bt q-bt--m" id="nCop">Copiar</button></div>
+<div class="q-aviso"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg><div>Anote agora: esta senha não será mostrada de novo.<span id="nMais"></span></div></div>
+<button type="button" class="q-bt q-bt--pri q-bt--m q-bt--cheio" id="nOk">Já anotei</button>
+</div></dialog>
+
+<dialog class="q-cf-jan" id="dSenha" aria-labelledby="sTit"><form class="q-cf-form" id="fSenha" novalidate>
+<div><h2 class="q-h2 q-h2--g" id="sTit">Confirme sua senha para continuar</h2><p class="q-sub">Para mexer em usuários, a sua senha precisa ter sido digitada nos últimos 30 minutos.</p></div>
+<label class="q-rot q-rot--g">Seu usuário<input class="q-campo q-campo--g" id="sUsu" type="text" autocomplete="username" readonly></label>
+<label class="q-rot q-rot--g">Sua senha<input class="q-campo q-campo--g" id="sSen" type="password" autocomplete="current-password" aria-describedby="sErr"></label>
+<p class="q-erro" id="sErr" role="alert"></p>
+<div class="q-cf-bts q-cf-bts--pe"><button type="button" class="q-bt q-bt--m" data-fecha>Cancelar</button><button type="submit" class="q-bt q-bt--pri q-bt--m">Continuar</button></div>
+</form></dialog>
+</body></html>
