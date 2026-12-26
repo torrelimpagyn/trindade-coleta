@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "description": "Dependência só de teste: PGlite (Postgres dentro do Node) para tests/sql.test.mjs",
+  "scripts": {"test": "node --test"},
+  "devDependencies": {"@electric-sql/pglite": "^0.3.0"}
+}
