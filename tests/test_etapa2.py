@@ -556,7 +556,7 @@ def test_ciclo_completo_com_supabase_fora_execucoes_seguidas_e_volta(mundo, monk
         for arq in [pasta(s)[:-5] + "dados.enc.json", "c/%s/ruas.enc.json" % s, "c/%s/conclusao.enc.json" % s] + [
                 pasta(s) + d + ".enc.json" for d in mundo.indice(s)]:
             assert mundo.abre(arq, chave("painel", s, HOJE), HOJE) is None
-        assert mundo.abre("c/%s/ruas.enc.json" % s, chave("painel", s, FORTE))["ruas"]["Rua 1|Centro"] == 5
+        assert mundo.abre("c/%s/ruas.enc.json" % s, chave("painel", s, FORTE))["ruas"]["Rua 1|Centro"] == (65 if s == "ariquemes" else 5)   # Ariquemes: 1 h a mais, uma vez só (hora de Brasília)
         assert ha(150) in mundo.abre("c/%s/conclusao.enc.json" % s, chave("hist", s, FORTE))["d"]
     assert "c/alertas.enc.json" not in mundo.ramo
     ultimas = [x for x in capsys.readouterr().out.splitlines() if x.startswith("senha nova")]
