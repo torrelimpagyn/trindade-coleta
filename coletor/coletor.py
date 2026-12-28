@@ -57,15 +57,16 @@ VERSAO_HIST = 17        # sobe quando o histórico ganha campos novos (dias anti
 # 16: "não programado" revisto (turno de qualquer linha do setor na grade e dias da semana do nome): últimos 7 dias refeitos
 # 15: macros dos setores corrigidas na INLOG em 10/12/2026 (Torre de Controle): os últimos 30 dias de todas as cidades são
 # refeitos com a rota atual e o percentual relido da INLOG
-REFAZ_DIAS = {v: 7 for v in range(1, 17)}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
+REFAZ_DIAS = {v: 7 for v in range(1, 18)}   # 14: trechos de passagem da rota no mapa; GPS da madrugada não entra como apoio   # versão antiga -> só os últimos N dias são refeitos (13: percentual só nos trechos de coleta; GPS de outro turno não entra no setor)
 # Setor que a operação roda em outro turno que o do cadastro da INLOG. Araguari 4001 (SEG/TER): está como DIURNO na INLOG,
 # mas sai a partir das 16h25 junto com as rotas da noite (definido pela Torre de Controle em 18/11/2026).
 TURNO_FIXO = {"araguari": {"4001": "NOTURNO"}}
 # Turno da INLOG que a operação da cidade conta como outro. Anápolis: os setores marcados INTEGRAL na INLOG rodam à noite
 # (saem por volta das 19h e vão até a madrugada, como os noturnos): entram no turno noturno (Torre de Controle, 03/12/2026).
 TURNO_CIDADE = {"anapolis": {"INTEGRAL": "NOTURNO"}}
-REV_CIDADE = {"araguari": 1, "pirenopolis": 1, "timoteo": 2}   # sobe quando muda algo só de uma cidade: os últimos 7 dias dela são refeitos
+REV_CIDADE = {"araguari": 1, "ariquemes": 1, "pirenopolis": 1, "timoteo": 2}   # sobe quando muda algo só de uma cidade: os últimos 7 dias dela são refeitos
 # (pirenopolis e timoteo: dias marcados vazios em 01/12 pela coleta que ainda usava o usuário antigo da INLOG)
+# (ariquemes: horas passadas para o horário de Brasília em 28/12; os dias mais antigos ficam com o processo de fundo)
 
 
 def turno_cidade(t):
@@ -154,6 +155,83 @@ def usar_cidade(slug):
     RAW_DADOS = "https://raw.githubusercontent.com/{repo}/dados/" + raiz + "dados.enc.json"
 
 
+FUSO_CIDADE = {"ariquemes": ZoneInfo("America/Porto_Velho")}   # a INLOG dá as horas dela no relógio de lá, como se fossem as de Brasília
+# Em cada resposta, onde está a hora no relógio da cidade ("": no próprio item). DataHoraFinalizacao e DataHoraInsercao são do
+# servidor da INLOG, já em Brasília. A grade é uma só para todas as cidades: ver grade_em_brasilia.
+HORAS_CIDADE = {"CarregarRotaCompleta": {"": ("DataHoraInicio", "DataHoraFim"), "RastreamentoHistorico": ("DataHoraCompleta",),
+                                         "SetoresColeta": ("DataHoraInicio", "DataHoraFim"), "PontosParada": ("DataHoraInicio", "DataHoraFim")},
+                "BuscarPassagens": {"Historico": ("DataHora",)}, "CarregarHistoricoVeiculoPorData": {"": ("DataHora",)},
+                "CarregarAtividadesSetor": {"": ("DataHora",)}}
+
+
+def fuso_cidade():
+    return FUSO_CIDADE.get((CID or {}).get("slug"))
+
+
+def em_brasilia(t):
+    """Hora (sem fuso) do relógio da cidade atual no horário de Brasília."""
+    return t.replace(tzinfo=fuso_cidade()).astimezone(TZ).replace(tzinfo=None)
+
+
+def horas_em_brasilia(url, j):
+    """Passa para o horário de Brasília as horas de uma resposta que acabou de chegar da INLOG (uma vez só: quem lê do _RESP já
+    recebe corrigida). O painel inteiro trabalha em Brasília; sem isso, a rota de Ariquemes parecia parada há uma hora."""
+    onde = HORAS_CIDADE.get(url.split("?")[0].rsplit("/", 1)[-1]) if fuso_cidade() else None
+    for c in j if onde and isinstance(j, list) else []:
+        for lista, campos in onde.items():
+            itens = (c.get(lista) if lista else [c]) if isinstance(c, dict) else None
+            for x in itens if isinstance(itens, list) else []:
+                for k in campos if isinstance(x, dict) else ():
+                    try:
+                        t = dt.datetime.fromisoformat(x[k][:19])
+                        if t.year > 2000:   # 0001-01-01: sem hora
+                            x[k] = em_brasilia(t).isoformat() + x[k][19:]
+                    except (KeyError, TypeError, ValueError):   # sem a hora: fica como veio
+                        pass
+    return j
+
+
+def grade_em_brasilia(x):
+    """Linha da grade com o início e o último sinal ("28/12 14:45") no horário de Brasília. A grade que a INLOG mandou não muda."""
+    if not fuso_cidade():
+        return x
+    x = dict(x)
+    for k in ("DisplayDataInicioAtividade", "DisplayUltimoPeriodico"):
+        try:
+            x[k] = em_brasilia(dt.datetime.strptime("%d/%s" % (dt.datetime.now(TZ).year, x[k].strip()), "%Y/%d/%m %H:%M")).strftime("%d/%m %H:%M")
+        except (KeyError, AttributeError, ValueError):
+            pass
+    return x
+
+
+EM_BRASILIA = 17.005   # dia do histórico em versão maior que esta já tem as horas em Brasília
+
+
+def desvio_fuso():
+    """Minutos que faltam ao relógio da cidade para o de Brasília (0 nas cidades do mesmo horário)."""
+    return int((em_brasilia(EPOCA) - EPOCA).total_seconds() // 60) if fuso_cidade() else 0
+
+
+def na_hora_da_cidade(v):
+    """Dia guardado antes da correção, ainda no relógio da cidade (v: versão dele)."""
+    return bool(fuso_cidade()) and float(v or 0) < EM_BRASILIA
+
+
+def desistir(v):
+    """O dia guardado não pôde ser refeito agora e fica como está. Leva a versão atual, para não ser tentado sempre; o que está no
+    relógio da cidade fica na versão dele, e volta para a fila depois de 6 horas (pode_refazer)."""
+    if na_hora_da_cidade(v.get("v")):
+        v["tf"] = int(time.time())
+    else:
+        v["v"] = versao()
+
+
+def marca_fuso():
+    """Entra no nome do que fica em CACHE com hora: o que foi guardado antes da correção, na hora da cidade, não é lido como se
+    fosse de Brasília."""
+    return "-brasilia" if fuso_cidade() else ""
+
+
 PARALELO = [8]   # consultas simultâneas à INLOG (o processo de fundo usa menos, para não disputar com a coleta)
 
 
@@ -172,7 +250,7 @@ def buscar_varios(s, urls, n=None, timeout=90):
         _CONS["n"] += 1
         try:
             r = s.get(u, timeout=timeout, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
-            j = r.json()
+            j = horas_em_brasilia(u, r.json())
             _CONS["f"] += r.status_code >= 400   # erro com texto válido: fica guardado, e pegar_json não pede de novo
             return u, j
         except Exception:
@@ -309,7 +387,7 @@ def pegar_json(s, url):
     _CONS["f"] += 1   # vale como falha até a resposta abrir
     r = s.get(url, timeout=90, headers={"X-Requested-With": "XMLHttpRequest", "Accept": "application/json"})
     try:
-        j = r.json()
+        j = horas_em_brasilia(url, r.json())
         if "CarregarGridPorData" in url:   # a grade do dia traz todas as cidades: baixa uma vez só
             _RESP[url] = j
         _CONS["f"] -= r.status_code < 400
@@ -1196,11 +1274,12 @@ def ler_ruas(arq, url, nomes, esperas=(0,)):
             r.raise_for_status()
             e = r.json()
         d = json.loads(decifrar(e, senhas_abrir())[0]); ult = d.get("ruas")
+        soma = 0 if d.get("hb") else desvio_fuso()   # hb: datas já em Brasília
         if isinstance(ult, dict):   # base: cada data está com o nome da sua rua
-            return [ult.get(x, 0) for x in nomes], True
+            return [ult[x] + soma if ult.get(x) else 0 for x in nomes], True
         # painel: as datas estão na ordem da lista com que ele foi feito; se ela mudou, seriam as datas de outras ruas
         serve = isinstance(ult, list) and len(ult) == len(nomes) and d.get("lista", versao_ruas(nomes)) == versao_ruas(nomes)
-        return (ult if serve else None), True
+        return ([v + soma if v else v for v in ult] if serve else None), True
     except Exception as ex:
         print("datas das ruas: falhou (%s)" % type(ex).__name__)
         return None, False
@@ -1256,7 +1335,7 @@ def historico_ruas(s, dia, gps_hoje):
                 print("histórico das ruas: dia", d, "falhou:", ex)
     marcar(ult, cel, gps_hoje)
     if leu:
-        criptografar(json.dumps({"ruas": {x: v for x, v in zip(nomes, ult) if v}}, separators=(",", ":")).encode(), arq_ruas(), True)
+        criptografar(json.dumps(dict({"ruas": {x: v for x, v in zip(nomes, ult) if v}}, **({"hb": 1} if fuso_cidade() else {})), separators=(",", ":")).encode(), arq_ruas(), True)
     print("ruas com coleta registrada:", sum(1 for v in ult if v), "de", n)
     return ult, versao_ruas(nomes)
 
@@ -1537,7 +1616,7 @@ def garagem_hist(s, setores, gar, dia, at):
     gmt = lambda t: t.replace(tzinfo=TZ).astimezone(dt.timezone.utc).strftime("%Y-%m-%d%%20%H:%M:%S")
     per, buscar = {}, []
     for cv, (a, b) in jan.items():
-        k = "%s|%s|gar|%s" % (CID["slug"], dia, cv)
+        k = "%s|%s|gar|%s" % (CID["slug"] + marca_fuso(), dia, cv)
         g = GPSX.get(k)
         if hoje and g and time.time() - g["t"] < 900 and g["a"] <= a.isoformat() and g["b"] >= b.isoformat()[:13]:
             per[cv] = [(dt.datetime.fromisoformat(x), dt.datetime.fromisoformat(y) if y else None) for x, y in g["per"]]
@@ -1640,7 +1719,7 @@ def montar(s, dia, cad, at):
     gar = tuple(cad["garagem"]) if cad.get("garagem") else None
     ater0 = tuple(cad["aterro"]) if cad.get("aterro") else None
     grid = pegar_json(s, GRID.format(d=dia))
-    linhas = [x for x in grid["Data"]["Data"] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
+    linhas = [grade_em_brasilia(x) for x in grid["Data"]["Data"] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
     idv = lambda v: re.sub(r"[^0-9A-Z]", "", norm(v))
     frota = {idv(x.get(k)) for x in linhas for k in ("Veiculo", "Placa") if x.get(k)}   # caminhões da cidade (só eles entram pelo GPS)
     # A INLOG repete o mesmo setor em várias linhas (uma por viagem/veículo, ou uma "ATIVO" e outra "AGUARDANDO").
@@ -1682,7 +1761,8 @@ def montar(s, dia, cad, at):
         for y in pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]:
             if da_cidade(y.get("MacroSetor")):
                 frota.update(idv(y.get(k)) for k in ("Veiculo", "Placa") if y.get(k))
-            if da_cidade(y.get("MacroSetor"), y.get("Setor")) and (y.get("DisplayDataInicioAtividade") or "").startswith(ddmm):
+            y = grade_em_brasilia(y) if da_cidade(y.get("MacroSetor"), y.get("Setor")) else {}
+            if (y.get("DisplayDataInicioAtividade") or "").startswith(ddmm):
                 emprestado[codigo(y.get("Setor"))] = y
     except SystemExit:
         pass
@@ -1963,7 +2043,7 @@ def montar(s, dia, cad, at):
     hoje, fila, pulou = at != "final", [], []
     for o, dia_o in pend:
         u = urls_passagens(o, dia_o, MAX_CAIXAS)
-        k = "%s|%s|%s" % (CID["slug"], dia_o, o["s"])
+        k = "%s|%s|%s" % (CID["slug"] + marca_fuso(), dia_o, o["s"])
         if not u:
             pulou.append(o["s"] + ":sem rota")
             continue
@@ -1998,7 +2078,7 @@ def montar(s, dia, cad, at):
         if not trv_o or not o.get("lin") or not o.get("ring") or o["sit"] == "GPS":
             continue
         parado = hoje and o["sit"] != "ATIVO" and (agora_ - max(p[0] for tr in trv_o.values() for p in tr)).total_seconds() > 10800
-        k = "%s|%s|%s|ap2" % (CID["slug"], dia, o["s"])   # "ap2": o que foi guardado pela regra antiga (GPS do dia inteiro) não vale mais
+        k = "%s|%s|%s|ap2" % (CID["slug"] + marca_fuso(), dia, o["s"])   # "ap2": o que foi guardado pela regra antiga (GPS do dia inteiro) não vale mais
         if hoje and k in GPSX and (parado or time.time() - GPSX[k]["t"] < 540):   # confere cada setor no máximo a cada 10 min (encerrado há 3 h: vale o último)
             des = lambda L: [(dt.datetime.fromisoformat(a), (b, c), e) for a, b, c, e in L]
             ach = [(x[0], des(x[1]), (dt.datetime.fromisoformat(x[2][0]), dt.datetime.fromisoformat(x[2][1])), des(x[3]), len(x) > 4 and x[4]) for x in GPSX[k]["a"]]
@@ -2094,7 +2174,7 @@ def apontamentos(s, linhas, final, estrito=False, todos=False):
     caminhões do setor). Dia fechado: consulta todos os setores realizados (a macro pode ter sido editada depois).
     Hoje: os já executados na INLOG e (todos=True) as linhas que a coleta mandou (setores que já voltaram à garagem
     pelo GPS); fica guardado, e quem ainda não tem o FIM SETOR é consultado de novo a cada 30 min."""
-    arq = os.path.join(CACHE, "apontamentos.json")
+    arq = os.path.join(CACHE, "apontamentos%s.json" % marca_fuso())
     try:
         memo = {} if final else json.load(open(arq))
     except Exception:
@@ -2103,7 +2183,7 @@ def apontamentos(s, linhas, final, estrito=False, todos=False):
             and (final or todos or (x.get("Situacao") or "").strip() == "EXECUTADO")]
     falta = sorted({c for _, c in alvo if c not in memo or (not final and "cg" not in memo[c])})
     if not final:   # ao vivo não pode atrasar o ciclo: lote pequeno, sem repetir na hora a consulta que falhou
-        arq_f = os.path.join(CACHE, "apontamentos_falhas.json")
+        arq_f = os.path.join(CACHE, "apontamentos_falhas%s.json" % marca_fuso())
         try:
             falhas = json.load(open(arq_f))
         except Exception:
@@ -2124,6 +2204,7 @@ def apontamentos(s, linhas, final, estrito=False, todos=False):
         except Exception:
             pass
     if estrito and any(c not in memo for c in falta):
+        _CONS["f"] += 1   # o dia já fechado não é trocado por um sem os apontamentos
         raise RuntimeError("apontamentos incompletos")   # alguma consulta falhou: o dia fica para outra vez
     out = {}
     for cod, c in alvo:
@@ -2149,7 +2230,7 @@ def pesagens(s, linhas, teto=None):
     balança) e a grade só traz a soma. Devolve {setor: [[hora, kg, caminhão], ...]} dos setores pesados. Cada setor
     realizado é consultado uma vez para cada peso da grade (fica em cache). Com teto: se faltarem mais consultas que
     isso, não consulta nada e devolve None (fica para a próxima execução)."""
-    arq = os.path.join(CACHE, "pesagens.json")
+    arq = os.path.join(CACHE, "pesagens%s.json" % marca_fuso())
     try:
         memo = json.load(open(arq))
     except Exception:
@@ -2169,6 +2250,7 @@ def pesagens(s, linhas, teto=None):
         j = _RESP.pop(u, None)
         _PES["n"] += 1
         if not isinstance(j, list):
+            _CONS["f"] += 1   # nem por um sem o peso de cada viagem
             continue
         L = []
         for a in j:
@@ -2624,7 +2706,11 @@ def media_conclusao(C, dia):
     for d, sets in C.get("d", {}).items():
         if not (lim <= d < dia) or dt.date.fromisoformat(d).weekday() != sem:
             continue
+        soma = desvio_fuso() if na_hora_da_cidade(str(C.get("dv", {}).get(d) or 0).split("|")[0]) else 0   # dia que ainda não foi refeito
         for cod, (h, p) in sets.items():
+            if soma:
+                m = (int(h[:2]) * 60 + int(h[3:5]) + soma) % 1440
+                h = "%02d:%02d" % (m // 60, m % 60)
             por.setdefault(cod, []).append((m24(h), p))
     out = {}
     for cod, L in por.items():
@@ -2812,6 +2898,8 @@ def hoje_cidade(s, dia, agora):
     if CID.get("ruas") or os.path.exists(arq_consulta()):
         try:
             dados["ruas"], dados["lista"] = historico_ruas(s, dia, gps_dia)
+            if fuso_cidade():
+                dados["hb"] = 1
         except SystemExit:
             raise
         except Exception as e:   # a consulta de ruas nunca derruba o painel
@@ -2825,7 +2913,7 @@ def proximo_dia_antigo(idx, dia, feitos):
     for k in range(1, CID.get("dias_busca", DIAS_BUSCA) + 1):
         d = (dt.date.fromisoformat(dia) - dt.timedelta(days=k)).isoformat()
         v = idx["dias"].get(d)
-        if isinstance(v, dict) and time.time() - v.get("tg", 0) < 1800:   # consulta sem resposta: nova tentativa em meia hora ou mais
+        if isinstance(v, dict) and (time.time() - v.get("tg", 0) < 1800 or na_hora_da_cidade(v.get("v")) and not pode_refazer(v)):   # consulta sem resposta: nova tentativa em meia hora ou mais
             continue
         if isinstance(v, dict) and v.get("s") in ("vazio", "final") and (v.get("v", 1) >= versao() or k > REFAZ_DIAS.get(int(v.get("v", 1)), 10 ** 6)) \
                 and not (v.get("e") and not v.get("re") and k <= 10):   # versões antigas são refeitas; dia que falhou: mais uma tentativa
@@ -2891,9 +2979,6 @@ def cidade_dos_caminhoes():
                 return slug
         return ""
     return cid
-
-
-FUSO_CIDADE = {"ariquemes": ZoneInfo("America/Porto_Velho")}   # a INLOG dá a hora do alarme no relógio da cidade, como se fosse a de Brasília
 
 
 def hora_do_alarme(ms, slug):
@@ -3527,7 +3612,7 @@ def main():
                 fora, t0 = _CONS["f"], time.time()
                 dd, _ = montar(s, d, cad_cidade(), "final")
                 sem = not any(x["sit"] != "AGUARDANDO" or x["pct"] for x in dd["S"])
-                if sem and tinha and _CONS["f"] > fora:   # a rota ou o GPS de algum setor ficou sem resposta: não dá para dizer que o dia não teve coleta
+                if tinha and _CONS["f"] > fora and (sem or situacao(ant) == "final"):   # a rota ou o GPS de algum setor ficou sem resposta: não dá para dizer que o dia não teve coleta, e o já fechado está mais completo
                     ant["tg"] = int(time.time() + max(0, 10 * (time.time() - t0) - 1800))   # tentativa demorada (consultas presas): a próxima só depois de dez vezes esse tempo
                     raise RuntimeError("a INLOG não respondeu todas as consultas do dia")
                 if sem and tem_coleta(ant):
@@ -3547,7 +3632,8 @@ def main():
                     if d < ontem:   # ontem é tentado o dia todo; os de antes, na terceira falha, fecham com o que têm (e são refeitos se o percentual mudar na INLOG)
                         ant["t"] = t
                         if t >= 3:
-                            ant["s"], ant["v"] = "final" if tem_coleta(ant) else "vazio", versao()
+                            ant["s"] = "final" if tem_coleta(ant) else "vazio"
+                            desistir(ant)
                             ant.pop("t")
                             ant.pop("tg", None)
                 else:
@@ -3598,7 +3684,7 @@ def esperar_coleta(fim):
 
 def precisa_refazer(v):
     return isinstance(v, dict) and v.get("s") in ("final", "vazio", "parcial", "erro") and v.get("v", 0) < versao() \
-        and not (v.get("s") == "erro" and v.get("t", 0) >= 5)
+        and not (na_hora_da_cidade(v.get("v")) and not pode_refazer(v)) and not (v.get("s") == "erro" and v.get("t", 0) >= 5)
 
 
 def pode_refazer(v):
@@ -3623,7 +3709,7 @@ def dias_complemento(idx, dia):
     antigo. Os de versão anterior ganham os apontamentos quando forem refeitos."""
     ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
     return [d for d in sorted(idx["dias"], reverse=True) if d <= ontem and isinstance(idx["dias"][d], dict)
-            and idx["dias"][d].get("s") == "final" and (idx["dias"][d].get("ap") or 0) < AP_V and idx["dias"][d].get("v", 0) >= VERSAO_HIST
+            and idx["dias"][d].get("s") == "final" and (idx["dias"][d].get("ap") or 0) < AP_V and idx["dias"][d].get("v", 0) >= VERSAO_HIST and not na_hora_da_cidade(idx["dias"][d].get("v"))
             and idx["dias"][d].get("ta", 0) < 3]
 
 
@@ -3811,7 +3897,8 @@ def main_refazer():
                         pulados.add((slug, d))
                         ant["tv"] = ant.get("tv", 0) + 1
                         if ant["tv"] >= 3:
-                            ant["v"], ant["tf"] = versao(), int(time.time())   # três vezes vazio: mantém os dados antigos e não tenta mais (por 6 horas)
+                            ant["tf"] = int(time.time())
+                            desistir(ant)   # três vezes vazio: mantém os dados antigos e não tenta mais (por 6 horas)
                             ant.pop("rf", None)
                         salvar_indice(idx, dia, meus={d})
                         rf["falhas"] += 1
@@ -3834,7 +3921,8 @@ def main_refazer():
                     if isinstance(ant, dict) and ant.get("s") in ("final", "vazio", "parcial"):
                         ant["t"] = t   # o dia antigo continua valendo; só conta a tentativa
                         if t >= 5:
-                            ant["v"], ant["t"], ant["tf"] = versao(), 0, int(time.time())
+                            ant["t"], ant["tf"] = 0, int(time.time())
+                            desistir(ant)
                             ant.pop("rf", None)
                     else:
                         idx["dias"][d] = {"s": "erro", "t": t, "re": 1}
