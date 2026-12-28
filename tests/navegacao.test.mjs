@@ -7,7 +7,7 @@ import vm from 'node:vm';
 
 const html = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
 const P = vm.runInNewContext('const META=95,m24=m=>m,mins=()=>null,nv=v=>v,nf=String;' + /\/\*PURAS-INI\*\/([\s\S]+)\/\*PURAS-FIM\*\//.exec(html)[1]
-  + ';({enderecoDe,destinoDe,telaPadrao,paiDe,nomeDestino,passosAte,deveAtualizar,limpaIdx})', { URLSearchParams });
+  + ';({enderecoDe,destinoDe,telaPadrao,paiDe,nomeDestino,passosAte,deveAtualizar,limpaIdx,semHistorico})', { URLSearchParams });
 const igual = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
 
 const HOJE = '2026-12-24';
@@ -68,6 +68,39 @@ test('acesso sem o Histórico: o endereço dele cai na tela padrão, e a rota de
   igual(vai('v=hist&c=jatai&d=2026-12-23', semHist), { tela: 'rotas' });
   igual(vai('c=jatai&r=3004&d=2026-12-23', semHist), { tela: 'cidade', c: 'jatai' });
   igual(vai('c=jatai&r=3004', semHist), { tela: 'rota', c: 'jatai', r: '3004' });
+});
+
+test('acesso sem o Histórico: a página sabe quando o endereço pedia um dia fechado, para dizer isso na tela', () => {
+  for (const u of ['v=hist', 'v=hist&c=jatai&d=2026-12-23', 'c=jatai&r=3004&d=2026-12-23']) {
+    assert.equal(P.semHistorico(u, semHist), true, u); assert.equal(P.semHistorico(u, varias), false, u);
+  }
+  for (const u of ['', 'v=rotas', 'c=todas', 'c=jatai&r=3004', 'c=jatai&d=2026-12-23']) assert.equal(P.semHistorico(u, semHist), false, u);
+});
+
+test('os dias fechados são abertos pela função do histórico; os de hoje, pela do painel', () => {
+  assert.match(html, /baixar\(c,'hist\/'\+dia\+'\.enc\.json'\)\.then\(e=>TC\.abrir\(e,c\.s,'hist'\)\)/);
+  assert.match(html, /abrirCid=c=>baixar\(c,'dados\.enc\.json'\)\.then\(e=>TC\.abrir\(e,c\.s\)\)/);
+});
+
+// carregaDia do próprio index.html, com rede e acesso de mentira. abre: o que cada arquivo faz ('chave' = não abre).
+const carga = (g, abre) => {
+  const ini = html.indexOf('let CONFG=false'), fim = html.indexOf('function comDia(', ini), feito = [];
+  assert.ok(ini > 0 && fim > ini);
+  const abrir = async (c, arq) => { feito.push(arq); if (abre[arq] === 'chave') throw Object.assign(new Error('x'), { name: 'OperationError' }); if (abre[arq] === 'rede') throw new Error('sem dados'); return { arq }; };
+  const f = new Function('TEMH', 'TC', 'baixar', 'abrirCid', 'senha', 'guardaHoje', 'semAcesso', html.slice(ini, fim) + ';return carregaDia')(true, { abrir: e => abrir(0, e) },
+    async (c, arq) => arq.startsWith('hist/') ? 'dia' : arq, c => abrir(c, 'hoje'), () => g, () => feito.push('guarda'), async () => { feito.push('entrada'); return true; });
+  return { feito, abreDia: () => f({ s: 'jatai' }, '2026-12-23').then(() => 'abriu', e => e.name) };
+};
+const calma = () => new Promise(r => setTimeout(r, 5));
+
+test('senha geral: o dia que não abre confere os dados de hoje, e só vai para a entrada se eles também não abrem', async () => {
+  let x = carga({ m: 'x' }, { dia: 'chave', hoje: 'chave' });
+  assert.equal(await x.abreDia(), 'OperationError'); await calma(); assert.deepEqual(x.feito, ['dia', 'hoje', 'entrada']);
+  x = carga({ m: 'x' }, { dia: 'chave' });   // dia antigo, de outra senha: a pessoa continua dentro
+  assert.equal(await x.abreDia(), 'OperationError'); await calma(); assert.deepEqual(x.feito, ['dia', 'hoje', 'guarda']);
+  for (const [g, abre] of [[{ m: 'x' }, { dia: 'rede' }], [{ sb: 1 }, { dia: 'chave' }], [{ m: 'x' }, {}]]) {   // falta de internet, login (o acesso já foi confirmado ao abrir) e dia que abriu
+    x = carga(g, abre); await x.abreDia(); await calma(); assert.deepEqual(x.feito, ['dia']);
+  }
 });
 
 test('dia que não existe, do futuro ou mal escrito é ignorado no Histórico e leva a rota para lá, nunca para a de hoje; turno só aceita letras maiúsculas', () => {

@@ -21,7 +21,9 @@ test('listas: iguais às do coletor e às do SQL', () => {
   const listaSql = f => sql.match(new RegExp('function privado\\.' + f + '\\(\\)[\\s\\S]*?array\\[([\\s\\S]*?)\\]'))[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
   assert.deepEqual(listaSql('lista_cidades'), [...R.CIDADES]);
   assert.deepEqual(listaSql('lista_funcoes'), [...R.FUNCOES]);
-  assert.deepEqual([...R.FUNCOES_CHAVE], ['painel', 'alertas']);
+  const naSincronizar = ler('supabase/002_etapa2.sql').toString('utf8').match(/v_item ->> 'funcao', ''\) <> all \(array\[([^\]]*)\]/)[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
+  assert.deepEqual([...R.FUNCOES_CHAVE], ['painel', 'hist', 'alertas']);
+  assert.deepEqual(naSincronizar, [...R.FUNCOES_CHAVE]);
 });
 
 test('normUsuario e emailInterno', () => {
@@ -52,9 +54,23 @@ test('validarCarga', () => {
   recusa(R.validarCarga({chaves: chaves(), tratativas: null}), /planilha/i);
 });
 
+test('validarCarga: a carga nova, com prontas, aceita a chave de hist das cidades', () => {
+  const nova = (mais = {}) => ({chaves: [...chaves(), ...R.CIDADES.filter(c => c !== '_outras').map(c => ({cidade: c, funcao: 'hist', senha: 'h-' + c}))], prontas: [], ...mais});
+  assert.equal(nova().chaves.length, 37);
+  for (const prontas of [[], ['trindade'], [...R.CIDADES]]) assert.deepEqual(R.validarCarga(nova({prontas, tratativas: PLANILHA})), {ok: true});
+  assert.equal(R.validarCarga({chaves: chaves(), prontas: []}).ok, true);   // sem hist também vale
+  recusa(R.validarCarga({chaves: nova().chaves}), /função/i);
+  recusa(R.validarCarga({chaves: [{cidade: '_outras', funcao: 'hist', senha: 's'}], prontas: []}), /função/i);
+  recusa(R.validarCarga({chaves: [{cidade: 'trindade', funcao: 'tratar', senha: 's'}], prontas: []}), /função/i);
+  recusa(R.validarCarga(nova({chaves: [...nova().chaves, {cidade: 'trindade', funcao: 'hist', senha: 's'}]})), /repetida/i);
+  for (const prontas of [null, 'trindade', {}, ['x'], [null], [5], Array(14).fill('trindade')]) recusa(R.validarCarga(nova({prontas})), /prontas/i);
+  assert.equal(R.validarCarga({chaves: [], prontas: ['trindade']}).ok, false);
+});
+
 test('o erro de validarCarga nunca repete o que foi recebido', () => {
-  const r = R.validarCarga({chaves: [{cidade: 'valor-recebido', funcao: 'painel', senha: 'valor-recebido'}]});
-  assert.doesNotMatch(r.erro, /valor-recebido/);
+  const boa = chaves()[0];
+  for (const carga of [{chaves: [{cidade: 'valor-recebido', funcao: 'painel', senha: 'valor-recebido'}]}, {chaves: [{...boa, funcao: 'valor-recebido'}], prontas: []}, {chaves: [boa], prontas: ['valor-recebido']}])
+    assert.doesNotMatch(R.validarCarga(carga).erro, /valor-recebido/);
 });
 
 test('iguais e tokenConfere', () => {

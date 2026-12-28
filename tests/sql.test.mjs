@@ -10,11 +10,14 @@ const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const A = id(1), B = id(2), C = id(3), D = id(4), S = n => id(100 + n);
 let db;
 
-before(async () => {
-  db = new PGlite();
-  await db.exec(readFileSync(new URL('supabase-minimo.sql', import.meta.url), 'utf8'));
-  await db.exec('set role dono;\n' + ler('001_esquema.sql') + '\nreset role;');
-});
+const aplicar = (b, arq) => b.exec('set role dono;\n' + ler(arq) + '\nreset role;');
+async function comEsquema1() {
+  const b = new PGlite();
+  await b.exec(readFileSync(new URL('supabase-minimo.sql', import.meta.url), 'utf8'));
+  await aplicar(b, '001_esquema.sql');
+  return b;
+}
+before(async () => { db = await comEsquema1(); await aplicar(db, '002_etapa2.sql'); });
 beforeEach(async () => {
   await db.exec(`reset role; truncate privado.perfil, privado.chave, privado.config, privado.auditoria, auth.sessions, auth.users restart identity cascade;`);
   for (const [i, u] of [A, B, C, D].entries()) {
@@ -125,6 +128,149 @@ test('coletor_gravar: carga sem tratativas não altera config', async () => {
 test('coletor_gravar: planilha trocada atualiza os dois valores', async () => {
   await gravar(carga()); await gravar({chaves: [], tratativas: {url: 'https://script.google.com/macros/s/outra/exec', chave: 'outra'}});
   assert.deepEqual((await db.query('select valor from privado.config order by nome')).rows.map(r => r.valor), ['outra', 'https://script.google.com/macros/s/outra/exec']);
+});
+
+/* ---------- coletor_sincronizar ---------- */
+const NORMAIS = CIDADES.filter(c => c !== '_outras');
+// Carga nova: v muda todas as chaves de uma vez, como numa troca de senha.
+const nova = (v = '', mais = {}) => ({chaves: [...NORMAIS.map(c => ({cidade: c, funcao: 'painel', senha: 'p-' + c + v})), ...NORMAIS.map(c => ({cidade: c, funcao: 'hist', senha: 'h-' + c + v})),
+  ...CIDADES.map(c => ({cidade: c, funcao: 'alertas', senha: 'a-' + c + v}))], prontas: [], ...mais});
+const semHist = (v, mais) => { const c = nova(v, mais); return {...c, chaves: c.chaves.filter(x => x.funcao !== 'hist')}; };
+const sincronizar = c => um('select public.coletor_sincronizar($1::jsonb)', [JSON.stringify(c)]);
+const lista = async (cidade, funcao) => { const r = (await db.query('select atual, anteriores from privado.chave where cidade = $1 and funcao = $2', [cidade, funcao])).rows[0]; return r && [r.atual, ...r.anteriores]; };
+
+test('coletor_sincronizar: primeira carga devolve 37 e nenhuma cidade com chave anterior; repetir devolve 0; trocada_em só anda na chave trocada', async () => {
+  assert.deepEqual(await sincronizar(nova()), {mudaram: 37, com_anterior: []});
+  await db.exec(`update privado.chave set trocada_em = '2020-01-01'`);
+  assert.deepEqual(await sincronizar(nova()), {mudaram: 0, com_anterior: []});
+  assert.equal(await um(`select count(*)::int from privado.chave where trocada_em > '2021-01-01'`), 0);
+  const c = nova(); c.chaves.find(x => x.cidade === 'jatai' && x.funcao === 'hist').senha = 'outra';
+  assert.deepEqual(await sincronizar(c), {mudaram: 1, com_anterior: ['jatai']});
+  assert.deepEqual((await db.query(`select cidade, funcao from privado.chave where trocada_em > '2021-01-01'`)).rows.map(r => ({...r})), [{cidade: 'jatai', funcao: 'hist'}]);
+});
+test('coletor_sincronizar: duas trocas seguidas mantêm as duas chaves anteriores, a mais nova primeiro', async () => {
+  await gravar(carga());
+  assert.deepEqual(await sincronizar(nova('-2')), {mudaram: 37, com_anterior: CIDADES});
+  assert.equal((await sincronizar(nova('-3'))).mudaram, 37);
+  assert.deepEqual(await lista('jatai', 'painel'), ['p-jatai-3', 'p-jatai-2', 'p-jatai']);
+  assert.deepEqual(await lista('jatai', 'hist'), ['h-jatai-3', 'h-jatai-2']);
+  assert.deepEqual(await lista('_outras', 'alertas'), ['a-_outras-3', 'a-_outras-2', 'a-_outras']);
+});
+test('coletor_sincronizar: voltar a uma chave anterior não repete nem perde nenhuma', async () => {
+  for (const v of ['', '-2', '', '-2', '-3', '']) await sincronizar(nova(v));
+  assert.deepEqual(await lista('jatai', 'painel'), ['p-jatai', 'p-jatai-3', 'p-jatai-2']);
+});
+test('coletor_sincronizar: só a cidade pronta fica sem chaves anteriores', async () => {
+  await sincronizar(nova()); await sincronizar(nova('-2'));
+  const r = await sincronizar(nova('-2', {prontas: ['_outras', 'jatai', 'jatai']}));
+  assert.deepEqual(r, {mudaram: 0, com_anterior: CIDADES.filter(c => !['jatai', '_outras'].includes(c))});
+  for (const f of ['painel', 'hist', 'alertas']) assert.equal((await lista('jatai', f)).length, 1, f);
+  assert.equal(await um(`select count(*)::int from privado.chave where cidade in ('jatai', '_outras') and anterior is not null`), 0);
+  assert.deepEqual(await lista('anapolis', 'painel'), ['p-anapolis-2', 'p-anapolis']);
+  assert.deepEqual(await sincronizar(nova('-2', {prontas: CIDADES})), {mudaram: 0, com_anterior: []});
+});
+test('coletor_sincronizar: prontas com chave atual diferente da enviada não limpa a cidade', async () => {
+  await sincronizar(nova()); await sincronizar(nova('-2'));
+  for (const funcao of ['painel', 'hist', 'alertas']) {
+    const antes = await db.query('select * from privado.chave order by cidade, funcao'), c = nova('-2', {prontas: ['jatai', 'anapolis']});
+    c.chaves.find(x => x.cidade === 'jatai' && x.funcao === funcao).senha = 'outra-' + funcao;
+    await db.exec('begin');
+    try {
+      const r = await sincronizar(c);
+      assert.equal(r.mudaram, 1); assert.ok(r.com_anterior.includes('jatai')); assert.ok(!r.com_anterior.includes('anapolis'));
+      for (const f of ['painel', 'hist', 'alertas']) assert.equal((await lista('jatai', f)).length, f === funcao ? 3 : 2, funcao + '/' + f);
+    } finally { await db.exec('rollback'); }
+    assert.deepEqual((await db.query('select * from privado.chave order by cidade, funcao')).rows, antes.rows);
+  }
+});
+test('coletor_sincronizar: prontas sem as chaves de painel e de alertas na mesma carga não limpa a cidade', async () => {
+  await sincronizar(nova()); await sincronizar(nova('-2'));
+  for (const falta of ['painel', 'alertas']) {
+    const c = nova('-2', {prontas: ['jatai']});
+    c.chaves = c.chaves.filter(x => !(x.cidade === 'jatai' && x.funcao === falta));
+    assert.deepEqual(await sincronizar(c), {mudaram: 0, com_anterior: CIDADES}, falta);
+  }
+  assert.deepEqual(await sincronizar({chaves: [], prontas: CIDADES}), {mudaram: 0, com_anterior: CIDADES});
+});
+test('coletor_sincronizar: ida e volta terminam sem chave anterior, mesmo sem a chave de hist na carga', async () => {
+  await gravar(carga()); await sincronizar(nova('-2')); await sincronizar(nova('-3'));
+  assert.deepEqual(await sincronizar(semHist('', {prontas: []})), {mudaram: 25, com_anterior: CIDADES});
+  assert.deepEqual(await sincronizar(semHist('', {prontas: CIDADES})), {mudaram: 0, com_anterior: []});
+  assert.deepEqual([await lista('jatai', 'painel'), await lista('jatai', 'hist')], [['p-jatai'], ['h-jatai-3']]);
+});
+test('coletor_sincronizar: carga fora da regra → erro, e nada é gravado', async () => {
+  for (const [ruim, trecho] of [[{cidade: 'goiania', funcao: 'painel', senha: 's'}, /Cidade/], [{funcao: 'painel', senha: 's'}, /Cidade/], [null, /Cidade/], [{cidade: 'jatai', funcao: 'tratar', senha: 's'}, /Função/],
+    [{cidade: 'jatai', senha: 's'}, /Função/], [{cidade: '_outras', funcao: 'painel', senha: 's'}, /Função/], [{cidade: '_outras', funcao: 'hist', senha: 's'}, /Função/],
+    [{cidade: 'jatai', funcao: 'hist', senha: ''}, /Senha/], [{cidade: 'jatai', funcao: 'hist'}, /Senha/], [{cidade: 'jatai', funcao: 'hist', senha: 5}, /Senha/],
+    [{cidade: 'jatai', funcao: 'hist', senha: 's'.repeat(201)}, /Senha/], [{cidade: 'jatai', funcao: 'hist', senha: 's'}, /repetida/]])
+    await recusa(sincronizar(nova('', {chaves: [...nova().chaves, ruim]})), trecho);
+  for (const ruim of [{prontas: []}, [], {chaves: 'x', prontas: []}]) await recusa(sincronizar(ruim), /Carga/);
+  for (const prontas of [undefined, null, 'jatai', {}, ['goiania'], [null], [5]]) await recusa(sincronizar(nova('', {prontas})), /prontas/);
+  await recusa(sincronizar(nova('', {tratativas: {url: 'x'}})), /planilha/); await recusa(sincronizar(nova('', {tratativas: {chave: 'x'}})), /planilha/);
+  assert.equal(await um('select count(*)::int from privado.chave'), 0); assert.equal(await um('select count(*)::int from privado.config'), 0);
+});
+test('coletor_sincronizar: tratativas entra, troca e fica como está quando não vem', async () => {
+  const valores = async () => (await db.query('select valor from privado.config order by nome')).rows.map(r => r.valor), t = {url: 'https://script.google.com/macros/s/outra/exec', chave: 'outra'};
+  await sincronizar(nova('', {tratativas: carga().tratativas})); assert.deepEqual(await valores(), ['inventada', carga().tratativas.url]);
+  await sincronizar(nova('', {tratativas: t})); await sincronizar(nova()); await sincronizar(nova('', {tratativas: null}));
+  assert.deepEqual(await valores(), [t.chave, t.url]);
+});
+test('coletor_gravar continua valendo, e a troca feita por ele também guarda todas as anteriores', async () => {
+  assert.equal(await gravar(carga()), 25); assert.equal(await gravar(carga({jatai: 'nova'})), 1); assert.equal(await gravar(carga({jatai: 'outra'})), 1);
+  assert.deepEqual(await lista('jatai', 'painel'), ['outra', 'nova', 'p-jatai']); assert.deepEqual(await lista('anapolis', 'painel'), ['p-anapolis']);
+  await sincronizar(nova()); assert.deepEqual(await lista('jatai', 'painel'), ['p-jatai', 'outra', 'nova']);
+  await gravar(carga()); assert.deepEqual(await lista('jatai', 'hist'), ['h-jatai']);
+});
+
+/* ---------- meu_acesso com a chave do histórico ---------- */
+test('meu_acesso: hist só chega a quem tem a função, e só nas cidades da pessoa', async () => {
+  await sincronizar(nova()); const veio = {};
+  for (const [f, funcoes] of Object.entries({painel: ['painel'], hist: ['painel', 'hist'], alertas: ['alertas'], tratar: ['alertas', 'tratar'], nada: []})) {
+    await db.exec('truncate privado.perfil'); await perfil(A, 'ana', {cidades: ['jatai', '_outras'], funcoes});
+    veio[f] = (await entra(A, S(1))).chaves;
+  }
+  const a = {alertas: ['a-jatai']}, _outras = {alertas: ['a-_outras']};
+  assert.deepEqual(veio, {painel: {jatai: {painel: ['p-jatai']}}, hist: {jatai: {painel: ['p-jatai'], hist: ['h-jatai']}}, alertas: {jatai: a, _outras}, tratar: {jatai: a, _outras}, nada: {}});
+});
+test('meu_acesso: sem cidade ou bloqueado não recebe nada; administrador recebe tudo', async () => {
+  await sincronizar(nova());
+  await perfil(A, 'ana', {funcoes: FUNCOES}); await perfil(B, 'bia', {cidades: CIDADES, funcoes: FUNCOES, ativo: false}); await perfil(C, 'caio', {adm: true});
+  assert.deepEqual((await entra(A, S(1))).chaves, {}); assert.deepEqual(await entra(B, S(2)), {ok: false});
+  const r = await entra(C, S(3));
+  assert.deepEqual(Object.keys(r.chaves).sort(), [...CIDADES].sort());
+  assert.deepEqual([r.chaves.jatai, r.chaves._outras], [{painel: ['p-jatai'], hist: ['h-jatai'], alertas: ['a-jatai']}, {alertas: ['a-_outras']}]);
+});
+test('meu_acesso: entrega a chave atual e depois todas as anteriores, até a cidade ficar pronta', async () => {
+  for (const v of ['', '-2', '-3']) await sincronizar(nova(v));
+  await perfil(A, 'ana', {cidades: ['jatai'], funcoes: ['painel', 'hist', 'alertas']});
+  const tres = l => [`${l}-jatai-3`, `${l}-jatai-2`, `${l}-jatai`];
+  assert.deepEqual((await entra(A, S(1))).chaves, {jatai: {painel: tres('p'), hist: tres('h'), alertas: tres('a')}});
+  await sincronizar(nova('-3', {prontas: ['jatai']}));
+  assert.deepEqual((await entra(A, S(1))).chaves, {jatai: {painel: ['p-jatai-3'], hist: ['h-jatai-3'], alertas: ['a-jatai-3']}});
+});
+
+/* ---------- 002 por cima do 001 com dados ---------- */
+test('002_etapa2.sql: aplicado por cima do 001 em uso, mantém tudo e copia a chave anterior; de novo, é recusado inteiro', async () => {
+  const principal = db; db = await comEsquema1();
+  try {
+    for (const [i, u] of [A, B, C].entries()) {
+      await db.query('insert into auth.users values ($1, $2)', [u, 'pessoa' + i + '@painel-coleta.invalid']); await db.query('insert into auth.sessions values ($1, $2)', [S(i + 1), u]);
+    }
+    await perfil(A, 'ana', {adm: true}); await perfil(C, 'caio', {cidades: ['jatai'], funcoes: ['painel', 'hist']}); await salvar(A, B, {...MARIA, cidades: ['jatai', '_outras'], funcoes: ['alertas']});
+    await gravar(carga()); await gravar(carga({jatai: 'nova'}));
+    const foto = async () => { const r = {}; for (const t of ['perfil', 'chave', 'config', 'auditoria']) r[t] = (await db.query(`select to_jsonb(x) - 'anteriores' as x from privado.${t} x order by x::text`)).rows; return r; };
+    const acessos = async () => [await entra(A, S(1)), await entra(B, S(2)), await entra(C, S(3))];
+    const antes = await foto(), entrega = await acessos();
+    await aplicar(db, '002_etapa2.sql');
+    assert.deepEqual(await foto(), antes); assert.deepEqual(await acessos(), entrega);
+    assert.deepEqual([await lista('jatai', 'painel'), await lista('anapolis', 'painel')], [['nova', 'p-jatai'], ['p-anapolis']]);
+    assert.equal(await um('select count(*)::int from privado.chave where cardinality(anteriores) > 0'), 1);
+    assert.deepEqual(await sincronizar(nova()), {mudaram: 13, com_anterior: ['jatai']});
+    assert.deepEqual(await lista('jatai', 'painel'), ['p-jatai', 'nova']);
+    const depois = await foto();
+    await assert.rejects(aplicar(db, '002_etapa2.sql'), e => e.code === '42701'); await db.exec('rollback; reset role;');
+    assert.deepEqual(await foto(), depois); assert.deepEqual(await lista('jatai', 'painel'), ['p-jatai', 'nova']);
+  } finally { await db.close(); db = principal; }
 });
 
 /* ---------- adm_salvar ---------- */
@@ -290,7 +436,7 @@ test('resgate.sql, bloco 2: recusa quem não é administrador e só mexe no e-ma
 /* ---------- permissões ---------- */
 const como = async (papel, sql) => { await db.exec('set role ' + papel); try { return await db.query(sql); } finally { await db.exec('reset role'); } };
 const negado = (papel, sql) => assert.rejects(como(papel, sql), e => e.code === '42501');
-const DE_SERVICO = [`public.coletor_gravar('{}')`, 'public.adm_checar(null)', 'public.adm_listar()', `public.adm_salvar(null, null, '{}')`, 'public.adm_excluir(null, null)',
+const DE_SERVICO = [`public.coletor_gravar('{}')`, `public.coletor_sincronizar('{}')`, 'public.adm_checar(null)', 'public.adm_listar()', `public.adm_salvar(null, null, '{}')`, 'public.adm_excluir(null, null)',
   `public.adm_registrar(null, null, 'x')`, 'public.adm_auditoria(1)', 'public.adm_encerrar_sessoes(null)'];
 test('permissões: cada papel só executa o que é dele', async () => {
   await negado('anon', 'select public.meu_acesso()'); await como('authenticated', 'select public.meu_acesso()');

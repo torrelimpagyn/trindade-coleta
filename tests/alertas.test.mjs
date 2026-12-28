@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const ler = c => fs.readFileSync(new URL('../docs/' + c, import.meta.url), 'utf8');
 const AL = ler('alertas.html'), CO = ler('consulta.js');
@@ -10,11 +11,11 @@ const trecho = (t, ini, fim) => { const a = t.indexOf(ini), b = t.indexOf(fim, a
 const CID = { trindade: 'Trindade', anapolis: 'Anápolis' };
 
 const T0 = Date.now() - 1e6;
-function abrirDe(acesso, estado) {   // estado[cidade] = lista de ids, 'rede' ou 'chave'
+function abrirDe(acesso, estado, pedidos = []) {   // estado[cidade] = lista de ids, 'rede' ou 'chave'; estado.alertas = o arquivo com todas as cidades
   const TC = { acesso: () => acesso, pode: (g, c) => !!(g.adm || g.c[c]), abrir: async e => { if (e.falha) throw Object.assign(new Error('x'), { name: 'OperationError' }); return e.d; } };
-  const baixa = async arq => { const c = arq.split('/')[1], v = estado[c]; if (v === 'rede') throw new Error('sem arquivo'); return v === 'chave' ? { falha: 1 } : { d: { t: v.t || 1, at: '10:00', ids: v } }; };
+  const baixa = async arq => { const c = arq.split('/')[1].split('.')[0], v = estado[c]; pedidos.push(c); if (v === 'rede') throw new Error('sem arquivo'); return v === 'chave' ? { falha: 1 } : { d: { t: v.t || 1, at: '10:00', ids: v } }; };
   const decodifica = d => d.ids.map(id => ({ id, ms: T0 + id }));
-  return new Function('TC', 'baixa', 'decodifica', 'CID', 'ARQ', 'DADOS', trecho(AL, 'let ULT_IV', 'async function baixa') + trecho(AL, 'const BONS', 'function senha()') + 'return abrir')(TC, baixa, decodifica, CID, '', null);
+  return new Function('TC', 'baixa', 'decodifica', 'CID', 'ARQ', 'DADOS', trecho(AL, 'let ULT_IV', 'async function baixa') + trecho(AL, 'const BONS', 'function senha()') + 'return abrir')(TC, baixa, decodifica, CID, 'c/alertas.enc.json', null);
 }
 const ids = d => d._AL.map(a => a.id);
 
@@ -38,14 +39,50 @@ test('cidade tirada no meio da carga e alerta com mais de 30 horas não voltam p
 test('nenhuma cidade respondeu: a lista que já estava na tela continua, com aviso; sem lista, o recado de fora do ar', async () => {
   const roda = async (DADOS, erro) => {
     const feito = [], el = { classList: { toggle() {} }, toggleAttribute() {}, removeAttribute() {}, textContent: '' };
-    await new Function('DADOS', 'AL', 'abrir', 'senha', 'VE', '$', 'tela', 'cab', 'semDados', 'render', 'TC', 'location', 'ULT_PLAN', 'PLAN_OK', 'TODAS', trecho(AL, 'async function carregar()', "$('go').onclick") + 'return carregar()')(
-      DADOS, [], async () => { throw erro; }, () => ({}), true, () => el, () => {}, () => {}, () => feito.push('fora do ar'), () => feito.push('lista'), { revalidar: async () => 'ok' }, {}, 1, true, 'todas as cidades');
+    await new Function('DADOS', 'AL', 'abrir', 'senha', 'VE', '$', 'tela', 'cab', 'semDados', 'render', 'TC', 'location', 'ULT_PLAN', 'PLAN_OK', 'TODAS', trecho(AL, 'const avisa=', "$('go').onclick") + 'return carregar()')(
+      DADOS, [], async () => { throw erro; }, () => ({}), true, () => el, () => {}, () => {}, () => feito.push('fora do ar'), () => feito.push('lista'), { revalidar: async () => 'ok', avisoGeral: () => '' }, {}, 1, true, 'todas as cidades');
     return feito;
   };
   for (const erro of [new Error('sem arquivo'), Object.assign(new Error('chave'), { name: 'OperationError' })]) {   // com o login valendo, o arquivo que não abre é tratado como falta de dado
     const D = {}; assert.deepEqual(await roda(D, erro), ['lista']); assert.deepEqual(D._FALTA, ['todas as cidades']);
     assert.deepEqual(await roda(null, erro), ['fora do ar']);
   }
+});
+
+test('senha geral sem o arquivo de todas as cidades: se nenhum arquivo por cidade abre, o acesso terminou; senão, é só falta de dado', async () => {
+  const roda = async (estado, nome) => { const P = []; await assert.rejects(abrirDe({ m: 'x', adm: 1 }, estado, P)(), { name: nome }, JSON.stringify(estado)); return P; };
+  await roda({ alertas: 'rede', trindade: 'chave', anapolis: 'chave' }, 'OperationError');
+  await roda({ alertas: 'rede', trindade: 'rede', anapolis: 'chave' }, 'OperationError');
+  await roda({ alertas: 'rede', trindade: [1], anapolis: 'chave' }, 'Error');
+  await roda({ alertas: 'rede', trindade: 'rede', anapolis: 'rede' }, 'Error');
+  assert.deepEqual(await roda({ alertas: 'chave' }, 'OperationError'), ['alertas']);
+  const P = []; await abrirDe({ m: 'x', adm: 1 }, { alertas: [1] }, P)(); assert.deepEqual(P, ['alertas'], 'com o arquivo no ar, nenhum pedido a mais');
+});
+
+test('arquivo de todas as cidades: com 404, a cópia do site só vale enquanto a senha geral abre os arquivos das cidades; com a rede fora, vale sempre', async () => {
+  // ramo e copia: arquivo -> chave que o abre; um número é a resposta de erro e 'rede' é a falha de conexão. O que não está na lista responde 404
+  const roda = async (g, ramo, copia) => {
+    const P = [], fetch = async u => { const noRamo = u.startsWith('ramo/'), arq = u.replace('ramo/', '').split('?')[0], v = (noRamo ? ramo : copia)[arq] ?? 404; P.push((noRamo ? 'ramo ' : 'copia ') + arq); if (v === 'rede') throw new TypeError('rede'); return typeof v === 'number' ? { ok: false, status: v } : { ok: true, status: 200, json: async () => ({ iv: 'i', chave: v, d: { t: 1, de: noRamo ? 'ramo' : 'copia' } }) }; };
+    const TC = { acesso: () => g, pode: (a, c) => !!(a.adm || a.c[c]), abrir: async e => { if (e.chave !== g.k) throw Object.assign(new Error('x'), { name: 'OperationError' }); return e.d; } };
+    const abrir = new Function('TC', 'fetch', 'decodifica', 'CID', 'BASE', 'ARQ', 'DADOS', trecho(AL, 'let ULT_IV', 'function senha()') + 'return abrir')(TC, fetch, () => [], CID, 'ramo/', 'c/alertas.enc.json', null);
+    return { r: await abrir().then(d => d.de, e => e.name), P };
+  };
+  const G = { m: 'x', adm: 1, k: 'antes' }, T = 'c/alertas.enc.json', cid = k => ({ 'c/trindade/alertas.enc.json': k, 'c/anapolis/alertas.enc.json': k }), copia = { [T]: 'antes', ...cid('antes') };
+  assert.equal((await roda(G, cid('depois'), copia)).r, 'OperationError', '404 e cidades com outra chave');
+  assert.equal((await roda(G, cid('antes'), copia)).r, 'copia', '404 e cidades com a mesma chave');
+  assert.equal((await roda(G, {}, copia)).r, 'copia', '404 em tudo, logo depois de publicar');
+  assert.equal((await roda(G, cid('antes'), {})).r, 'Error', 'sem o arquivo nos dois lugares');
+  for (const v of ['rede', 503]) assert.deepEqual(await roda(G, { [T]: v, ...cid('depois') }, copia), { r: 'copia', P: ['ramo ' + T, 'copia ' + T] }, String(v));
+  assert.deepEqual(await roda(G, { [T]: 'antes' }, copia), { r: 'ramo', P: ['ramo ' + T] });
+  assert.equal((await roda({ sb: 1, c: { trindade: 1 }, k: 'antes' }, {}, copia)).r, 'copia', 'login: o arquivo da cidade continua com a cópia do site');
+});
+
+test('senha geral que não abre mais: vai para a entrada uma vez, e o relógio não recarrega por cima de quem digita', async () => {
+  const feito = [], el = { classList: { toggle() {} }, toggleAttribute() {}, removeAttribute() {} }; let g = { m: 'x' };
+  const f = new Function('DADOS', 'abrir', 'senha', 'esquecer', 'tela', 'cab', 'erroEnt', 'TC', '$', 'location', 'const VE=true;let AL=[];' + trecho(AL, 'const avisa=', "$('go').onclick") + 'return {carregar,dados:()=>DADOS}')(
+    { t: 1 }, async () => { feito.push('pede'); throw Object.assign(new Error('x'), { name: 'OperationError' }); }, () => g, () => { g = null; }, t => feito.push(t), () => {}, () => {}, { revalidar: async () => 'geral', avisoGeral: () => '' }, () => el, { reload: () => feito.push('recarrega') });
+  await f.carregar(); assert.deepEqual(feito, ['pede', 'lock']); assert.equal(f.dados(), null);
+  await f.carregar(); assert.equal(feito.includes('recarrega'), false);
 });
 
 test('cidade que nunca abriu aparece como faltando; nenhuma aberta continua sendo erro', async () => {
@@ -206,11 +243,11 @@ test('a página não se recarrega sozinha com janela aberta, texto digitado, ale
 });
 
 test('consulta de endereço confirma o login antes de abrir a última coleta e vigia mudanças', async () => {
-  const roda = async (antes, depois, r, trava) => {
+  const roda = async (antes, depois, r, trava, dados = { ruas: [1], at: '10:00' }, K = null) => {
     let g = antes; const feito = [];
-    const TC = { acesso: () => g, pode: (a, c) => !!(a.adm || a.c[c]), revalidar: async () => { feito.push('confirma'); if (trava) return new Promise(() => {}); g = depois; return r; }, abrir: async () => { feito.push('abre'); return { ruas: [1], at: '10:00' }; } };
-    const f = new Function('TC', 'CX', 'RAW', 'preDe', 'fetch', 'location', 'setTimeout', 'atualiza', 'let HVEZ=0,HQ=0,ULT=null,DD=null,ACESSO="",FALHOU=false;' + trecho(CO, 'let CONF=null', '/* ---------- mapa') + 'return carregaHoje().then(()=>({ULT,ACESSO}))');
-    return { ...await f(TC, { s: 'jatai' }, 'x', () => '', async () => ({ ok: true, json: async () => ({}) }), { reload: () => feito.push('recarrega') }, (f, ms) => { assert.ok(ms <= 3000); setImmediate(() => setImmediate(f)); }, () => {}), feito };
+    const TC = { acesso: () => g, pode: (a, c) => !!(a.adm || a.c[c]), revalidar: async () => { feito.push('confirma'); if (trava) return new Promise(() => {}); g = depois; return r; }, abrir: async () => { feito.push('abre'); return dados; } };
+    const f = new Function('TC', 'CX', 'RAW', 'preDe', 'fetch', 'location', 'setTimeout', 'atualiza', 'K', 'let HVEZ=0,HQ=0,ULT=null,DD=null,ACESSO="",FALHOU=false;' + trecho(CO, 'function poeRuas', '/* ---------- dados') + trecho(CO, 'let CONF=null', '/* ---------- mapa') + 'return carregaHoje().then(()=>({ULT,ACESSO}))');
+    return { ...await f(TC, { s: 'jatai' }, 'x', () => '', async () => ({ ok: true, json: async () => ({}) }), { reload: () => feito.push('recarrega') }, (f, ms) => { assert.ok(ms <= 3000); setImmediate(() => setImmediate(f)); }, () => {}, K), feito };
   };
   const g = { sb: 1, c: { jatai: 1 } };
   assert.deepEqual((await roda(null, g, 'ok')).feito.slice(0, 2), ['confirma', 'recarrega']);          // 25 horas sem confirmar: recarrega antes de a pessoa digitar
@@ -218,5 +255,53 @@ test('consulta de endereço confirma o login antes de abrir a última coleta e v
   assert.deepEqual(await roda(g, g, '', true), { ULT: [1], ACESSO: 'ok', feito: ['confirma', 'abre'] });          // serviço mudo: espera no máximo 3 segundos
   assert.deepEqual(await roda(g, null, 'inativo'), { ULT: null, ACESSO: 'fora', feito: ['confirma'] });         // bloqueado
   assert.deepEqual(await roda(g, g, 'offline'), { ULT: [1], ACESSO: 'ok', feito: ['confirma', 'abre'] });          // serviço fora do ar
+  const D = { ruas: [1], lista: 'aa' };   // os dados chegaram: a data de cada rua só entra com a mesma lista
+  assert.deepEqual(await roda(g, g, 'ok', false, D, { lista: 'aa' }), { ULT: [1], ACESSO: 'ok', feito: ['confirma', 'abre'] });
+  assert.deepEqual(await roda(g, g, 'ok', false, D, { lista: 'bb' }), { ULT: null, ACESSO: 'semRuas', feito: ['confirma', 'abre'] });
   assert.match(CO, /TC\.vigiar\(\(\)\s*=>\s*location\.reload\(\)\)/);
+});
+
+// ---------- a data de cada rua só vale com a lista de ruas desta página
+const pyVersao = nomes => createHash('sha256').update(nomes.join('\n'), 'utf8').digest('hex').slice(0, 12);
+const LISTA = [['Rua Três', 'Jardim São José'], ['Avenida A', ''], ['Avenida A', null], ['Rua 1ª', 'Centro']];
+
+test('consulta: a versão da lista de ruas é a mesma conta da coleta', async () => {
+  const versao = new Function(trecho(CO, 'async function versaoRuas', 'function poeRuas') + 'return versaoRuas')();
+  assert.equal(await versao(LISTA), pyVersao(['Rua Três|Jardim São José', 'Avenida A|', 'Avenida A|', 'Rua 1ª|Centro']));
+  assert.notEqual(await versao([...LISTA].reverse()), await versao(LISTA));
+  const PY = fs.readFileSync(new URL('../coletor/coletor.py', import.meta.url), 'utf8');   // se a conta mudar lá, este teste avisa
+  assert.ok(PY.includes('hashlib.sha256("\\n".join(nomes).encode()).hexdigest()[:12]')); assert.ok(PY.includes('nomes = ["%s|%s" % (r[0], r[1] or "") for r in c["streets"]]'));
+});
+
+test('consulta: com outra lista de ruas, a última coleta fica indisponível; sem a versão no arquivo, vale como antes', () => {
+  const ve = (DD, K) => new Function('DD', 'K', 'let ULT="velho",ACESSO="carregando";' + trecho(CO, 'function poeRuas', '/* ---------- dados') + 'poeRuas();return [ULT,ACESSO]')(DD, K);
+  assert.deepEqual(ve({ ruas: [9], lista: 'aa' }, { lista: 'aa' }), [[9], 'ok']);
+  assert.deepEqual(ve({ ruas: [9], lista: 'aa' }, { lista: 'bb' }), [null, 'semRuas']);
+  assert.deepEqual(ve({ ruas: [9], lista: 'aa' }, {}), [null, 'semRuas']);
+  assert.deepEqual(ve({ ruas: [9], lista: 'aa' }, null), [null, 'semRuas']);   // as ruas da página ainda não chegaram
+  assert.deepEqual(ve({ ruas: [9] }, { lista: 'bb' }), [[9], 'ok']);
+  assert.deepEqual(ve({}, { lista: 'bb' }), [null, 'semRuas']);
+  assert.deepEqual(ve(null, { lista: 'bb' }), ['velho', 'carregando']);   // sem dados do dia, nada muda
+});
+
+test('consulta: ao abrir a cidade, a última coleta aparece com os dados do dia chegando antes ou depois das ruas', async () => {
+  const ate = async (f, oque) => { for (const fim = Date.now() + 10000; !f();) { assert.ok(Date.now() < fim, 'não chegou: ' + oque); await new Promise(r => setTimeout(r, 1)); } };   // a conta da versão termina quando puder
+  const abre = async (ordem, lista) => {
+    const solta = {}, el = {}, espera = nome => new Promise(ok => { solta[nome] = ok; });
+    const f = new Function('TC', 'fetch', 'abreRuas', '$', 'document', 'preDe', 'location',
+      'let K=null,CX=null,VEZ=0,CVEZ=0,HVEZ=0,HQ=0,ALVO=null,PENDE=null,DD=null,ULT=null,ACESSO="",FALHOU=false;const RUAS=new Map(),comeco=()=>{},cabecalho=()=>{},atualiza=()=>{},digitar=()=>{};'
+      + trecho(CO, 'async function versaoRuas', '/* ---------- mapa') + 'return {abreCidade,ve:()=>({K,DD,ULT,ACESSO})}')(
+      { acesso: () => ({ m: 'x' }), pode: () => true, revalidar: async () => 'geral', abrir: async e => e },
+      async u => { const nome = u.includes('consulta_dados.json') ? 'ruas' : 'dia'; await espera(nome); return { ok: true, status: 200, json: async () => nome === 'ruas' ? { streets: LISTA } : { ruas: [7], lista } }; },
+      d => ({ ST: d.streets }), id => (el[id] ||= {}), {}, () => '', {});
+    const chegou = { ruas: () => f.ve().K, dia: () => f.ve().DD };
+    f.abreCidade({ s: 'jatai', n: 'Jataí' });
+    for (const nome of ordem) { await ate(() => solta[nome], 'pedido de ' + nome); solta[nome](); await ate(chegou[nome], nome); }
+    return f.ve();
+  };
+  const certa = pyVersao(LISTA.map(r => r[0] + '|' + (r[1] || '')));
+  for (const ordem of [['dia', 'ruas'], ['ruas', 'dia']]) {
+    let v = await abre(ordem, certa); assert.equal(v.K.lista, certa, ordem.join()); assert.match(v.K.lista, /^[0-9a-f]{12}$/); assert.deepEqual([v.ULT, v.ACESSO], [[7], 'ok'], ordem.join());
+    v = await abre(ordem, '0'.repeat(12)); assert.deepEqual([v.ULT, v.ACESSO], [null, 'semRuas'], ordem.join());
+  }
 });

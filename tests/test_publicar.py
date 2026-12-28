@@ -148,3 +148,84 @@ def test_sem_baixar_o_que_esta_publicado_nao_publica(mundo):
     r, arvore = publicar(mundo, 'git() { if [ "$1" = clone ]; then return 128; fi; command git "$@"; }')
     assert r.returncode == 7 and "falha ao publicar" in r.stdout
     assert git(mundo / "github.git", "rev-parse", "dados") == antes and dias(arvore, "hist/") == DIAS
+
+
+def no_ramo(mundo, *nomes):
+    """Põe arquivos em c/ no ramo dados."""
+    for n in nomes:
+        (mundo / "antes" / "c" / n).write_text("publicado antes")
+    git(mundo / "antes", "add", ".")
+    git(mundo / "antes", "commit", "-qm", "dados")
+    git(mundo / "antes", "push", "-q", str(mundo / "github.git"), "dados")
+
+
+def test_arquivos_que_nao_existem_mais_saem_do_ramo(mundo):
+    no_ramo(mundo, "usuarios.json", "pedidos.json")
+    (mundo / "ws" / "docs" / "c" / "usuarios.json").write_text("{}")   # escrito por um coletor de antes
+    r, arvore = publicar(mundo)
+    assert r.returncode == 0, r.stderr
+    assert not {"c/usuarios.json", "c/pedidos.json"} & set(arvore) and "c/jandira/hist/index.json" in arvore
+
+
+@pytest.mark.parametrize("marca", [False, True])
+def test_arquivo_geral_de_alertas_so_sai_do_ramo_com_a_marca_do_coletor(mundo, marca):
+    """A falta do arquivo nesta máquina não basta: os alertas podem só ter falhado nesta rodada."""
+    no_ramo(mundo, "alertas.enc.json")
+    if marca:
+        (mundo / "ws" / "coletor" / "cache").mkdir(parents=True)
+        (mundo / "ws" / "coletor" / "cache" / "sem_alertas_gerais").write_text("{}")
+    r, arvore = publicar(mundo)
+    assert r.returncode == 0, r.stderr
+    assert ("c/alertas.enc.json" in arvore) is not marca and dias(arvore, "hist/") == DIAS + [HOJE]
+
+
+@pytest.mark.parametrize("marca", [False, True])
+def test_arquivo_de_dia_sem_coleta_so_sai_do_ramo_com_a_marca_do_coletor(mundo, marca):
+    """O índice fechou o dia como "vazio", e o arquivo parcial dele ficou no ramo. Dia que não pôde ser lido ("e") fica."""
+    for raiz in (mundo / "antes", mundo / "ws" / "docs"):
+        for hist in ("hist", "c/jandira/hist"):
+            ix = raiz / hist / "index.json"
+            idx = json.loads(ix.read_text())
+            idx["dias"].update({DIAS[3]: {"s": "vazio"}, DIAS[4]: {"s": "vazio", "e": "INLOG fora"}, DIAS[5]: "final", DIAS[6]: {"s": "parcial"}, DIAS[7]: "vazio"})
+            ix.write_text(json.dumps(idx))
+    no_ramo(mundo)
+    if marca:
+        (mundo / "ws" / "coletor" / "cache").mkdir(parents=True)
+        (mundo / "ws" / "coletor" / "cache" / "sem_alertas_gerais").write_text("{}")
+    r, arvore = publicar(mundo)
+    assert r.returncode == 0, r.stderr
+    ficam = [d for d in DIAS + [HOJE] if not marca or d not in (DIAS[3], DIAS[7])]
+    assert dias(arvore, "hist/") == ficam and dias(arvore, "c/jandira/hist/") == ficam and "falha" not in r.stdout
+
+
+# ------------------------------------------------ o resto do workflow
+def passos():
+    yaml = pytest.importorskip("yaml")
+    return yaml.safe_load(open(YML, encoding="utf-8"))["jobs"]["coletar"]
+
+
+def test_secrets_so_nos_passos_que_rodam_o_coletor():
+    job = passos()
+    assert "secrets." not in json.dumps(job.get("env") or {})
+    for p in job["steps"]:
+        tem, roda = "secrets." in json.dumps(p), "coletor/coletor.py" in p.get("run", "")
+        assert tem == roda, p.get("name") or p.get("uses")
+    envs = [{k: v for k, v in p["env"].items() if k not in ("GH_TOKEN", "PRIMEIRA")} for p in job["steps"] if "coletor/coletor.py" in p.get("run", "")]
+    assert len(envs) == 2 and envs[0] == envs[1]
+    assert set(envs[0]) == {"INLOG_USUARIO", "INLOG_SENHA", "SENHA_SITE", "SENHA_SITE_ANTIGA", "LOG_DETALHADO", "ALERTAS_URL", "ALERTAS_CHAVE",
+                            "SUPABASE_URL", "TOKEN_COLETOR"}
+
+
+def test_primeira_coleta_que_para_nao_publica(tmp_path):
+    """Com o secret errado, a coleta para antes de gravar: o que está no ar fica como está."""
+    primeira, laco = [p for p in passos()["steps"] if "coletor/coletor.py" in p.get("run", "")]
+    assert primeira["id"] == "primeira" and laco["env"]["PRIMEIRA"] == "${{ steps.primeira.outputs.ok }}"
+    linha = next(x.strip() for x in laco["run"].split("\n") if x.strip().startswith("[") and "publicar ||" in x)
+    for ok, saida in (("1", "publicou"), ("", "")):
+        r = subprocess.run([bash(), "-e", "-c", "publicar() { echo publicou; }\n" + linha], capture_output=True, text=True, env=dict(os.environ, PRIMEIRA=ok))
+        assert (r.returncode, r.stdout.strip()) == (0, saida)
+    for codigo, saida in ((0, "ok=1"), (1, "")):
+        (tmp_path / "saida").write_text("")
+        r = subprocess.run([bash(), "-e", "-c", "python() { return %d; }\n%s" % (codigo, primeira["run"])], capture_output=True, text=True,
+                           env=dict(os.environ, GITHUB_OUTPUT=curto(tmp_path / "saida")))
+        assert r.returncode == 0 and (tmp_path / "saida").read_text().strip() == saida
