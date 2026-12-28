@@ -324,7 +324,7 @@ def pegar_lista(s, url):
     if not isinstance(j, list):
         _CONS["f"] += 1
         raise RuntimeError("resposta inesperada da INLOG")
-    return j
+    return [{**c, "RastreamentoHistorico": sem_pontos_longe(c["RastreamentoHistorico"])} if isinstance(c, dict) and c.get("RastreamentoHistorico") else c for c in j]
 
 
 # ---------------------------------------------------------------- geometria
@@ -333,6 +333,48 @@ C = math.cos(math.radians(16.68))
 
 def dist_m(a, b):
     return math.hypot((a[0] - b[0]) * 110574, (a[1] - b[1]) * 111320 * C)
+
+
+LONGE_KM = 150       # ponto do GPS mais longe que isso da garagem da cidade: posição errada do rastreador
+SALTO_KMH, SALTO_M = 150, 5000   # deslocamento impossível entre dois pontos: mais longe e mais rápido que isso
+VEL_MEDIA_MAX = 80   # km/h: média acima disso é defeito nos dados, e a rota fica sem o número (o mesmo limite está em docs/telas.js)
+
+
+def sem_pontos_longe(H):
+    """Rastreio de um controle sem os pontos do outro lado do mundo: o rastreador às vezes manda alguns, e a INLOG soma a ida e
+    a volta na distância."""
+    g = CID.get("garagem") or (CID.get("slug") and (ruas_da_cidade(CID["slug"]) or [None] * 4)[3])
+    if not g:
+        return H
+
+    def longe(h):
+        p = h.get("Posicao") or {}
+        la, lo = p.get("Latitude"), p.get("Longitude")
+        return la is not None and lo is not None and dist_m((la, lo), g) > LONGE_KM * 1000
+    return [h for h in H if not longe(h)]
+
+
+def andou(trilhas, km_pt):
+    """Quilômetros e horas de rastreio, somados caminhão por caminhão. trilhas: veículo -> [(hora, (lat, lon))]; km_pt:
+    (veículo, hora) -> km que a INLOG mediu desde o ponto anterior. Se ela mediu a partir de um ponto que saiu
+    (sem_pontos_longe), vale a linha reta. Deslocamento impossível, de posição errada perto da cidade, não soma."""
+    km = h = 0
+    for v, tr in trilhas.items():
+        u = sorted(dict(tr).items())
+        for (t_, a), (t, b) in zip(u, u[1:]):
+            reta, inlog = dist_m(a, b) / 1000, km_pt.get((v, t)) or 0
+            if reta * 1000 > SALTO_M and reta > (t - t_).total_seconds() / 3600 * SALTO_KMH:
+                continue
+            km += inlog if inlog <= 2 * reta + .3 else reta
+        if u:
+            h += (u[-1][0] - u[0][0]).total_seconds() / 3600
+    return km, h
+
+
+def vel_media(km, h):
+    """Velocidade média (km/h) de um caminhão da rota: km e horas são a soma de todos eles."""
+    v = round(km / h, 1) if h > 0 else None
+    return v if v is not None and v <= VEL_MEDIA_MAX else None
 
 
 def dec(txt):
@@ -796,19 +838,18 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
     p0 = min((dl[0] for _, dl in escolhidos.values()), key=lambda x: x[0])
     o["entrada"] = p0[0].strftime("%H:%M")
     o["ini"] = [round(p0[1][0], 5), round(p0[1][1], 5), o["entrada"]]
-    o["gps"], km, t_ini, t_fim, ult = [], 0, None, None, None
+    o["gps"], km, horas, t_fim, ult = [], 0, 0, None, None
     for v, (tr, dl) in escolhidos.items():
         a, b = dl[0][0], dl[-1][0]
         seg = [x for x in tr if a <= x[0] <= b]
         km += sum(dist_m(p[1], q[1]) for p, q in zip(seg, seg[1:]) if (q[0] - p[0]).total_seconds() <= 180 and no_setor(p[1]) and no_setor(q[1])) / 1000
-        t_ini = a if t_ini is None or a < t_ini else t_ini
+        horas += (b - a).total_seconds() / 3600
         t_fim = b if t_fim is None or b > t_fim else t_fim
         if ult is None or tr[-1][0] > ult[0]:
             ult = tr[-1]
         o["gps"].append([v, a.strftime("%H:%M"), b.strftime("%H:%M"), *rastro_com_hora([(x[0], x[1]) for x in seg], dia)])
     o["dist"] = round(km, 1)
-    if t_fim > t_ini:
-        o["vel"] = round(km / ((t_fim - t_ini).total_seconds() / 3600), 1)
+    o["vel"] = vel_media(km, horas)
     o["fim_gps"] = t_fim.strftime("%H:%M")
     o["pos"], o["ult"] = [ult[1][0], ult[1][1]], ult[0].strftime("%d/%m %H:%M")
     if hoje:
@@ -1691,7 +1732,7 @@ def montar(s, dia, cad, at):
         dn = dias_no_nome(x)
         if not norm(x.get("Turno") or "") and turno_no_nome(x) and not (dn and dt.date.fromisoformat(dia).weekday() in dn):
             o["fp"] = 1   # nenhuma linha da grade traz turno e o nome não diz que o setor roda neste dia da semana: fora da programação (repasse ou controle aberto no setor errado)
-        pontos, t0, t1, trilhas, km_pt, trv = [], None, None, {}, {}, {}
+        pontos, trilhas, km_pt, trv = [], {}, {}, {}
         n_ok = n_velho = n_ontem = 0
         cpt = []   # acionamentos do compactador (sensor)
         sens = [0, 0, 0]   # pontos com compactador, com porta aberta, com os dois
@@ -1740,9 +1781,7 @@ def montar(s, dia, cad, at):
                 tr = trilhas.setdefault(v or "?", [])
                 for h in H:
                     t = dt.datetime.fromisoformat(h["DataHoraCompleta"][:19])
-                    km_pt[(v, t)] = (h.get("Distancia") or 0) / 1000   # mesmo ponto em dois controles conta uma vez só
-                    t0 = t if t0 is None or t < t0 else t0
-                    t1 = t if t1 is None or t > t1 else t1
+                    km_pt[(v or "?", t)] = (h.get("Distancia") or 0) / 1000   # mesmo ponto em dois controles conta uma vez só
                     pos = (h["Posicao"]["Latitude"], h["Posicao"]["Longitude"])
                     pontos.append(pos)
                     tr.append((t, pos))
@@ -1794,7 +1833,7 @@ def montar(s, dia, cad, at):
         p = (fora_g or noset or (cand if te else []) or [None])[0]
         if p:
             o["ini"] = [round(p[1][0], 5), round(p[1][1], 5), p[0].strftime("%H:%M")]
-        o["dist"] = sum(km_pt.values())
+        o["dist"], horas = andou(trilhas, km_pt)
         # Rastreio do GPS (o mesmo que a INLOG desenha), um por veículo, sem pontos repetidos
         o["gps"] = []
         for v, tr in trilhas.items():
@@ -1832,8 +1871,7 @@ def montar(s, dia, cad, at):
             o["saida"], o["volta"] = sd, vt
         elif r0:
             o["rast0"] = r0   # GPS já começou fora da garagem: a saída vem do histórico completo do caminhão (garagem_hist)
-        if t0 and t1 and t1 > t0:
-            o["vel"] = round(o["dist"] / ((t1 - t0).total_seconds() / 3600), 1)
+        o["vel"] = vel_media(o["dist"], horas)
         o["dist"] = round(o["dist"], 1)
         if x.get("CodigoSetor"):
             try:
@@ -2855,6 +2893,41 @@ def cidade_dos_caminhoes():
     return cid
 
 
+FUSO_CIDADE = {"ariquemes": ZoneInfo("America/Porto_Velho")}   # a INLOG dá a hora do alarme no relógio da cidade, como se fosse a de Brasília
+
+
+def hora_do_alarme(ms, slug):
+    """Hora do alarme (ms) corrigida para as cidades com outro fuso."""
+    if slug not in FUSO_CIDADE:
+        return ms
+    d = dt.datetime.fromtimestamp(ms / 1000, TZ)
+    return ms + int((d.utcoffset() - d.astimezone(FUSO_CIDADE[slug]).utcoffset()).total_seconds() * 1000)
+
+
+def chegada_dos_alarmes(A, de_hoje, agora, consulta):
+    """Hora (ms) em que cada alarme entrou na INLOG, que às vezes registra o alarme muito depois de ele acontecer: id -> hora.
+    A INLOG não informa essa hora. O número do alarme segue a ordem de entrada, então ele entrou depois da hora dos de número
+    menor (de dois caminhões, pelo menos: um só pode estar com o relógio adiantado); e o alarme de hoje que não estava na
+    consulta anterior entrou depois dela. A primeira conta vale até o fim, mesmo que o alarme falte numa resposta da INLOG.
+    A: alarmes [id, ms, tipo, crítico, veículo, ...]; de_hoje: ids da consulta de hoje; agora e consulta: ms desta rodada e do
+    começo da consulta."""
+    arq = os.path.join(CACHE, "alarmes_chegada.json")
+    try:
+        c = json.load(open(arq))
+        antes, ja = c["t"], {int(k): int(v) for k, v in c["c"].items()}
+    except Exception:   # primeira rodada da execução: as chegadas já calculadas estão nos arquivos publicados
+        antes, ja = 0, chegadas_publicadas()
+    ultimo, out = {}, {}   # ultimo: veículo -> hora do alarme mais novo dele
+    for i, ms, v in sorted((a[0], a[1], a[4]) for a in A):
+        if ms <= agora:
+            ultimo[v] = max(ultimo.get(v, 0), ms)
+        dois = sorted(ultimo.values())[-2:]
+        out[i] = ja[i] if i in ja else max(ms, dois[0] if len(dois) > 1 else 0, antes if i in de_hoje else 0)
+    guarda = {i: t for i, t in ja.items() if t > agora - ALERTAS_HORAS * 3600000}
+    gravar_json({"t": consulta if de_hoje else antes, "c": {**guarda, **out}}, arq)   # consulta vazia pode ser falha da INLOG: não serve de referência
+    return out
+
+
 LOCAL_ARQ = os.path.join(CACHE, "alarmes_local.json")
 LOCAL_LOTE = 160        # alarmes localizados por execução, os mais novos primeiro (cada consulta à INLOG leva ~2 s)
 LOCAL_TEMPO = 45        # segundos, no máximo, localizando alarmes em cada execução (o resto fica para a próxima)
@@ -2862,21 +2935,31 @@ LOCAL_RUA_M = 60        # metros: até essa distância o alarme fica na rua mais
 _RUAS_LOCAL = {}        # cidade -> ruas para nomear o local dos alarmes (não confundir com _RUAS das ruas sem coleta)
 
 
-def locais_publicados():
-    """Locais já achados (id -> [lat, lon, texto]) que estão nos arquivos de alertas publicados, o de cada cidade e o dos
-    caminhões sem cidade: o cache não passa de uma execução do workflow para a outra, e assim não é preciso consultar a
-    INLOG de novo para os mesmos alarmes."""
+def alertas_publicados(tira):
+    """Junta o que a função tira de cada arquivo de alertas publicado, o de cada cidade e o dos caminhões sem cidade: o cache
+    não passa de uma execução do workflow para a outra. O arquivo que não abre fica de fora."""
     def ler(slug):
         try:
             arq = os.path.join(AQUI, "..", "docs", "c", slug, "alertas.enc.json")
             e = json.load(open(arq)) if os.path.exists(arq) else publicado("c/%s/alertas.enc.json" % slug, (0,))[1]
-            d = json.loads(decifrar(e, senhas_abrir(slug, "alertas"))[0])
-            L = d.get("locais") or []
-            return {str(a[0]): [a[6], a[7], L[a[8]] if 0 <= a[8] < len(L) else ""] for a in d.get("A") or [] if len(a) >= 9}
-        except Exception:   # os alarmes dela são consultados de novo
+            return tira(json.loads(decifrar(e, senhas_abrir(slug, "alertas"))[0]))
+        except Exception:
             return {}
     with ThreadPoolExecutor(6) as ex:
         return {k: v for x in ex.map(ler, list(CIDADES) + ["_outras"]) for k, v in x.items()}
+
+
+def locais_publicados():
+    """Locais já achados (id -> [lat, lon, texto]): assim não é preciso consultar a INLOG de novo para os mesmos alarmes."""
+    def tira(d):
+        L = d.get("locais") or []
+        return {str(a[0]): [a[6], a[7], L[a[8]] if 0 <= a[8] < len(L) else ""] for a in d.get("A") or [] if len(a) >= 9}
+    return alertas_publicados(tira)
+
+
+def chegadas_publicadas():
+    """Horas de chegada já calculadas (id -> ms)."""
+    return alertas_publicados(lambda d: {a[0]: a[1] + e * 1000 for a, e in zip(d.get("A") or [], d.get("E") or [])})
 
 
 def ruas_da_cidade(slug):
@@ -3198,7 +3281,9 @@ def alertas(s):
         ontem = buscar_alarmes(s, "ONTEM")
         os.makedirs(CACHE, exist_ok=True)
         json.dump({"dia": hoje, "t": time.time(), "itens": ontem}, open(arq, "w"))
-    itens = buscar_alarmes(s, "HOJE") + ontem
+    consulta = int(time.time() * 1000)
+    de_hoje = buscar_alarmes(s, "HOJE")
+    itens = de_hoje + ontem
     limite = (time.time() - ALERTAS_HORAS * 3600) * 1000
     cid = cidade_dos_caminhoes()
     tipos, veics, A, vistos = {}, {}, [], set()
@@ -3206,18 +3291,23 @@ def alertas(s):
         m = re.search(r"-?\d+", str(x.get("DataHoraAlarme") or ""))
         if not m or not x.get("IdAlarme") or x["IdAlarme"] in vistos:
             continue
-        ms = int(m.group(0))
+        ident, placa = (x.get("IdentificadorVeiculo") or "").strip(), (x.get("Placa") or "").strip()
+        ms = hora_do_alarme(int(m.group(0)), cid(ident, placa))
         if ms < limite:
             continue
         vistos.add(x["IdAlarme"])
         tp = (x.get("DescricaoAlarme") or "").strip() or "Alarme"
-        ident, placa = (x.get("IdentificadorVeiculo") or "").strip(), (x.get("Placa") or "").strip()
         kv = (ident, placa)
         if kv not in veics:
             veics[kv] = len(veics)
         A.append([x["IdAlarme"], ms, tipos.setdefault(tp, len(tipos)), 1 if x.get("Criticidade") == "CRITICO" else 0, veics[kv],
                   (x.get("ExcessoCometido") or "").strip()])
     A.sort(key=lambda a: a[1])
+    try:
+        cheg = chegada_dos_alarmes(A, {x.get("IdAlarme") for x in de_hoje}, int(time.time() * 1000), consulta)
+    except Exception as e:   # sem a chegada, os alertas saem do mesmo jeito
+        print("alertas: hora da chegada falhou (%s)" % type(e).__name__)
+        cheg = {}
     vl = [[i, p, cid(i, p)] for i, p in veics]
     try:
         loc, novos = localizar_alarmes(s, A, lambda k: vl[k][2])
@@ -3237,7 +3327,8 @@ def alertas(s):
     planilha = _RODADA.get("s") != "antiga"   # rodada que ainda grava com a senha de antes: sem o endereço e a chave da planilha
     dados = {"at": dt.datetime.now(TZ).strftime("%H:%M"), "t": int(time.time() * 1000), "horas": ALERTAS_HORAS,
              "url": planilha and os.environ.get("ALERTAS_URL") or "", "chave": planilha and os.environ.get("ALERTAS_CHAVE") or "",
-             "tipos": list(tipos), "veic": vl, "A": A, "locais": list(nomes)}
+             "tipos": list(tipos), "veic": vl, "A": A, "locais": list(nomes),
+             "E": [max(0, cheg.get(a[0], a[1]) - a[1]) // 1000 for a in A]}   # segundos entre o alarme e a chegada dele à INLOG
     marca = os.path.join(CACHE, SEM_GERAL)
     if forte(senha_rodada()):   # ninguém entra com ela: só os arquivos por cidade
         gravar_json({}, marca)
@@ -3257,8 +3348,8 @@ def gravar_alertas_por_cidade(dados, A, vl, nomes, pasta=None):
     pasta = pasta or os.path.join(AQUI, "..", "docs", "c")
     for slug in list(CIDADES) + ["_outras"]:
         alvo = "" if slug == "_outras" else slug
-        mv, ml, Ac = {}, {}, []
-        for a in A:
+        mv, ml, Ac, Ec = {}, {}, [], []
+        for a, e in zip(A, dados.get("E") or [0] * len(A)):
             if vl[a[4]][2] != alvo:
                 continue
             b_ = list(a)
@@ -3266,8 +3357,9 @@ def gravar_alertas_por_cidade(dados, A, vl, nomes, pasta=None):
             if len(b_) > 8 and b_[8] >= 0:
                 b_[8] = ml.setdefault(b_[8], len(ml))
             Ac.append(b_)
+            Ec.append(e)
         nl = list(nomes)
-        dc = dict(dados, veic=[vl[k] for k in mv], A=Ac, locais=[nl[k] for k in ml], url="", chave="")
+        dc = dict(dados, veic=[vl[k] for k in mv], A=Ac, E=Ec, locais=[nl[k] for k in ml], url="", chave="")
         criptografar(json.dumps(dc, separators=(",", ":"), ensure_ascii=False).encode(),
                      os.path.join(pasta, slug, "alertas.enc.json"), True, senha=chave_leitura("alertas", slug, senha_rodada()))
 
