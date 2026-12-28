@@ -277,7 +277,7 @@
 .q-mp-rec p{margin:0}
 </style>
 <script src="supabase-config.js?v=1"></script>
-<script src="acesso.js?v=2"></script>
+<script src="acesso.js?v=3"></script>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo" id="topo">
@@ -299,11 +299,12 @@
 <div class="q-nav-sit" id="sub" role="status"></div>
 </div>
 <main class="q-main" id="conteudo" tabindex="-1">
+<div class="q-aviso" id="avisoG" role="status" hidden><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg><div id="avisoGT"></div></div>
 <div class="q-ent" id="lock" hidden>
 <div class="q-ent-topo"><span class="q-logo q-ent-logo" role="img" aria-label="Quebec Ambiental"></span><h1 class="q-h1 q-ent-h1">Painel de Coleta</h1><p class="q-ent-p">Entre com o seu usuário para ver as suas cidades.</p></div>
 <div class="q-xadrez--lima" aria-hidden="true"></div>
 <div class="q-ent-form">
-<label class="q-rot q-rot--g">Usuário<input class="q-campo q-campo--g" id="usr" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><span class="q-ajuda">Quem usa a senha geral deixa em branco.</span></label>
+<label class="q-rot q-rot--g">Usuário<input class="q-campo q-campo--g" id="usr" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><span class="q-ajuda" id="usrA">Quem usa a senha geral deixa em branco.</span></label>
 <label class="q-rot q-rot--g">Senha<input class="q-campo q-campo--g" id="pw" type="password" autocomplete="current-password" aria-describedby="err"></label>
 <label class="q-marcar"><input class="q-caixa" type="checkbox" id="lembra" checked>Lembrar neste aparelho por 30 dias</label>
 <button type="button" class="q-bt q-bt--pri q-bt--g q-bt--cheio" id="go">Entrar</button>
@@ -672,7 +673,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(gi('rel'))
 /*PURAS-INI*/
 // Funções puras da casca e das telas: só contas e textos, sem tela e sem rede. Cada uma tem teste.
 // Endereços. Destino: {tela:'rotas'}, {tela:'cidades'}, {tela:'cidade',c,t}, {tela:'rota',c,r,d} ou {tela:'historico',c,d}. c = cidade; t = turno; r = rota; d = dia fechado (AAAA-MM-DD).
-// ac = o que o acesso inclui: {cidades:[ids], hist, rotas, hoje}. Endereço que pede o que o acesso não inclui, ou que não existe, vira a tela padrão, sem dizer por quê.
+// ac = o que o acesso inclui: {cidades:[ids], hist, rotas, hoje}. Endereço que pede o que o acesso não inclui, ou que não existe, vira a tela padrão, sem dizer por quê; só o Histórico tem recado (semHistorico).
 function enderecoDe(d){const q=new URLSearchParams(),poe=(k,v)=>{if(v)q.set(k,v)};if(d.tela==='rotas')poe('v','rotas');else if(d.tela==='cidades')poe('c','todas');else{if(d.tela==='historico')poe('v','hist');poe('c',d.c);if(d.tela==='cidade')poe('t',d.t);if(d.tela==='rota')poe('r',d.r);if(d.tela!=='cidade')poe('d',d.d)}return 'index.html?'+q}
 const telaPadrao=ac=>ac.rotas?{tela:'rotas'}:ac.cidades.length>1?{tela:'cidades'}:{tela:'cidade',c:ac.cidades[0]};
 function destinoDe(busca,ac){const q=new URLSearchParams(busca),v=q.get('v'),c=q.get('c')||'',r=(q.get('r')||'').trim(),t=q.get('t')||'',pediuD=!!q.get('d'),tem=ac.cidades.includes(c);let d=q.get('d')||'';
@@ -684,6 +685,7 @@ function destinoDe(busca,ac){const q=new URLSearchParams(busca),v=q.get('v'),c=q
  if(r&&pediuD&&!d&&ac.hist)return {tela:'historico',c};   // rota de um dia que não existe ou ainda não chegou: o Histórico da cidade, e não a rota de hoje no lugar dela
  if(r&&!(pediuD&&!ac.hist))return {tela:'rota',c,r,...(d&&d!==ac.hoje?{d}:{})};   // rota de dia fechado sem o histórico no acesso: fica na cidade
  return {tela:'cidade',c,...(/^[A-Z]{1,12}$/.test(t)?{t}:{})}}
+const semHistorico=(busca,ac)=>{const q=new URLSearchParams(busca);return !ac.hist&&(q.get('v')==='hist'||!!q.get('r')&&!!q.get('d'))};   // o endereço pedia um dia fechado e o acesso não inclui o Histórico
 const paiDe=(d,ac,t)=>d.tela==='rota'?(d.d?{tela:'historico',c:d.c,d:d.d}:{tela:'cidade',c:d.c,...(t?{t}:{})}):d.tela==='cidade'&&ac.cidades.length>1?{tela:'cidades'}:null;   // para onde a setinha leva quando a tela foi aberta direto pelo endereço (null: não há setinha)
 const nomeDestino=(d,cidade)=>d.tela==='rotas'?'Todas as rotas':d.tela==='cidades'?'Todas as cidades':d.tela==='historico'?'Histórico':d.tela==='rota'?'Rota '+d.r:cidade||'Cidade';
 const passosAte=(pilha,d,ac)=>{for(let i=pilha.length-1;i>=0;i--){const x=destinoDe(pilha[i].slice(pilha[i].indexOf('?')+1),ac);if(x.tela===d.tela&&(x.tela!=='cidade'||x.c===d.c))return pilha.length-i}return 0};   // quantas entradas voltar até a tela pedida; 0 = ela não está no caminho
@@ -784,12 +786,15 @@ const HD=new Map(),HE=new Map(),HQ=new Map();let HP=new Set(),HSEQ=0,HOK=false;
 let SEQ=0,FALHA=false;
 function guardaHoje(c,d){HD.set(c.s,d);HQ.set(c.s,Date.now());HE.delete(c.s);HOK=true}
 const fresco=(s,ms=60000)=>Date.now()-(HQ.get(s)||0)<ms&&!HE.has(s);   // acabou de chegar: voltar para a tela não baixa tudo outra vez
+// Senha geral: um dia que não abre pode ser só um dia antigo. Quem decide se ela ainda vale são os dados de hoje da cidade. (No login, TC.abrir já confirmou o acesso.)
+let CONFG=false;
+function confereGeral(c){if(CONFG||!(senha()||{}).m)return;CONFG=true;abrirCid(c).then(d=>guardaHoje(c,d),e=>e&&e.name==='OperationError'?semAcesso():null).finally(()=>{CONFG=false})}
 // Dias fechados. DIAS: memória dos últimos dias abertos; FECHADOS: marca o que é de dia fechado (o relatório precisa saber)
 const DIAS=new Map(),FECHADOS=new WeakSet();
 function diaNaMemoria(c,dia){const x=DIAS.get(c.s+' '+dia);return x&&x.d||null}   // o dia já aberto, na hora; senão, null
 function carregaDia(c,dia){if(!TEMH)return Promise.reject(new Error('sem histórico'));   // baixa e abre um dia fechado. A mesma resposta vale por 10 min (as pesagens dos últimos dias ainda mudam)
  const k=c.s+' '+dia,x=DIAS.get(k);if(x&&(x.baixando||Date.now()-x.q<600000)){DIAS.delete(k);DIAS.set(k,x);return x.p}
- const p=baixar(c,'hist/'+dia+'.enc.json').then(e=>TC.abrir(e,c.s)).then(d=>{FECHADOS.add(d);DIAS.delete(k);DIAS.set(k,{p,d,q:Date.now()});while(DIAS.size>8)DIAS.delete(DIAS.keys().next().value);return d},e=>{if(x&&x.d){DIAS.set(k,x);return x.d}DIAS.delete(k);throw e});
+ const p=baixar(c,'hist/'+dia+'.enc.json').then(e=>TC.abrir(e,c.s,'hist')).then(d=>{FECHADOS.add(d);DIAS.delete(k);DIAS.set(k,{p,d,q:Date.now()});while(DIAS.size>8)DIAS.delete(DIAS.keys().next().value);return d},e=>{if(e&&e.name==='OperationError')confereGeral(c);if(x&&x.d){DIAS.set(k,x);return x.d}DIAS.delete(k);throw e});
  DIAS.set(k,{p,d:x&&x.d,baixando:true});return p}
 function comDia(c,d,dia,f){const G=[D,CX,DIA];D=d;CX=c;DIA=dia||null;try{return f()}finally{[D,CX,DIA]=G}}   // roda f com a cidade c e os dados d abertos (dia: null = hoje) e devolve tudo ao lugar: é assim que uma tela usa fatosTurno, stK e as outras regras sem mexer no que está aberto
 // Os dados não abriram com as chaves do acesso: confirma com o serviço de login. Devolve true quando a tela vai para a entrada
@@ -856,7 +861,7 @@ function voltaPara(){if(EST.pilha.length)return leDestino(EST.pilha[EST.pilha.le
  return paiDe(DEST,inclui(),t)}
 function voltaInfo(){const d=voltaPara();return d?{href:enderecoDe(d),texto:nomeDestino(d,(CIDADES.find(c=>c.s===d.c)||{}).n)}:null}   // a setinha: para onde vai e o texto dela. Na tela: <a href data-volta>
 function volta(){if(INDO)return;const d=voltaPara();if(!d)return;if(EST.pilha.length)recua(1,d);else ir(d,{novo:false})}
-function mostra(o={}){const d=DEST;SEQ++;   // desenha a tela do endereço com o que já está na memória e baixa o que falta
+function mostra(o={}){const d=DEST;SEQ++;avisa(TC.avisoGeral());   // desenha a tela do endereço com o que já está na memória e baixa o que falta
  if(d.c){CX=CIDADES.find(c=>c.s===d.c);try{localStorage.setItem('tc_cid',CX.s)}catch(e){}}
  document.title='Coleta · '+nomeDestino(d,CX&&CX.n)+(d.tela==='rota'?', '+CX.n:'');
  if(d.tela==='rota')return abreRota(o);
@@ -916,21 +921,22 @@ async function abreRelatorio(d,c){if(!d||!c||gi('rel'))return false;const url=en
  guardaY();EST={pilha:[...EST.pilha,url],rel:1};history.pushState(EST,'');o.observe(document.body,{childList:true});return true}
 
 // ------------------------------------------------ casca: qual tela está aberta, menu e entrada
+function avisa(t){gi('avisoGT').textContent=t;gi('avisoG').hidden=!t}   // a faixa no alto da página; sem texto, some
 function tela(t){['lock','semp',...Object.values(SECAO)].forEach(i=>{gi(i).hidden=i!==t});   // uma tela por vez; na entrada a barra de páginas some
  gi('barra').hidden=t==='lock';gi('topo').classList.toggle('q-topo--ent',t==='lock');gi('topo').classList.toggle('q-topo--rot',t!=='lock');gi('sub').textContent='';gi('cfgL').hidden=!ADM||t!=='home';navega()}
 function navega(){if(SOAL)return;const uma=CIDADES.length<2,rotas=window.TelaRotas?'rotB':'homeB',aqui=DEST.tela==='historico'||DEST.d?'histB':DEST.tela==='rotas'||DEST.tela==='rota'?rotas:'homeB';
  gi('homeB').href=uma?'index.html?c='+CX.s:'index.html?c=todas';   // login de uma cidade só: "Cidades" abre a cidade dele
  gi('cons').href=gi('consL').href=DEST.c&&DEST.tela!=='historico'?'consulta.html?c='+CX.s:'consulta.html';['rotB','homeB','histB'].forEach(i=>{if(i===aqui)gi(i).setAttribute('aria-current','page');else gi(i).removeAttribute('aria-current')})}
-function erroEnt(){const p=document.getElementById('pw');p.setAttribute('aria-invalid','true');try{p.focus()}catch(e){}}   // erro na entrada: o foco volta ao campo da senha, que fica marcado até a pessoa digitar de novo
-function trancar(msg){esquecer();fechaMapa();D=null;document.getElementById('sair').hidden=true;tela('lock');const er=document.getElementById('err');er.classList.remove('q-ent-info');er.textContent=msg;if(msg)erroEnt()}   // o acesso guardado não abriu os dados: volta para a entrada
+function erroEnt(i='pw'){const p=document.getElementById(i);p.setAttribute('aria-invalid','true');try{p.focus()}catch(e){}}   // erro na entrada: o foco volta ao campo da senha, que fica marcado até a pessoa digitar de novo
+function trancar(msg){esquecer();fechaMapa();D=null;document.getElementById('sair').hidden=true;avisa('');tela('lock');const er=document.getElementById('err');er.classList.remove('q-ent-info');er.textContent=msg;if(msg)erroEnt()}   // o acesso guardado não abriu os dados: volta para a entrada
 document.getElementById('go').onclick=async()=>{const i=document.getElementById('pw'),u=document.getElementById('usr'),v=i.value,er=document.getElementById('err');if(!v)return;er.classList.add('q-ent-info');er.textContent='Entrando…';
- try{await TC.entrar(u.value,v,document.getElementById('lembra').checked);i.value='';location.reload()}catch(e){er.classList.remove('q-ent-info');er.textContent=e.message||'Usuário ou senha incorretos.';erroEnt()}};   // recarrega: a lista de cidades passa a ser a do login
+ try{await TC.entrar(u.value,v,document.getElementById('lembra').checked);i.value='';location.reload()}catch(e){er.classList.remove('q-ent-info');er.textContent=e.message||'Usuário ou senha incorretos.';erroEnt(e.usuario?'usr':'pw')}};   // recarrega: a lista de cidades passa a ser a do login
 LARGO.addEventListener('change',()=>{if(folhaAberta()&&D&&map)arruma()});
 document.getElementById('sair').onclick=()=>{esquecer();location.reload()};
 document.getElementById('tema').onclick=()=>{const r=document.documentElement,esc0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=esc0?'light':'dark';try{localStorage.setItem('tc_tema',r.dataset.theme)}catch(e){}temaTxt();reabre()};
 function temaTxt(){const r=document.documentElement,e0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.getElementById('temaT').textContent=e0?'Tema claro':'Tema escuro'}temaTxt();   // tema claro/escuro (sem escolha: o do aparelho)
-document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};document.getElementById('pw').oninput=e=>e.target.removeAttribute('aria-invalid');document.getElementById('usr').onkeydown=e=>{if(e.key==='Enter')document.getElementById('pw').focus()};
-const VERSAO='2026-12-28.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
+document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};['pw','usr'].forEach(i=>{gi(i).oninput=e=>e.target.removeAttribute('aria-invalid')});if(TC.geralEncerrada)gi('usrA').textContent='Não tem usuário? Peça à Torre de Controle.';document.getElementById('usr').onkeydown=e=>{if(e.key==='Enter')document.getElementById('pw').focus()};
+const VERSAO='2026-12-29.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(document.getElementById('rel')||folhaAberta())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO)location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
@@ -940,7 +946,8 @@ async function inicia(){let msg='';
  if(!senha()){gi('sub').textContent='Conferindo o acesso…';const r=await TC.revalidar();if(r==='ok'){location.reload();return}   // recarrega: a lista de cidades é montada na abertura
   msg=r==='offline'?'Serviço de login fora do ar. Tente de novo em alguns minutos.':TC.aviso()||''}
  if(!senha()||SOAL){carregar();if(msg)gi('err').textContent=msg;return}
- gi('sair').hidden=false;history.replaceState(EST,'',enderecoDe(DEST));mostra({y:EST.y});   // o endereço fica sempre o da tela aberta
+ gi('sair').hidden=false;const semH=semHistorico(location.search,inclui());history.replaceState(EST,'',enderecoDe(DEST));mostra({y:EST.y});   // o endereço fica sempre o da tela aberta
+ if(semH)avisa('Seu login não inclui o Histórico. Esta tela mostra os dados de hoje.');
  if(EST.rel)recua(1,DEST)}   // recarregou com o relatório aberto: a entrada dele não vale mais
 inicia();TC.vigiar(()=>location.reload());   // o acesso terminou ou mudou: a página se refaz com o que vale agora
 setInterval(()=>{if(!SOAL&&DEST.tela==='historico'&&HOK&&senha())baixarHist(HISEQ)},900000);   // a cada 15 min, com o Histórico aberto: dias novos, sem apagar o que está na tela

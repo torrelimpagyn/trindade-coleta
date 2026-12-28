@@ -32,7 +32,7 @@
 .q-nav:has(>[hidden]){grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
 </style>
 <script src="supabase-config.js?v=1"></script>
-<script src="acesso.js?v=2"></script>
+<script src="acesso.js?v=3"></script>
 <script src="telas.js?v=1"></script>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
@@ -55,11 +55,12 @@
 <div class="q-nav-sit" id="sub" role="status"></div>
 </div>
 <main class="q-main" id="conteudo" tabindex="-1">
+<div class="q-aviso" id="avisoG" role="status" hidden><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg><div id="avisoGT"></div></div>
 <section class="q-al-entra" id="lock" hidden aria-labelledby="lockT">
 <div class="q-al-entra-topo"><span class="q-logo q-al-entra-logo" role="img" aria-label="Quebec Ambiental"></span><h1 class="q-h1 q-al-entra-h1" id="lockT">Painel de Coleta</h1><p class="q-al-entra-p">Acesso restrito. Entre com o seu usuário para ver os alertas da frota.</p></div>
 <div class="q-xadrez--lima" aria-hidden="true"></div>
 <div class="q-al-entra-m">
-<label class="q-rot q-rot--g">Usuário<input class="q-campo q-campo--g" id="usr" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><span class="q-ajuda">Quem usa a senha geral deixa em branco.</span></label>
+<label class="q-rot q-rot--g">Usuário<input class="q-campo q-campo--g" id="usr" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><span class="q-ajuda" id="usrA">Quem usa a senha geral deixa em branco.</span></label>
 <label class="q-rot q-rot--g">Senha<input class="q-campo q-campo--g" id="pw" type="password" autocomplete="current-password" aria-describedby="err"></label>
 <label class="q-marcar"><input type="checkbox" class="q-caixa" id="lembra" checked>Lembrar neste aparelho por 30 dias</label>
 <button type="button" class="q-bt q-bt--pri q-bt--g q-bt--cheio" id="go">Entrar</button>
@@ -474,12 +475,15 @@ function xlsx(abas){const x=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g
 
 // ------------------------------------------------ senha (a mesma do painel da coleta) e carga
 let ULT_IV='';
-async function baixa(arq){let e=null;try{const r=await fetch(BASE+arq+'?t='+Date.now(),{cache:'no-store'});if(r.ok)e=await r.json()}catch(x){}
+async function baixa(arq){let e=null,st=0;try{const r=await fetch(BASE+arq+'?t='+Date.now(),{cache:'no-store'});st=r.status;if(r.ok)e=await r.json()}catch(x){}
+ if(!e&&arq===ARQ&&st===404&&!await geralVale())throw new Error('sem arquivo');   // o arquivo de todas as cidades saiu do ar: a cópia do site só serve enquanto a senha geral vale
  if(!e){const r=await fetch(arq+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('sem arquivo');e=await r.json()}return e}
 // Senha geral: o arquivo com todas as cidades. Login de usuário: o arquivo de cada cidade liberada para ele (c/<cidade>/alertas.enc.json) e, se liberado, o dos veículos sem cidade (c/_outras).
 const BONS=new Map();   // últimos dados que abriram de cada cidade: se uma falhar, os alertas dela continuam na fila e o aviso diz qual foi
+// Sem o arquivo de todas as cidades, os de cada cidade dizem se a senha geral ainda vale: se nenhum dos que vieram abre, ela não abre mais.
+async function geralVale(){const R=await Promise.all(Object.keys(CID).map(async c=>{let e;try{e=await baixa('c/'+c+'/alertas.enc.json')}catch(x){return 0}try{await TC.abrir(e,c,'alertas');return 1}catch(x){return -1}}));return R.includes(1)||!R.includes(-1)}
 async function abrir(){const g=TC.acesso();
- if(g.m){const e=await baixa(ARQ);if(DADOS&&e.iv===ULT_IV)return Object.assign(DADOS,{_FALTA:[]});const d=await TC.abrir(e,'_todas');ULT_IV=e.iv;return d}
+ if(g.m){let e;try{e=await baixa(ARQ)}catch(x){if(!await geralVale())x.name='OperationError';throw x}if(DADOS&&e.iv===ULT_IV)return Object.assign(DADOS,{_FALTA:[]});const d=await TC.abrir(e,'_todas');ULT_IV=e.iv;return d}
  let sem=0;const cs=[...Object.keys(CID),'_outras'].filter(c=>TC.pode(g,c)),R=await Promise.all(cs.map(async c=>{let e;try{e=await baixa('c/'+c+'/alertas.enc.json')}catch(x){return null}try{return await TC.abrir(e,c,'alertas')}catch(x){sem++;return null}}));
  const ok=R.filter(Boolean);if(!ok.length){const x=new Error(sem?'sem acesso':'sem arquivo');if(sem)x.name='OperationError';throw x}
  const vale=c=>TC.pode(TC.acesso(),c);   // a permissão pode ter mudado durante a carga
@@ -490,18 +494,19 @@ function esquecer(){TC.sair()}
 const tela=t=>{$('lock').hidden=t!=='lock';$('alertas').hidden=t!=='app';$('semAl').hidden=t!=='semAl';$('barra').hidden=t==='lock';$('topo').classList.toggle('q-topo--ent',t==='lock')};   // sem acesso, a barra de páginas some
 // sem nenhum dado para mostrar: ficam só o cabeçalho e o recado
 function semDados(){tela('app');cab();$('alertas').setAttribute('data-sem','');poe($('vazio'),'<h2>Os alertas não estão disponíveis agora</h2><p>Volte em alguns minutos.</p><p><button type="button" class="botao-texto" data-denovo>Tentar de novo</button></p>')}
+const avisa=()=>{const t=TC.avisoGeral();$('avisoGT').textContent=t;$('avisoG').hidden=!t};   // a faixa no alto da página; sem texto, some
 async function carregar(){const pw=senha();$('sair').hidden=!pw;if(!pw){if(DADOS){location.reload();return}tela('lock');$('sub').textContent='Acesso restrito';return}
- $('sub').textContent='';if(!VE){tela('semAl');return}
+ $('sub').textContent='';avisa();if(!VE){tela('semAl');return}
  if(!DADOS){tela('app');cab()}
  try{DADOS=await abrir();AL=DADOS._AL||decodifica(DADOS);tela('app');$('alertas').removeAttribute('data-sem');render();if(!ULT_PLAN&&PLAN_OK!==false)conferePlanilha()}
  catch(e){if(e&&e.name==='OperationError'){const r=await TC.revalidar();   // só sai daqui quem não tem mais acesso; com o login valendo, ou sem resposta do serviço, a pessoa continua dentro
    if(r==='inativo'){location.reload();return}
-   if(r==='geral'){esquecer();$('sair').hidden=true;tela('lock');$('err').className='q-erro';$('err').textContent='Usuário ou senha incorretos.';erroEnt();return}}
+   if(r==='geral'){esquecer();DADOS=null;avisa();$('sair').hidden=true;tela('lock');$('err').className='q-erro';$('err').textContent='Usuário ou senha incorretos.';erroEnt();return}}
   if(DADOS){DADOS._FALTA=[TODAS];tela('app');render();return}   // falha de rede: a lista que já estava na tela continua
   semDados()}}
-$('go').onclick=async()=>{const i=$('pw'),v=i.value,er=$('err');if(!v)return;er.className='q-sub';er.textContent='Entrando…';try{await TC.entrar($('usr').value,v,$('lembra').checked);i.value='';location.reload()}catch(e){er.className='q-erro';er.textContent=e.message||'Usuário ou senha incorretos.';erroEnt()}};
-const erroEnt=()=>{const p=$('pw');p.setAttribute('aria-invalid','true');try{p.focus()}catch(e){}};   // erro na entrada: o foco volta ao campo da senha, que fica marcado até a pessoa digitar de novo
-$('pw').oninput=e=>e.target.removeAttribute('aria-invalid');$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};$('usr').onkeydown=e=>{if(e.key==='Enter')$('pw').focus()};
+$('go').onclick=async()=>{const i=$('pw'),v=i.value,er=$('err');if(!v)return;er.className='q-sub';er.textContent='Entrando…';try{await TC.entrar($('usr').value,v,$('lembra').checked);i.value='';location.reload()}catch(e){er.className='q-erro';er.textContent=e.message||'Usuário ou senha incorretos.';erroEnt(e.usuario?'usr':'pw')}};
+const erroEnt=(i='pw')=>{const p=$(i);p.setAttribute('aria-invalid','true');try{p.focus()}catch(e){}};   // erro na entrada: o foco volta ao campo da senha, que fica marcado até a pessoa digitar de novo
+['pw','usr'].forEach(i=>{$(i).oninput=e=>e.target.removeAttribute('aria-invalid')});if(TC.geralEncerrada)$('usrA').textContent='Não tem usuário? Peça à Torre de Controle.';$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};$('usr').onkeydown=e=>{if(e.key==='Enter')$('pw').focus()};
 $('sair').onclick=()=>{esquecer();location.reload()};
 const temaEscuro=()=>{const r=document.documentElement;return r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
 const temaRot=()=>{document.querySelector('#tema .q-topo-rot').textContent=temaEscuro()?'Tema claro':'Tema escuro'};
@@ -511,7 +516,7 @@ const aberto=()=>GRAV||!!aberta();
 const ocupado=()=>aberto()||SEL.size>0||['fBusca','usr','pw'].some(i=>$(i).value);
 setInterval(()=>{if(!aberto()&&!document.hidden&&(DADOS||(senha()&&VE)))carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
 setInterval(()=>{if(!document.hidden&&DADOS)conferePlanilha()},45000);            // tratativas feitas em outros aparelhos
-const VERSAO='2026-12-28.1';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-29.1';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(ocupado())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO&&!ocupado())location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
