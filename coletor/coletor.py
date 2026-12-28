@@ -2,15 +2,16 @@
 
 Variáveis de ambiente (cadastradas em Settings > Secrets and variables > Actions):
   INLOG_USUARIO, INLOG_SENHA  -> login da INLOG
-  SENHA_SITE                  -> senha que as pessoas digitam para abrir o site
-  SENHA_SITE_ANTIGA (opcional) -> só na troca da senha do site: regrava o histórico com a senha nova (apague depois)
+  SENHA_SITE                  -> senha do site: dela saem as chaves de leitura de cada cidade e função. No formato novo,
+                                o histórico tem chave própria e não há arquivo geral dos alertas
+  SENHA_SITE_ANTIGA (opcional) -> só na troca da senha do site: a de antes, até o histórico ser regravado (apague depois)
   LOG_DETALHADO (variável, opcional) = 1 -> log com detalhes de setores e caminhões (o log do GitHub é público)
   ALERTAS_URL, ALERTAS_CHAVE (opcionais) -> endereço e chave da planilha Google das tratativas dos alertas (vão
                                 criptografados com a senha do site no arquivo dos alertas; sem eles o painel pede no aparelho)
   SUPABASE_URL (variável), TOKEN_COLETOR (opcionais) -> serviço de login: recebe as chaves de leitura de cada cidade
                                 e função; sem as duas, nada é enviado
 """
-import base64, datetime as dt, gzip, hashlib, hmac, json, math, os, re, subprocess, sys, tempfile, time, unicodedata
+import base64, contextlib, datetime as dt, gzip, hashlib, hmac, json, math, os, re, subprocess, sys, tempfile, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
@@ -78,7 +79,11 @@ def versao():
 
 
 ORCAMENTO = 200        # segundos por execução (o laço roda a cada 5 min); o histórico antigo só usa o que sobrar
-RECRIPTO_MIN = 20       # dias do histórico conferidos/regravados com a senha da cidade em cada execução, mesmo sem sobra
+RECRIPTO_MIN = 20       # dias do histórico regravados com a chave atual em cada execução, mesmo sem sobra
+MINIMO_TETO = 60        # segundos: com pedidos presos, o mínimo de dias da regravação e o da conferência param aqui
+RECRIPTO_FOLGA = 60     # segundos que a regravação deixa para fechar os dias anteriores (ontem fecha também durante a troca)
+CONFERE_CHAVE_MIN, CONFERE_CHAVE_SEG, CONFERE_CHAVE_TETO = 20, 40, 270   # conferência dos já regravados: mínimo de dias, segundos e limite da execução
+ESTRAGADO = 5           # execuções em que nenhuma chave abriu o arquivo do dia: depois disso ele sai da conta da troca
 PESO_DIAS = 7          # a INLOG lança a pesagem da balança depois que a rota termina: o peso destes últimos dias é conferido a cada execução
 PESO_ANTIGOS = 3       # dias mais antigos (até PESO_LIMITE dias) que ganham o peso por execução, no tempo que sobrar
 PESO_LIMITE = 60
@@ -100,7 +105,7 @@ def gravar_json(obj, arq, **kw):
 ITERACOES = 600000      # PBKDF2 da senha do site: quanto maior, mais caro para quem tenta adivinhar a senha (o site lê o número de cada arquivo)
 _SAL, _CHAVES = os.urandom(16), {}   # um sal por execução: o celular deriva a chave uma vez para todos os arquivos desta rodada
 ITER_CIDADE = 100000    # PBKDF2 da senha de cada cidade (aleatória, derivada da senha do site): basta o mínimo que o site aceita
-CRIPTO_V = 2            # dia do histórico já gravado com a senha da cidade (marca "k" no índice)
+CRIPTO_V, CRIPTO_HIST = 2, 3   # marca "k" no índice: dia gravado com a chave do painel da cidade (2) ou com a do histórico dela (3)
 
 # Os logs do GitHub Actions de repositório público ficam abertos para qualquer pessoa: por padrão o coletor só
 # escreve erros e o resumo. Detalhes de setores e caminhões só com a variável LOG_DETALHADO=1 (use por pouco tempo).
@@ -1174,6 +1179,7 @@ def gps_do_dia(s, dia):
 # Na troca da senha do site, em 23/12/2026, o coletor não abriu o que estava publicado e as datas recomeçaram da consulta de
 # endereços. A publicação das 20h10 (RUAS_DE) é a última de antes: na primeira vez, a base nasce dela. Até VOLTA_ATE.
 RUAS_DE = "c341b25b624e75adbdd7c4999a3aecdb92e146a6"
+VOLTA_ATE = "2026-12-26"
 
 
 def historico_ruas(s, dia, gps_hoje):
@@ -2173,18 +2179,37 @@ def pesos_no_dia(dados, P, idx, PD=None):
         dados["pesa"] = 1
 
 
-def abrir_dia(d):
-    """Dados de um dia guardado no histórico da cidade (a cópia local ou a publicada no ramo dados)."""
+def baixar_dia(d):
+    """O arquivo do dia publicado no ramo dados, para baixar antes de pegar a trava. None se ele já está nesta máquina."""
+    if os.path.exists(os.path.join(HIST, d + ".enc.json")):
+        return None
+    repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
+    r = requests.get(RAW_HIST.format(repo=repo).rsplit("/", 1)[0] + "/" + d + ".enc.json?t=%d" % time.time(), timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
+def abrir_dia(d, e=None):
+    """Dados de um dia guardado no histórico da cidade: a cópia local, se houver; senão a publicada (e: já baixada)."""
     local = os.path.join(HIST, d + ".enc.json")
     if os.path.exists(local):
         e = json.load(open(local))
-    else:
-        repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-        r = requests.get(RAW_HIST.format(repo=repo).rsplit("/", 1)[0] + "/" + d + ".enc.json?t=%d" % time.time(), timeout=30)
-        r.raise_for_status()
-        e = r.json()
-    raw, _ = decifrar(e, senhas_abrir())
+    elif e is None:
+        e = baixar_dia(d)
+    raw, _ = decifrar(e, senhas_abrir(funcao="hist"))
     return json.loads(raw)
+
+
+def marca_chave():
+    """A marca "k" dos dias gravados nesta rodada."""
+    return CRIPTO_HIST if forte(senha_rodada()) else CRIPTO_V
+
+
+def marcar_chave(v):
+    """Dia aberto e gravado com a chave atual: leva a marca dela e perde a de arquivo que não abria."""
+    v["k"] = marca_chave()
+    v.pop("kf", None)
+    v.pop("kx", None)
 
 
 MX_V = 2   # versão da média/incompletos do calendário (2: rota com 95% arredondado não é incompleta)
@@ -2200,17 +2225,18 @@ def medias_dia(dados, v, sit):
 
 def regravar_pesos(d, P, idx, PD=None):
     """Abre o dia guardado no histórico, troca os pesos (e o de cada viagem) e grava de novo."""
-    local = os.path.join(HIST, d + ".enc.json")
-    dados = abrir_dia(d)
-    pesos_no_dia(dados, P, idx, PD)
+    e = baixar_dia(d)
+    with trava_indice():   # o processo de fundo pode ter refeito o dia agora: abre o que estiver no disco
+        dados = abrir_dia(d, e)
+        pesos_no_dia(dados, P, idx, PD)
+        criptografar(json.dumps(dados, separators=(",", ":")).encode(), os.path.join(HIST, d + ".enc.json"), True, funcao="hist")
     v = idx["dias"][d]
     v["p"] = sum(x.get("peso") or 0 for x in dados["S"])
     v["ph"] = dados["ph"]
     if PD is not None:
         v["pd"] = 1
+    marcar_chave(v)
     medias_dia(dados, v, situacao(v))
-    os.makedirs(HIST, exist_ok=True)
-    criptografar(json.dumps(dados, separators=(",", ":")).encode(), local, True)
 
 
 def atualizar_pesos(s, dia):
@@ -2378,14 +2404,10 @@ def linhas_grade(d):
     return [x for x in ((g or {}).get("Data") or {}).get("Data") or [] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
 
 
-# ---------------------------------------------------------------- volta dos dias que saíram do histórico em 24/12/2026
-# Às 04h35 de 24/12 o índice de 7 cidades saiu só com 2 dias, e os arquivos dos outros dias foram tirados do ramo dados. A
-# publicação das 02h20 (VOLTA_DE) estava completa: os dias voltam dela. Depois de VOLTA_ATE isto não roda mais e pode sair daqui.
-VOLTA_DE = "58c884e41092bfcfdcfc98c9265681cbf583242c"
-VOLTA_ATE = "2026-12-26"
+# ---------------------------------------------------------------- volta dos dias que saíram do histórico
 VOLTA_REPO = "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta") + ".git"
 
-# Em 20/12 a mesma falha já tinha tirado os dias de antes de 21/10 (em Trindade, de antes de 22/08), que a coleta não busca
+# Em 20/12 saíram os dias de antes de 21/10 (em Trindade, de antes de 22/08), que a coleta não busca
 # sozinha: ela só volta 60 dias (120 em Trindade). A publicação das 04h06 de 18/12 (ANTIGOS_DE) ainda tinha todos.
 ANTIGOS_DE = "41646b6a62cdcfefe9fc7a917ab2d59cac8d884e"
 ANTIGOS_ATE = "2027-01-10"
@@ -2421,35 +2443,11 @@ def voltar_dias(dia, origem, ate, marca, texto, troca):
     print("%s: %d, 0 falhas" % (texto, n))
 
 
-def trazer_dias_de_volta(dia):
-    """Os dias que saíram em 24/12, e os que voltaram vazios. Dia que a coleta já refez fica como está."""
-    bom = lambda v: situacao(v) in ("final", "parcial")
-    voltar_dias(dia, VOLTA_DE, VOLTA_ATE, "volta.json", "dias de volta ao histórico", lambda antes, agora: bom(antes) and not bom(agora))
-
-
 def trazer_dias_antigos(dia):
     """Os dias que saíram em 20/12, e os que tinham dados em 18/12 e depois se perderam por erro da INLOG ("re"). Dia que a
     INLOG confirmou sem coleta fica como está."""
     voltar_dias(dia, ANTIGOS_DE, ANTIGOS_ATE, "antigos.json", "dias antigos de volta ao histórico",
                 lambda antes, agora: situacao(antes) == "final" and isinstance(agora, dict) and bool(agora.get("re")))
-
-
-def trazer_dia_18(dia):
-    """18/12 de Trindade: a INLOG parou de devolver esse dia às 22h30, o fechamento falhou e ele virou "vazio". O arquivo da
-    última coleta está na publicação VOLTA_DE: o dia volta com ela (o site mostra "até 22:30")."""
-    d = "2026-12-18"
-    if dia > VOLTA_ATE:
-        return
-    usar_cidade("trindade")
-    idx = indice_hist()
-    if situacao(idx["dias"].get(d)) in ("final", "parcial"):
-        return
-    repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-    r = requests.get("https://raw.githubusercontent.com/%s/%s/hist/%s.enc.json" % (repo, VOLTA_DE, d), timeout=30)
-    r.raise_for_status()
-    guardar_dia(json.loads(decifrar(r.json(), senhas_abrir())[0]), "final", idx)
-    salvar_indice(idx, dia)
-    print("18/12 de Trindade de volta ao histórico, 0 falhas")
 
 
 # ---------------------------------------------------------------- horário de conclusão de cada rota (média dos últimos 6 meses)
@@ -2458,7 +2456,7 @@ CONCL_LOTE = 60        # dias do histórico abertos por execução para montar a
 CONCL_V = 3            # versão da base (v3: hora do último trecho coletado da rota, não mais o último ponto no setor: refaz tudo)
 CONCL_FRACAO = .98     # conclusão = hora em que 98% do que a rota teve de coletado já estava feito
 CONCL_MIN = 12         # dias do histórico lidos por execução mesmo sem tempo sobrando (a base não fica parada nos horários de pico)
-_CONCL = {}            # base de cada cidade já aberta nesta execução
+_CONCL = {}            # base de cada cidade já aberta nesta execução (None: não abriu)
 
 
 def arq_conclusao():
@@ -2470,30 +2468,28 @@ def base_conclusao():
     """{"d": {dia: {setor: [HH:MM em que saiu do setor, maior percentual]}}}: a cópia desta execução, a local ou a publicada."""
     slug = CID["slug"]
     if slug in _CONCL:
-        return _CONCL[slug]
-    e = None
+        return _CONCL[slug] or {"v": CONCL_V, "d": {}}
+    arq, i = arq_conclusao(), 0
+    local = os.path.exists(arq)
     try:
-        if os.path.exists(arq_conclusao()):
-            e = json.load(open(arq_conclusao()))
-        else:
-            repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-            r = requests.get("https://raw.githubusercontent.com/%s/dados/c/%s/conclusao.enc.json?t=%d" % (repo, slug, time.time()), timeout=15)
-            if r.status_code == 200:
-                e = r.json()
-    except Exception:
-        e = None
-    C = None
-    if e:
-        try:
-            C = json.loads(decifrar(e, senhas_abrir())[0])
-        except Exception:
+        st, e = ("veio", json.load(open(arq))) if local else publicado("c/%s/conclusao.enc.json" % slug, timeout=15)
+        if st == "falhou":
+            raise RuntimeError("fora do ar")
+        if st == "veio":
+            raw, i = decifrar(e, senhas_abrir(funcao="hist"))
+            C = json.loads(raw)
+        else:   # a cidade ainda não tem a base
             C = None
+    except Exception as ex:   # não leu agora: segue sem a média, e ninguém grava por cima do que está publicado
+        print("base da conclusão: falhou (%s)" % type(ex).__name__)
+        _CONCL[slug] = None
+        return {"v": CONCL_V, "d": {}}
     if not isinstance(C, dict) or C.get("v") != CONCL_V:
         C = {"v": CONCL_V, "d": {}}
     _CONCL[slug] = C
-    if not os.path.exists(arq_conclusao()):   # guarda a cópia local: as próximas execuções deste job não baixam de novo
+    if i or not local:   # guarda a cópia local, com a chave atual: as próximas execuções deste job não baixam de novo
         try:
-            criptografar(json.dumps(C, separators=(",", ":")).encode(), arq_conclusao(), True)
+            criptografar(json.dumps(C, separators=(",", ":")).encode(), arq, True, funcao="hist")
         except Exception:
             pass
     return C
@@ -2610,6 +2606,8 @@ def atualizar_conclusao(dia):
     fila, gars, mudou, vers = {slug: [] for slug in CIDADES}, {}, set(), {}
     for slug, idx in indices():
         C = base_conclusao()
+        if not _CONCL.get(slug):   # a base não abriu agora: a cidade fica para a próxima execução
+            continue
         dv = C.setdefault("dv", {})   # versão do dia no histórico quando foi lido (dia refeito depois é lido de novo)
         velhos = [d for d in C["d"] if d < lim]
         for d in velhos:
@@ -2649,7 +2647,7 @@ def atualizar_conclusao(dia):
     for slug in CIDADES:
         if slug in mudou:
             usar_cidade(slug)
-            criptografar(json.dumps(base_conclusao(), separators=(",", ":")).encode(), arq_conclusao(), True)
+            criptografar(json.dumps(base_conclusao(), separators=(",", ":")).encode(), arq_conclusao(), True, funcao="hist")
     if lidos:
         print("horário de conclusão das rotas: %d dias lidos, faltam %d, %d falhas" % (lidos, sum(len(f) for f in fila.values()), falhas))
 
@@ -2666,12 +2664,12 @@ def guardar_dia(dados, sit, idx):
     if cidade_pesa(idx, dados["dia"]) or any(x.get("peso") for x in dados["S"]):
         dados["pesa"] = 1   # cidade com balança: o painel e o relatório mostram o peso (e "aguardando pesagem")
     os.makedirs(HIST, exist_ok=True)
-    criptografar(json.dumps(dados, separators=(",", ":")).encode(), os.path.join(HIST, dados["dia"] + ".enc.json"), True)
+    criptografar(json.dumps(dados, separators=(",", ":")).encode(), os.path.join(HIST, dados["dia"] + ".enc.json"), True, funcao="hist")
     nf = sum(1 for x in S if x.get("fp"))
     S = [x for x in S if not x.get("fp")]   # setor fora da programação do dia não entra na média nem na contagem do dia
     inc = sum(1 for x in dados["S"] if encerrou(x, sit == "final") and not x.get("fp"))
     idx["dias"][dados["dia"]] = dict({"s": sit, "m": round(sum(pct_gps(x) for x in S) / len(S)) if S else None, "n": len(S), "i": inc, "v": versao(),
-                                      "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph"), "pd": 1, "mx": MX_V}, **extra)   # sem rota programada: sem média (não é 0%)
+                                      "p": sum(x.get("peso") or 0 for x in dados["S"]), "ph": dados.get("ph"), "pd": 1, "mx": MX_V, "k": marca_chave()}, **extra)   # sem rota programada: sem média (não é 0%)
     if nf:
         idx["dias"][dados["dia"]]["nf"] = nf
     if dados.get("ap"):
@@ -2684,11 +2682,36 @@ def cad_cidade():
     return {"garagem": CID.get("garagem"), "aterro": CID.get("aterro"), "setores": None}
 
 
+_TRAVAS = {}   # travas que este processo já tem: arquivo -> quantas vezes
+
+
+@contextlib.contextmanager
+def trava_indice():
+    """Trava do histórico da cidade atual, entre a coleta e o processo de fundo: quem grava um dia e o índice dele fica com
+    ela do começo ao fim. O mesmo processo pode pedir de novo o que já tem."""
+    import fcntl
+    os.makedirs(CACHE, exist_ok=True)
+    arq = os.path.join(CACHE, "indice-%s.lock" % CID.get("slug", "x"))
+    if _TRAVAS.get(arq):   # abrir e travar de novo esperaria por si mesmo
+        _TRAVAS[arq] += 1
+        try:
+            yield
+        finally:
+            _TRAVAS[arq] -= 1
+        return
+    with open(arq, "w") as f:   # fechar o arquivo solta a trava
+        fcntl.flock(f, fcntl.LOCK_EX)
+        _TRAVAS[arq] = 1
+        try:
+            yield
+        finally:
+            _TRAVAS[arq] = 0
+
+
 def salvar_indice(idx, dia, meus=None):
     """Grava o índice do histórico da cidade. A coleta e o processo de fundo que refaz o histórico gravam o mesmo índice:
     com a trava, cada um junta o que está no disco. O processo de fundo (meus = dias que ele mudou) fica com o disco e
     troca só os dias dele; a coleta fica com o dela, menos os dias que o outro refez numa versão mais nova."""
-    import fcntl
     limite = (dt.date.fromisoformat(dia) - dt.timedelta(days=DIAS_HIST)).isoformat()
     for d in [d for d in idx["dias"] if d < limite]:
         idx["dias"].pop(d)
@@ -2697,10 +2720,8 @@ def salvar_indice(idx, dia, meus=None):
         except OSError:
             pass
     os.makedirs(HIST, exist_ok=True)
-    os.makedirs(CACHE, exist_ok=True)
     arq = os.path.join(HIST, "index.json")
-    with open(os.path.join(CACHE, "indice-%s.lock" % CID.get("slug", "x")), "w") as trava:
-        fcntl.flock(trava, fcntl.LOCK_EX)
+    with trava_indice():
         try:
             tudo = json.load(open(arq))
             disco, man = tudo.get("dias") or {}, tudo.get("manual") or []
@@ -2724,6 +2745,9 @@ def salvar_indice(idx, dia, meus=None):
                     for k in ("ap", "rf"):   # marcas que o processo de fundo pôs enquanto a coleta trabalhava
                         if (v.get(k) or 0) > (m.get(k) or 0):
                             dias[d] = m = dict(m, **{k: v[k]})
+                    if m.get("k") != v.get("k") == marca_chave():   # e o dia que ele passou para a chave atual
+                        dias[d] = m = {k: x for k, x in m.items() if k not in ("kf", "kx")}
+                        m["k"] = v["k"]
         idx["dias"] = dias
         if man or idx.get("manual"):
             idx["manual"] = sorted(set(man) | set(idx.get("manual") or []))   # pedidos de refazer já atendidos
@@ -2744,7 +2768,9 @@ def hoje_cidade(s, dia, agora):
     idx = indice_hist()
     if not dados["S"] and tem_coleta(idx["dias"].get(dia)):   # sem gravar por cima: o site fica com a última coleta boa
         raise RuntimeError("a INLOG devolveu vazio o dia de hoje, que já tem dados")
-    guardar_dia(dados, "parcial", idx)
+    with trava_indice():
+        guardar_dia(dados, "parcial", idx)
+        salvar_indice(idx, dia)
     if CID.get("ruas") or os.path.exists(arq_consulta()):
         try:
             dados["ruas"], dados["lista"] = historico_ruas(s, dia, gps_dia)
@@ -2753,7 +2779,6 @@ def hoje_cidade(s, dia, agora):
         except Exception as e:   # a consulta de ruas nunca derruba o painel
             print("histórico das ruas indisponível:", e)
     criptografar(json.dumps(dados, separators=(",", ":")).encode(), SAIDA)
-    salvar_indice(idx, dia)
 
 
 def proximo_dia_antigo(idx, dia, feitos):
@@ -2773,6 +2798,7 @@ def proximo_dia_antigo(idx, dia, feitos):
 
 # ---------------------------------------------------------------- alertas da frota (telemetria e rotograma)
 ALERTAS_ARQ = os.path.join(AQUI, "..", "docs", "c", "alertas.enc.json")
+SEM_GERAL = "sem_alertas_gerais"   # em CACHE: no formato novo não há arquivo geral, e a publicação (coleta.yml) tira o que estiver no ramo dados
 ALERTAS_HORAS = 30      # horas de alertas no arquivo (o turno da noite atravessa a meia-noite)
 # caminhão fora da grade de coleta: cidade pelo prefixo do identificador (sem pontos, traços e espaços)
 PREFIXO_CIDADE = (("PIRI", "pirenopolis"), ("LUZ", "luziania"), ("VAL", "valparaiso"), ("TD", "trindade"), ("AR", "araguari"),
@@ -2837,19 +2863,20 @@ _RUAS_LOCAL = {}        # cidade -> ruas para nomear o local dos alarmes (não c
 
 
 def locais_publicados():
-    """Locais já achados (id -> [lat, lon, texto]) que estão no arquivo dos alertas publicado: o cache não passa de uma
-    execução do workflow para a outra, e assim não é preciso consultar a INLOG de novo para os mesmos alarmes."""
-    try:
-        if os.path.exists(ALERTAS_ARQ):
-            e = json.load(open(ALERTAS_ARQ))
-        else:
-            repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-            e = requests.get("https://raw.githubusercontent.com/%s/dados/c/alertas.enc.json?t=%d" % (repo, time.time()), timeout=30).json()
-        d = json.loads(decifrar(e, senhas_abrir())[0])
-        L = d.get("locais") or []
-        return {str(a[0]): [a[6], a[7], L[a[8]] if 0 <= a[8] < len(L) else ""] for a in d.get("A") or [] if len(a) >= 9}
-    except Exception:
-        return {}
+    """Locais já achados (id -> [lat, lon, texto]) que estão nos arquivos de alertas publicados, o de cada cidade e o dos
+    caminhões sem cidade: o cache não passa de uma execução do workflow para a outra, e assim não é preciso consultar a
+    INLOG de novo para os mesmos alarmes."""
+    def ler(slug):
+        try:
+            arq = os.path.join(AQUI, "..", "docs", "c", slug, "alertas.enc.json")
+            e = json.load(open(arq)) if os.path.exists(arq) else publicado("c/%s/alertas.enc.json" % slug, (0,))[1]
+            d = json.loads(decifrar(e, senhas_abrir(slug, "alertas"))[0])
+            L = d.get("locais") or []
+            return {str(a[0]): [a[6], a[7], L[a[8]] if 0 <= a[8] < len(L) else ""] for a in d.get("A") or [] if len(a) >= 9}
+        except Exception:   # os alarmes dela são consultados de novo
+            return {}
+    with ThreadPoolExecutor(6) as ex:
+        return {k: v for x in ex.map(ler, list(CIDADES) + ["_outras"]) for k, v in x.items()}
 
 
 def ruas_da_cidade(slug):
@@ -2949,47 +2976,47 @@ def localizar_alarmes(s, A, cidade_veic):
     return loc, novos
 
 
-USUARIOS_ARQ = os.path.join(AQUI, "..", "docs", "c", "usuarios.json")
-
-
-def usuarios():
-    """Os logins do site passam a ser criados na tela Configurações do próprio sistema. Este arquivo fica vazio até
-    ser removido, e o secret USUARIOS não é mais lido."""
-    gravar_json({"v": 1, "u": {}}, USUARIOS_ARQ)
-
-
 ENVIO_ARQ = "chaves_enviadas.json"   # em CACHE (nunca publicado): resumo da última carga aceita e a hora
 ENVIO_SEG = 7200                     # a mesma carga é enviada de novo a cada 2 horas
 
 
 def chaves_do_site():
-    """Chaves de leitura que o serviço de login entrega a cada usuário, conforme as permissões dele: painel e alertas
-    das cidades, mais os alertas dos caminhões sem cidade ("_outras")."""
-    if not os.environ.get("SENHA_SITE"):
+    """Chaves de leitura que o serviço de login entrega a cada usuário, conforme as permissões dele: painel e alertas das
+    cidades, os alertas dos caminhões sem cidade ("_outras") e, no formato novo, o histórico das cidades."""
+    nova = senhas_site()[0]
+    if not nova:
         return []
-    return [{"cidade": c, "funcao": "painel", "senha": senha_cidade(c)} for c in CIDADES] \
-        + [{"cidade": c, "funcao": "alertas", "senha": senha_alertas(c)} for c in list(CIDADES) + ["_outras"]]
+    quais = [("painel", CIDADES), ("alertas", list(CIDADES) + ["_outras"])] + ([("hist", CIDADES)] if forte(nova) else [])
+    return [{"cidade": c, "funcao": f, "senha": chave_leitura(f, c, nova)} for f, slugs in quais for c in slugs]
 
 
-def enviar_chaves():
-    """Envia as chaves de leitura à função "coletor" do serviço de login. Só envia de novo se algo mudou ou depois de
-    ENVIO_SEG. O log é público: em erro sai só o tipo do erro ou o código da resposta."""
+def ultimo_envio():
+    """Registro da última carga aceita nesta execução: {"h": resumo, "t": hora, "ca": cidades com chave anterior no banco}."""
+    try:
+        u = json.load(open(os.path.join(CACHE, ENVIO_ARQ)))
+        return {"h": u["h"], "t": float(u["t"]), "ca": u.get("ca")}
+    except Exception:   # primeira vez, ou registro que não dá para ler
+        return {"h": "", "t": 0, "ca": None}
+
+
+def enviar_chaves(prontas=()):
+    """Envia as chaves de leitura à função "coletor" do serviço de login. Só envia de novo se algo mudou, depois de
+    ENVIO_SEG ou enquanto houver cidade pronta (a chave anterior dela já pode sair) que o banco não confirmou. Devolve se o
+    banco tem as chaves de agora. O log é público: em erro sai só o tipo do erro ou o código da resposta."""
     url, token = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/"), (os.environ.get("TOKEN_COLETOR") or "").strip()
     chaves = chaves_do_site() if url and token else []
     if not chaves:
-        return
+        return False
     carga = {"chaves": chaves}
     planilha = {"url": os.environ.get("ALERTAS_URL") or "", "chave": os.environ.get("ALERTAS_CHAVE") or ""}
     if all(planilha.values()):
         carga["tratativas"] = planilha
-    resumo = hashlib.sha256(json.dumps(carga, sort_keys=True).encode()).hexdigest()
-    arq = os.path.join(CACHE, ENVIO_ARQ)
-    try:
-        ult = json.load(open(arq))
-        if ult["h"] == resumo and time.time() - ult["t"] < ENVIO_SEG:
-            return
-    except Exception:   # primeira vez, ou registro que não dá para ler: envia
-        pass
+    resumo, ult = hashlib.sha256(json.dumps(carga, sort_keys=True).encode()).hexdigest(), ultimo_envio()
+    if ult["h"] == resumo and time.time() - ult["t"] < ENVIO_SEG and not prontas:
+        return True
+    if forte(senhas_site()[0]):
+        carga["prontas"] = list(prontas)
+    j = None
     try:
         r = requests.post(url + "/functions/v1/coletor", json=carga, headers={"x-coletor-token": token}, timeout=10, allow_redirects=False)
         j = r.json() if r.status_code == 200 else None
@@ -2998,8 +3025,162 @@ def enviar_chaves():
         erro = type(e).__name__
     if erro:
         print("ERRO no envio das chaves (%s)" % erro)
+        return False
+    reg = {"h": resumo, "t": time.time()}
+    if isinstance(j.get("com_anterior"), list):
+        reg["ca"] = [x for x in list(CIDADES) + ["_outras"] if x in j["com_anterior"]]
+    gravar_json(reg, os.path.join(CACHE, ENVIO_ARQ))
+    return True
+
+
+# ---------------------------------------------------------------- com que senha a rodada grava
+class SemDecisao(RuntimeError):
+    """O processo de fundo não pode gravar agora: a coleta ainda não decidiu a senha, ou a decisão mudou. Não é falha do dia."""
+
+
+def ler_decisao():
+    """Decisão guardada em CACHE (nunca publicada), que diz só qual secret vale: "nova" (SENHA_SITE), "antiga" ou None."""
+    try:
+        s = json.load(open(os.path.join(CACHE, "decisao.json"))).get("s")
+    except Exception:
+        return None
+    return s if s in ("nova", "antiga") else None
+
+
+def conferir_decisao():
+    """Processo de fundo, logo antes de cada gravação: só grava se a decisão da coleta é a mesma do começo dele."""
+    if not _RODADA.get("s") or ler_decisao() != _RODADA["s"]:
+        raise SemDecisao("a decisão da senha mudou")
+
+
+def publicado(caminho, esperas=(0, 2, 5), timeout=30):
+    """(situação, conteúdo) de um arquivo do ramo dados. "veio": resposta 200 com JSON válido; "não existe": 404 em todas as
+    tentativas (logo depois de publicar o GitHub pode responder 404 por instantes); "falhou": rede ou outra resposta."""
+    repo, sem = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta"), 0
+    for espera in esperas:
+        if espera:
+            time.sleep(espera)
+        try:
+            r = requests.get("https://raw.githubusercontent.com/%s/dados/%s?t=%d" % (repo, caminho, time.time() * 1000), timeout=timeout)
+            if r.status_code == 200:
+                return "veio", r.json()
+            sem += r.status_code == 404
+        except Exception:
+            pass
+    return ("não existe" if sem == len(esperas) else "falhou"), None
+
+
+def abre_com(e, *senhas):
+    try:
+        decifrar(e, senhas)
+        return True
+    except Exception:
+        return False
+
+
+def combinar_chaves():
+    """Antes de qualquer gravação, decide com que senha a rodada grava, pelo que está publicado: ninguém pode ficar com uma
+    chave que não abre o que está no ar. Na troca, a senha nova só vale depois que o serviço de login confirma as chaves
+    dela. Com SENHA_SITE_ANTIGA, roda em toda rodada; sem ela, uma vez por execução. Se não dá para decidir, para aqui,
+    sem gravar nem publicar."""
+    nova, antiga = senhas_site()
+    if not nova:
+        falha("cadastre o secret SENHA_SITE")
+    antes = ler_decisao()
+    _RODADA["s"] = antes or "nova"
+    if antes and not antiga:
+        enviar()
         return
-    gravar_json({"h": resumo, "t": time.time()}, arq)
+    with ThreadPoolExecutor(6) as ex:
+        dados = dict(zip(CIDADES, ex.map(lambda c: publicado(CIDADES[c].get("raiz", "c/%s/" % c) + "dados.enc.json"), CIDADES)))
+    vieram = {c: e for c, (st, e) in dados.items() if st == "veio"}
+    foram = sum(st == "falhou" for st, _ in dados.values())
+    com = lambda m: sum(abre_com(e, chave_leitura("painel", c, m), m) for c, e in vieram.items()) if m else 0
+    com_nova = com(nova)
+    com_antiga = 0 if com_nova else com(antiga)
+    enviou = None
+    if com_nova:   # troca já feita, ou dia normal
+        s = "nova"
+    elif com_antiga > foram:   # começo da troca (ou da volta). Com quase tudo fora do ar, não dá para dizer isso
+        if forte(nova):
+            enviou = enviar()
+            s = "nova" if enviou or antes == "nova" else "antiga"   # depois de gravar com ela, a execução não volta
+        elif forte(antiga):
+            s = "nova"
+        else:
+            print("ERRO: senha do site fora do formato")
+            s = "antiga"
+    elif vieram and not com_antiga and (not foram or not antes):
+        falha("nenhuma das senhas abre o que está publicado")
+    elif antes:
+        s = antes
+    else:
+        falha("o que está publicado não respondeu agora; a próxima rodada tenta de novo")
+    gravar_json({"s": s}, os.path.join(CACHE, "decisao.json"))
+    _RODADA["s"] = s
+    if s == "nova" and enviou is None:
+        try:
+            prontas = cidades_prontas([c for c, e in vieram.items() if abre_com(e, chave_leitura("painel", c, nova))])
+        except Exception as e:
+            print("cidades prontas: falhou (%s)" % type(e).__name__)
+            prontas = []
+        enviar(prontas)
+
+
+def enviar(prontas=()):
+    """O envio nunca derruba a coleta. Sem o serviço de login cadastrado não há quem confirme: na troca, o log avisa."""
+    try:
+        ok = enviar_chaves(prontas)
+        if not ok and forte(senhas_site()[0]) and not (os.environ.get("SUPABASE_URL") and os.environ.get("TOKEN_COLETOR")):
+            print("ERRO no envio das chaves (serviço de login não cadastrado)")
+        return ok
+    except Exception as e:
+        print("ERRO no envio das chaves (%s)" % type(e).__name__)
+        return False
+
+
+def cidades_prontas(painel):
+    """Cidades em que a chave anterior já pode sair do banco: tudo o que está publicado abre com a atual, e todos os dias
+    foram conferidos nesta execução. painel: cidades cujo dados.enc.json publicado já abre com ela."""
+    nova, antiga = senhas_site()
+    feitos, out = ler_conferidos(), []
+    ok = lambda slug, d, v: isinstance(v, dict) and (v.get("kx") or v.get("k") == CRIPTO_HIST and feitos.get(slug + "/" + d) == "nova")
+
+    def abre(slug, arq, funcao="painel"):
+        st, e = publicado("c/%s/%s.enc.json" % (slug, arq), (0,))
+        if st == "não existe" and funcao != "alertas":   # cidade sem esse arquivo; se há cópia nesta máquina, falta publicar
+            return not os.path.exists(os.path.join(AQUI, "..", "docs", "c", slug, arq + ".enc.json"))
+        return st == "veio" and abre_com(e, chave_leitura(funcao, slug, nova))
+    for slug in (ultimo_envio()["ca"] or []) if antiga and forte(nova) else []:
+        if slug != "_outras":
+            usar_cidade(slug)
+            arq = os.path.join(HIST, "index.json")
+            if slug not in painel or not os.path.exists(arq) or not all(ok(slug, d, v) for d, v in json.load(open(arq))["dias"].items() if com_dados(v)):
+                continue
+            st, idx = publicado(CID.get("raiz", "c/%s/" % slug) + "hist/index.json", (0,))
+            if st != "veio" or not all(ok(slug, d, v) for d, v in idx["dias"].items() if com_dados(v)) or not (abre(slug, "ruas") and abre(slug, "conclusao", "hist")):
+                continue
+        if abre(slug, "alertas", "alertas"):
+            out.append(slug)
+    return out
+
+
+def regravar_bases():
+    """Troca da senha: as datas das ruas e a base da conclusão passam para a chave atual já nesta rodada, também na cidade
+    que falhou hoje. O que não abre agora fica como está."""
+    if not senhas_site()[1]:
+        return
+    for slug in CIDADES:
+        usar_cidade(slug)
+        base_conclusao()   # lida, já fica gravada com a chave atual
+        try:
+            st, e = ("veio", json.load(open(arq_ruas()))) if os.path.exists(arq_ruas()) else publicado("c/%s/ruas.enc.json" % slug, (0,))
+            if st == "veio":
+                raw, i = decifrar(e, senhas_abrir())
+                if i:
+                    criptografar(raw, arq_ruas(), True)
+        except Exception as ex:
+            print("datas das ruas: falhou (%s)" % type(ex).__name__)
 
 
 def alertas(s):
@@ -3053,10 +3234,19 @@ def alertas(s):
             a += [p[0], p[1], nomes.setdefault(p[2], len(nomes)) if p[2] else -1]
         elif p:
             a += [None, None, -1]   # a INLOG não tem a posição deste alarme
+    planilha = _RODADA.get("s") != "antiga"   # rodada que ainda grava com a senha de antes: sem o endereço e a chave da planilha
     dados = {"at": dt.datetime.now(TZ).strftime("%H:%M"), "t": int(time.time() * 1000), "horas": ALERTAS_HORAS,
-             "url": os.environ.get("ALERTAS_URL") or "", "chave": os.environ.get("ALERTAS_CHAVE") or "",
+             "url": planilha and os.environ.get("ALERTAS_URL") or "", "chave": planilha and os.environ.get("ALERTAS_CHAVE") or "",
              "tipos": list(tipos), "veic": vl, "A": A, "locais": list(nomes)}
-    criptografar(json.dumps(dados, separators=(",", ":"), ensure_ascii=False).encode(), ALERTAS_ARQ, True, senha=os.environ.get("SENHA_SITE"))
+    marca = os.path.join(CACHE, SEM_GERAL)
+    if forte(senha_rodada()):   # ninguém entra com ela: só os arquivos por cidade
+        gravar_json({}, marca)
+        if os.path.exists(ALERTAS_ARQ):
+            os.remove(ALERTAS_ARQ)
+    else:
+        criptografar(json.dumps(dados, separators=(",", ":"), ensure_ascii=False).encode(), ALERTAS_ARQ, True, senha=senha_rodada())
+        if os.path.exists(marca):
+            os.remove(marca)
     gravar_alertas_por_cidade(dados, A, vl, nomes)
     print("alertas: %d nas últimas %d h · %d com local (%d localizados agora)" % (len(A), ALERTAS_HORAS, sum(1 for a in A if len(a) > 6 and a[6] is not None), novos))
 
@@ -3079,7 +3269,7 @@ def gravar_alertas_por_cidade(dados, A, vl, nomes, pasta=None):
         nl = list(nomes)
         dc = dict(dados, veic=[vl[k] for k in mv], A=Ac, locais=[nl[k] for k in ml], url="", chave="")
         criptografar(json.dumps(dc, separators=(",", ":"), ensure_ascii=False).encode(),
-                     os.path.join(pasta, slug, "alertas.enc.json"), True, senha=senha_alertas(slug))
+                     os.path.join(pasta, slug, "alertas.enc.json"), True, senha=chave_leitura("alertas", slug, senha_rodada()))
 
 
 MANUAL_ARQ = os.path.join(AQUI, "refazer_manual.json")   # pedidos da Torre de Controle para refazer dias (cidade e período)
@@ -3160,8 +3350,10 @@ def main():
     global GPSX
     agora = dt.datetime.now(TZ)
     dia = (agora - dt.timedelta(hours=4)).date().isoformat()   # até 04h ainda conta o dia anterior (turno da noite)
+    combinar_chaves()   # antes de qualquer gravação: com que senha esta rodada grava
+    t_login = time.time()
     s = entrar()
-    ET, te = {"login": time.time() - _T0}, time.time()   # duração de cada etapa (só o total vai para o log)
+    ET, te = {"chaves": t_login - _T0, "login": time.time() - t_login}, time.time()   # duração de cada etapa (só o total vai para o log)
     def etapa(nome):
         nonlocal te
         ET[nome] = ET.get(nome, 0) + time.time() - te
@@ -3180,17 +3372,9 @@ def main():
             print("cidade", CID["nome"], "falhou:", e)
     etapa("hoje")
     try:
-        trazer_dias_de_volta(dia)
-    except Exception as e:
-        print("dias de volta ao histórico: falhou (%s)" % type(e).__name__)
-    try:
         trazer_dias_antigos(dia)
     except Exception as e:
         print("dias antigos de volta ao histórico: falhou (%s)" % type(e).__name__)
-    try:
-        trazer_dia_18(dia)
-    except Exception as e:
-        print("18/12 de Trindade: falhou (%s)" % type(e).__name__)
     try:
         pedidos_manuais(dia)
     except Exception as e:
@@ -3198,17 +3382,16 @@ def main():
     os.makedirs(CACHE, exist_ok=True)
     json.dump(GPSX, open(arq_gps, "w"))
     try:
-        usuarios()
+        regravar_bases()
     except Exception as e:
-        print("ERRO nos logins do site (%s)" % type(e).__name__)
+        print("bases das ruas e da conclusão: falhou (%s)" % type(e).__name__)
+    t_senha = time.time()
     try:
-        enviar_chaves()
+        recriptografar(ORCAMENTO - RECRIPTO_FOLGA)
     except Exception as e:
-        print("ERRO no envio das chaves (%s)" % type(e).__name__)
-    try:
-        recriptografar(ORCAMENTO)
-    except Exception as e:
-        print("troca de senha do histórico falhou:", e)
+        print("troca de senha do histórico falhou (%s)" % type(e).__name__)
+    ate = ORCAMENTO + min(time.time() - t_senha, RECRIPTO_FOLGA)   # a regravação não gasta o tempo dos dias anteriores
+    etapa("senha")
     try:
         atualizar_pesos(s, dia)
     except Exception as e:   # o peso nunca derruba a coleta
@@ -3230,10 +3413,10 @@ def main():
     k = int(time.time() // 300) % len(ordem)   # cada coleta começa por uma cidade: a que está falhando não gasta sempre o tempo das outras
     ordem = ordem[k:] + ordem[:k]
     andou = True
-    while andou and time.time() - _T0 < ORCAMENTO:
+    while andou and time.time() - _T0 < ate:
         andou = False
         for slug in ordem:
-            if time.time() - _T0 >= ORCAMENTO:
+            if time.time() - _T0 >= ate:
                 break
             usar_cidade(slug)
             try:
@@ -3260,7 +3443,10 @@ def main():
                     lin = linhas_grade(d)
                     if ant["s"] == "final" or not lin or any(x.get("PorcentagemRound") for x in lin) or assin_pct(lin) != ant.get("ps"):
                         raise RuntimeError("a INLOG devolveu vazio um dia que já tem dados")
-                guardar_dia(dd, "final", idx)
+                with trava_indice():
+                    guardar_dia(dd, "final", idx)
+                    salvar_indice(idx, dia)
+                continue
             except (SystemExit, Exception) as e:   # INLOG sem dados desse dia
                 t = (ant.get("t", 0) if isinstance(ant, dict) else 0) + 1
                 print("dia", d, "falhou (%d):" % t, e)
@@ -3276,6 +3462,11 @@ def main():
                     idx["dias"][d] = {"s": "vazio", "v": versao(), "e": str(e)[:120], "re": 1} if t >= 3 else {"s": "erro", "t": t, "re": 1}
             salvar_indice(idx, dia)
     etapa("histórico")
+    try:
+        conferir_regravacao()
+    except Exception as e:
+        print("conferência da troca de senha falhou (%s)" % type(e).__name__)
+    etapa("conferência")
     try:
         alertas(s)   # por último: o arquivo sai com os alertas mais novos
     except Exception as e:   # os alertas nunca derrubam a coleta
@@ -3351,19 +3542,22 @@ def complementar_apontamentos(s, d, dia):
     if not linhas:
         raise RuntimeError("a INLOG não devolveu o dia")   # os horários guardados ficam
     apt = apontamentos(s, linhas, True, estrito=True)
-    dados = abrir_dia(d)
-    if not apt and any(x.get(k) for x in dados.get("S") or [] for k in APONTA.values()):
-        raise RuntimeError("a INLOG não devolveu os apontamentos do dia")
-    for x in dados.get("S") or []:
-        for k in APONTA.values():
-            x.pop(k, None)
-        x.update(apt.get(x.get("s")) or {})
-    dados["ap"] = AP_V
-    criptografar(json.dumps(dados, separators=(",", ":")).encode(), os.path.join(HIST, d + ".enc.json"), True)
-    idx = indice_hist()
-    if isinstance(idx["dias"].get(d), dict):
-        idx["dias"][d]["ap"] = AP_V
-        salvar_indice(idx, dia, meus={d})
+    e = baixar_dia(d)
+    with trava_indice():
+        dados = abrir_dia(d, e)
+        if not apt and any(x.get(k) for x in dados.get("S") or [] for k in APONTA.values()):
+            raise RuntimeError("a INLOG não devolveu os apontamentos do dia")
+        for x in dados.get("S") or []:
+            for k in APONTA.values():
+                x.pop(k, None)
+            x.update(apt.get(x.get("s")) or {})
+        dados["ap"] = AP_V
+        criptografar(json.dumps(dados, separators=(",", ":")).encode(), os.path.join(HIST, d + ".enc.json"), True, funcao="hist")
+        idx = indice_hist()
+        if isinstance(idx["dias"].get(d), dict):
+            idx["dias"][d]["ap"] = AP_V
+            marcar_chave(idx["dias"][d])
+            salvar_indice(idx, dia, meus={d})
 
 
 CONFERE_DIAS = 60    # dias fechados conferidos pelo processo de fundo (percentual mudado na INLOG); os 7 mais novos, a coleta confere
@@ -3396,14 +3590,18 @@ def conferir_fechados(s, dia, rf, todos=False):
             if situacao(v) != "final" or not isinstance(v, dict) or not lin_c:
                 continue
             ps = assin_pct(lin_c)
-            if not v.get("ps"):
-                v["ps"] = ps
-            elif v["ps"] != ps and not v.get("rf") and pode_refazer(v):
-                v["rf"] = 1
-                marcados += 1
-            else:
-                continue
-            salvar_indice(idx, dia, meus={d})
+            with trava_indice():
+                if os.path.exists(os.path.join(HIST, "index.json")):   # a coleta pode ter mexido no dia agora
+                    idx = indice_hist()
+                    v = idx["dias"].get(d) or v
+                if not v.get("ps"):
+                    v["ps"] = ps
+                elif v["ps"] != ps and not v.get("rf") and pode_refazer(v):
+                    v["rf"] = 1
+                    marcados += 1
+                else:
+                    continue
+                salvar_indice(idx, dia, meus={d})
         _RESP.pop(GRID.format(d=d), None)
     rf["pct"] = rf.get("pct", 0) + marcados
     return marcados
@@ -3420,7 +3618,8 @@ def fundo_pausado():
 
 def refazer_saida():
     """Código de saída do processo de fundo, que diz ao laço quanto esperar: 0 = ainda há dias para refazer (segue já); 3 = não há
-    (volta em 30 min); 1 = não há, mas o índice de alguma cidade não abriu e pode haver dias pedidos nela (volta em 5 min)."""
+    (volta em 30 min); 1 = não há, mas o índice de alguma cidade não abriu e pode haver dias pedidos nela, ou a coleta ainda
+    não decidiu com que senha gravar (volta em 5 min)."""
     return 0 if main_refazer() else 1 if _FORA else 3
 
 
@@ -3429,6 +3628,10 @@ def main_refazer():
     remonta cada dia na INLOG (só consultas) e grava no histórico; a coleta publica junto com os dados de cada 5 min.
     Dia que volta sem nenhum setor quando antes tinha dados não é trocado (a INLOG pode ter respondido vazio agora)."""
     if fundo_pausado():
+        return 0
+    _RODADA["s"] = ler_decisao()
+    if not _RODADA["s"]:   # quem decide é a coleta: até lá, nem entra na INLOG
+        _FORA["decisão"] = time.time()
         return 0
     agora = dt.datetime.now(TZ)
     dia = (agora - dt.timedelta(hours=4)).date().isoformat()
@@ -3455,8 +3658,8 @@ def main_refazer():
     except Exception as e:
         print("conferência dos dias fechados: falhou (%s)" % type(e).__name__)
     seguidas, pulados = 0, set()   # dias que falharam nesta execução ficam para a próxima
-    andou = True
-    while andou and time.time() < fim and seguidas < 3 and not fundo_pausado():
+    andou, recusa = True, False   # recusa: a decisão da senha mudou, e o processo recomeça com a de agora
+    while andou and not recusa and time.time() < fim and seguidas < 3 and not fundo_pausado():
         andou = False
         try:   # releitura dos dias fechados a cada 30 min, também no meio de uma execução longa
             if conferir_tudo(s, dia, rf):
@@ -3479,14 +3682,18 @@ def main_refazer():
                     complementar_apontamentos(s, d, dia)
                     rf["compl"] = rf.get("compl", 0) + 1
                     seguidas = 0
+                except SemDecisao:
+                    recusa = True
+                    break
                 except (SystemExit, Exception) as e:
                     seguidas += 1
                     pulados.add((slug, d))
                     try:   # conta a tentativa: depois de 3 o dia fica sem os apontamentos (o resto do dia continua valendo)
-                        idx = indice_hist()
-                        if isinstance(idx["dias"].get(d), dict):
-                            idx["dias"][d]["ta"] = idx["dias"][d].get("ta", 0) + 1
-                            salvar_indice(idx, dia, meus={d})
+                        with trava_indice():
+                            idx = indice_hist()
+                            if isinstance(idx["dias"].get(d), dict):
+                                idx["dias"][d]["ta"] = idx["dias"][d].get("ta", 0) + 1
+                                salvar_indice(idx, dia, meus={d})
                     except Exception:
                         pass
                     print("apontamentos do dia: falhou (%s)" % type(e).__name__)
@@ -3502,40 +3709,44 @@ def main_refazer():
             try:
                 fora = _CONS["f"]
                 dd, _ = montar(s, d, cad_cidade(), "final")
-                idx = indice_hist()
-                ant = idx["dias"].get(d)
-                tinha = tem_coleta(ant)
-                if tinha and _CONS["f"] > fora:   # faltou a rota ou o GPS de algum setor: o dia guardado está mais completo
-                    raise RuntimeError("a INLOG não respondeu todas as consultas do dia")
                 novos = [x for x in dd["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
-                if tinha and not novos:   # a INLOG devolveu o dia vazio agora: fica o que já estava (tenta de novo depois)
-                    pulados.add((slug, d))
-                    ant["tv"] = ant.get("tv", 0) + 1
-                    if ant["tv"] >= 3:
-                        ant["v"], ant["tf"] = versao(), int(time.time())   # três vezes vazio: mantém os dados antigos e não tenta mais (por 6 horas)
-                        ant.pop("rf", None)
-                    salvar_indice(idx, dia, meus={d})
-                    rf["falhas"] += 1
-                else:
-                    guardar_dia(dd, "final", idx)
-                    salvar_indice(idx, dia, meus={d})
-                    rf["feitos"] += 1
+                with trava_indice():
+                    idx = indice_hist()
+                    ant = idx["dias"].get(d)
+                    if tem_coleta(ant) and _CONS["f"] > fora:   # faltou a rota ou o GPS de algum setor: o dia guardado está mais completo
+                        raise RuntimeError("a INLOG não respondeu todas as consultas do dia")
+                    if tem_coleta(ant) and not novos:   # a INLOG devolveu o dia vazio agora: fica o que já estava (tenta de novo depois)
+                        pulados.add((slug, d))
+                        ant["tv"] = ant.get("tv", 0) + 1
+                        if ant["tv"] >= 3:
+                            ant["v"], ant["tf"] = versao(), int(time.time())   # três vezes vazio: mantém os dados antigos e não tenta mais (por 6 horas)
+                            ant.pop("rf", None)
+                        salvar_indice(idx, dia, meus={d})
+                        rf["falhas"] += 1
+                    else:
+                        guardar_dia(dd, "final", idx)
+                        salvar_indice(idx, dia, meus={d})
+                        rf["feitos"] += 1
                 seguidas = 0
+            except SemDecisao:
+                recusa = True
+                break
             except (SystemExit, Exception) as e:
                 seguidas += 1
                 rf["falhas"] += 1
                 pulados.add((slug, d))
-                idx = indice_hist()
-                ant = idx["dias"].get(d)
-                t = (ant.get("t", 0) if isinstance(ant, dict) else 0) + 1
-                if isinstance(ant, dict) and ant.get("s") in ("final", "vazio", "parcial"):
-                    ant["t"] = t   # o dia antigo continua valendo; só conta a tentativa
-                    if t >= 5:
-                        ant["v"], ant["t"], ant["tf"] = versao(), 0, int(time.time())
-                        ant.pop("rf", None)
-                else:
-                    idx["dias"][d] = {"s": "erro", "t": t, "re": 1}
-                salvar_indice(idx, dia, meus={d})
+                with trava_indice():
+                    idx = indice_hist()
+                    ant = idx["dias"].get(d)
+                    t = (ant.get("t", 0) if isinstance(ant, dict) else 0) + 1
+                    if isinstance(ant, dict) and ant.get("s") in ("final", "vazio", "parcial"):
+                        ant["t"] = t   # o dia antigo continua valendo; só conta a tentativa
+                        if t >= 5:
+                            ant["v"], ant["t"], ant["tf"] = versao(), 0, int(time.time())
+                            ant.pop("rf", None)
+                    else:
+                        idx["dias"][d] = {"s": "erro", "t": t, "re": 1}
+                    salvar_indice(idx, dia, meus={d})
                 print("histórico antigo: dia falhou (%s)" % type(e).__name__)
             _RESP.clear()
             rf["faltam"] = max(0, rf["faltam"] - 1)
@@ -3556,25 +3767,48 @@ def chave_de(senha, sal, it):
     return _CHAVES[k]
 
 
+_RODADA = {}   # "s": que secret vale nesta rodada ("nova" ou "antiga"), decidido em combinar_chaves()
+
+
+def senhas_site():
+    """(senha do site, a de antes ou ""), sem espaços nem quebras de linha nas pontas."""
+    nova, antiga = [(os.environ.get(x) or "").strip() for x in ("SENHA_SITE", "SENHA_SITE_ANTIGA")]
+    return nova, "" if antiga == nova else antiga
+
+
+def senha_rodada():
+    """A senha do site com que esta rodada grava."""
+    nova, antiga = senhas_site()
+    return antiga if antiga and _RODADA.get("s") == "antiga" else nova
+
+
+def forte(m):
+    """Senha do site aleatória, de 43 caracteres: só com ela o histórico tem chave própria."""
+    return bool(re.fullmatch("[A-Za-z0-9_-]{43}", m or ""))
+
+
+def chave_leitura(funcao, slug, mestra):
+    """Chave de leitura de uma função (painel, alertas ou hist) numa cidade: HMAC-SHA256 da senha do site em base64. Quem tem
+    login recebe do serviço de login só as chaves liberadas para ele (chaves_do_site). No formato anterior, o
+    histórico usa a chave do painel."""
+    if not mestra or not slug:
+        return ""
+    nome = slug if funcao == "painel" or funcao == "hist" and not forte(mestra) else funcao + "|" + slug
+    return base64.urlsafe_b64encode(hmac.new(mestra.encode(), ("tc-cidade|" + nome).encode(), hashlib.sha256).digest()).decode().rstrip("=")
+
+
 def senha_cidade(slug, mestra=None):
-    """Senha dos dados de uma cidade: HMAC-SHA256(senha do site, "tc-cidade|<cidade>") em base64. Quem tem a senha do site
-    abre tudo; quem tem login de usuário recebe do serviço de login só as chaves liberadas para ele (chaves_do_site)."""
-    m = mestra if mestra is not None else os.environ.get("SENHA_SITE")
-    if not m or not slug:
-        return None
-    return base64.urlsafe_b64encode(hmac.new(m.encode(), ("tc-cidade|" + slug).encode(), hashlib.sha256).digest()).decode().rstrip("=")
+    """Chave do painel de uma cidade, com a senha da rodada ou com outra."""
+    return chave_leitura("painel", slug, senha_rodada() if mestra is None else mestra)
 
 
-def senha_alertas(slug):
-    """Chave própria do arquivo de alertas de uma cidade, diferente da chave do painel dela."""
-    return senha_cidade("alertas|" + slug)
-
-
-def senhas_abrir(slug=None):
-    """Senhas que podem abrir um arquivo da cidade: a dela, a do site (arquivos de antes das senhas por cidade) e as antigas."""
-    slug = slug or (CID or {}).get("slug")
-    nova, antiga = os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")
-    return [x for x in (senha_cidade(slug, nova), nova, senha_cidade(slug, antiga) if antiga else None, antiga) if x]
+def senhas_abrir(slug=None, funcao="painel"):
+    """Senhas que podem abrir um arquivo da cidade. A primeira é sempre a que esta rodada usa para gravar; depois, a do painel
+    (dias do histórico ainda não regravados), as mesmas com a outra senha do site e as duas senhas puras (arquivos de antes)."""
+    slug, desta = slug or (CID or {}).get("slug"), senha_rodada()
+    mestras = [desta] + [x for x in senhas_site() if x and x != desta]
+    funcoes = (funcao, "painel") if funcao == "hist" else (funcao,)
+    return list(dict.fromkeys(x for x in [chave_leitura(f, slug, m) for m in mestras for f in funcoes] + mestras if x))
 
 
 def decifrar(e, senhas):
@@ -3592,71 +3826,177 @@ def decifrar(e, senhas):
     raise ValueError("nenhuma senha abre o arquivo")
 
 
-def recriptografar(limite):
-    """Troca da senha do site: com o secret SENHA_SITE_ANTIGA cadastrado, regrava com a senha nova os dias do histórico
-    publicados com a senha antiga (aos poucos, no tempo que sobra de cada execução). Quando o log mostrar
-    "faltam 0" e "0 falhas", apague o secret SENHA_SITE_ANTIGA."""
-    nova, antiga = os.environ.get("SENHA_SITE"), os.environ.get("SENHA_SITE_ANTIGA")
-    if not nova:
-        return
-    if antiga == nova:
-        antiga = None
-    arq = os.path.join(CACHE, "recripto.json")
+def com_dados(v):
+    """O dia tem arquivo no histórico."""
+    return situacao(v) in ("final", "parcial")
+
+
+def ler_conferidos():
+    """cache/recripto.json, só desta execução: {"cidade/dia": secret com que o arquivo foi conferido, "x" se nenhuma chave abriu
+    ou "f" se ele não veio: na rodada seguinte, esse fica para o fim da fila}."""
     try:
-        feitos = set(json.load(open(arq)))
+        f = json.load(open(os.path.join(CACHE, "recripto.json")))
+        return f if isinstance(f, dict) else {}
     except Exception:
-        feitos = set()
-    falhou = set()
-    repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
-    n = {"r": 0, "ok": 0, "f": 0, "faltam": 0}
-    hoje = dt.datetime.now(TZ).date().isoformat()
-    # primeiro os dias sem a marca da senha nova: até serem regravados, o site não abre nenhum deles
-    for sem_marca, slug in [(True, x) for x in CIDADES] + [(False, x) for x in CIDADES]:
+        return {}
+
+
+def ja_contado(slug, d, v, feitos):
+    """Nenhuma chave abriu o dia nesta execução, e ele não foi refeito depois: só a próxima tenta de novo."""
+    return bool(v.get("kf")) and feitos.get(slug + "/" + d) == "x"
+
+
+_RECR = {"r": 0, "ok": 0, "f": 0}   # dias regravados, já certos e com falha nesta rodada
+
+
+def regravar_dia(slug, d, idx, feitos, conferir=False):
+    """Abre um dia do histórico e, se ele não está com a chave atual, grava de novo com ela. conferir: dia que o índice já dá
+    como pronto; vale o arquivo publicado, e o que for regravado só conta depois de publicado."""
+    nome, hoje, secret = slug + "/" + d, dt.datetime.now(TZ).date().isoformat(), _RODADA.get("s") or "nova"
+    local = os.path.join(HIST, d + ".enc.json")
+    st, e = "", None
+    if conferir or not os.path.exists(local):
+        st, e = publicado(CID.get("raiz", "c/%s/" % slug) + "hist/%s.enc.json" % d, (0,))
+    with trava_indice():   # o processo de fundo pode ter gravado o dia agora: vale o que está no disco
+        if os.path.exists(os.path.join(HIST, "index.json")):
+            idx = indice_hist()
+        v = idx["dias"].get(d)
+        if not com_dados(v):
+            return
+        if not isinstance(v, dict):
+            v = idx["dias"][d] = {"s": v}
+        if st == "veio" and conferir and abre_com(e, senhas_abrir(slug, "hist")[0]):
+            i = 0
+        else:
+            if os.path.exists(local):
+                st, e = "", json.load(open(local))
+            try:
+                raw, i = decifrar(e, senhas_abrir(slug, "hist"))
+            except Exception:
+                if st != "veio":
+                    _RECR["f"] += 1
+                    feitos[nome] = "f"
+                else:   # o arquivo veio inteiro e nenhuma chave abre: conta uma vez por execução
+                    feitos[nome] = "x"
+                    gravar_json(feitos, os.path.join(CACHE, "recripto.json"))
+                    if not v.get("kx"):
+                        v["kf"] = v.get("kf", 0) + 1
+                        if v["kf"] >= ESTRAGADO:
+                            v["kx"] = 1   # sai da conta; o arquivo fica
+                    salvar_indice(idx, hoje, meus={d})
+                return
+            if conferir and i == 0:   # já regravado aqui, falta sair na publicação
+                return
+        if i:
+            criptografar(raw, local, True, funcao="hist")
+        _RECR["r" if i else "ok"] += 1
+        if v.get("k") != marca_chave() or v.get("kf"):
+            marcar_chave(v)
+            salvar_indice(idx, hoje, meus={d})
+    if not (conferir and i):
+        feitos[nome] = secret
+
+
+def recriptografar(limite):
+    """Os dias do histórico sem a marca da chave atual passam para ela, os mais novos primeiro, no tempo que sobra de cada
+    execução (e no mínimo RECRIPTO_MIN dias, ou MINIMO_TETO segundos). É o que acontece na troca da senha do site e na volta."""
+    _RECR.update(r=0, ok=0, f=0)
+    if not senhas_site()[0]:
+        return
+    feitos, k, t0 = ler_conferidos(), 0, time.time()
+    presos = {n for n, x in feitos.items() if x == "f"}
+    for fim, slug in [(f, c) for f in ((False, True) if presos else (False,)) for c in CIDADES]:
         usar_cidade(slug)
-        base = RAW_HIST.format(repo=repo).rsplit("/", 1)[0] + "/"
         try:
-            idx, marcou = indice_hist(), False
-        except RuntimeError:   # cidade não conferida agora: o log não pode dizer que não faltou nada
-            n["f"] += not sem_marca
+            idx = indice_hist()
+        except RuntimeError:   # a cidade fica para a próxima execução
             continue
         for d, v in sorted(idx["dias"].items(), reverse=True):
-            marcado = isinstance(v, dict) and v.get("k") == CRIPTO_V
-            if situacao(v) not in ("final", "parcial") or slug + "/" + d in feitos or slug + "/" + d in falhou or (marcado and (sem_marca or not antiga)):
+            if not com_dados(v) or isinstance(v, dict) and (v.get("k") == marca_chave() or ja_contado(slug, d, v, feitos)):
                 continue
-            if n["r"] + n["ok"] + n["f"] >= RECRIPTO_MIN and time.time() - _T0 >= limite:   # um mínimo por execução, mesmo sem sobra de tempo
-                n["faltam"] += not sem_marca
+            if (slug + "/" + d in presos) != fim:
                 continue
-            local = os.path.join(HIST, d + ".enc.json")
+            if (k >= RECRIPTO_MIN or time.time() - t0 >= MINIMO_TETO) and time.time() - _T0 >= limite:
+                break
+            k += 1
+            regravar_dia(slug, d, idx, feitos)
+    gravar_json(feitos, os.path.join(CACHE, "recripto.json"))
+
+
+def conferir_regravacao():
+    """Com SENHA_SITE_ANTIGA cadastrada: abre com a chave atual, um por um, os dias que o índice já dá como regravados, nas
+    cidades em que o banco ainda guarda a chave anterior; uma cidade inteira de cada vez, começando pela que tem menos. No
+    fim, a linha de totais. Quando ela mostrar "faltam 0" e "0 falhas" e nenhuma cidade tiver chave anterior no banco,
+    SENHA_SITE_ANTIGA pode ser apagada."""
+    nova, antiga = senhas_site()
+    if not nova:
+        return
+    secret, feitos, alvo = _RODADA.get("s") or "nova", ler_conferidos(), []
+    if antiga and secret == "nova":
+        alvo = ultimo_envio()["ca"]
+        if alvo is None:   # formato anterior e banco que não diz: todas. Formato novo: espera o banco responder
+            alvo = [] if forte(nova) else list(CIDADES)
+    pendente = lambda v: secret == "antiga" or not isinstance(v, dict) or v.get("k") != marca_chave()
+    n = {"faltam": 0, "h": 0, "c": 0, "x": 0}
+    try:
+        idxs, filas, por_regravar = {}, {}, {}
+        for slug, idx in indices():
+            if slug in alvo:
+                idxs[slug] = idx
+                dias = [(d, v) for d, v in sorted(idx["dias"].items(), reverse=True) if com_dados(v)]
+                filas[slug] = [d for d, v in dias if not pendente(v) and feitos.get(slug + "/" + d) != secret and not ja_contado(slug, d, v, feitos)]
+                por_regravar[slug] = any(pendente(v) and not v.get("kx") for d, v in dias if isinstance(v, dict))
+        t0, k = time.time(), 0
+        acabou = lambda: ((k >= CONFERE_CHAVE_MIN or time.time() - t0 >= MINIMO_TETO)
+                          and (time.time() - t0 >= CONFERE_CHAVE_SEG or time.time() - _T0 >= CONFERE_CHAVE_TETO))
+        presos = {n for n, x in feitos.items() if x == "f"}
+        ordem = sorted(filas, key=lambda c: (por_regravar[c], len(filas[c])))
+        for fim, slug in [(f, c) for f in (False, True) for c in ordem]:
+            usar_cidade(slug)
+            for d in [d for d in filas[slug] if (slug + "/" + d in presos) == fim]:
+                if acabou():
+                    break
+                k += 1
+                regravar_dia(slug, d, idxs[slug], feitos, conferir=True)
+    finally:
+        gravar_json(feitos, os.path.join(CACHE, "recripto.json"))
+        n["f"] = _RECR["f"]
+        for slug in CIDADES:
+            usar_cidade(slug)
             try:
-                e = json.load(open(local)) if os.path.exists(local) else requests.get(base + d + ".enc.json?t=%d" % time.time(), timeout=30).json()
-                raw, i = decifrar(e, senhas_abrir(slug))
-                if i:   # não abriu com a senha da cidade: regrava com ela
-                    criptografar(raw, local, True)
-                    n["r"] += 1
-                else:
-                    n["ok"] += 1
-                feitos.add(slug + "/" + d)
-                if isinstance(v, dict) and v.get("k") != CRIPTO_V:
-                    v["k"], marcou = CRIPTO_V, True
-            except Exception:
+                idx = indice_hist()
+            except RuntimeError:   # cidade não conferida agora: o log não pode dizer que não faltou nada
                 n["f"] += 1
-                falhou.add(slug + "/" + d)
-        if marcou:
-            salvar_indice(idx, hoje)
-    os.makedirs(CACHE, exist_ok=True)
-    json.dump(sorted(feitos), open(arq, "w"))
-    if n["r"] or n["f"] or n["faltam"]:
-        print("senha nova do site (senhas por cidade): %(r)d dias do histórico regravados nesta rodada, %(ok)d já estavam com a senha nova, %(f)d falhas, faltam %(faltam)d" % n)
+                continue
+            for d, v in idx["dias"].items():
+                if not com_dados(v):
+                    continue
+                m = v if isinstance(v, dict) else {}
+                n["h"] += m.get("k") == CRIPTO_HIST
+                n["f"] += bool(m.get("kf")) and not m.get("kx")
+                if m.get("kx"):
+                    n["x"] += 1
+                elif pendente(v):
+                    n["faltam"] += 1
+                elif slug in alvo and feitos.get(slug + "/" + d) != secret:
+                    n["c"] += 1
+        if antiga or _RECR["r"] or n["f"] or n["faltam"]:
+            print("senha nova do site (senhas por cidade): %d dias do histórico regravados nesta rodada, %d já estavam com a senha nova, " % (_RECR["r"], _RECR["ok"])
+                  + "%(f)d falhas, faltam %(faltam)d · dias com a chave do histórico: %(h)d · por conferir: %(c)d" % n
+                  + (" · fora da conta: %(x)d" % n if n["x"] else "") + (" · a troca ainda não começou" if secret == "antiga" else ""))
 
 
-def criptografar(raw, destino=None, comprimir=False, senha=None, it=None):
-    """Grava um .enc.json. Sem senha: a senha da cidade atual (CID); a senha do site só para arquivos de todas as cidades."""
+def criptografar(raw, destino=None, comprimir=False, senha=None, it=None, funcao="painel"):
+    """Grava um .enc.json. Sem senha: a chave da função na cidade atual (CID), tirada da senha da rodada; a senha do site só
+    para arquivos de todas as cidades. O processo de fundo só grava com a decisão da coleta (conferir_decisao)."""
     destino = destino or SAIDA
-    if not os.environ.get("SENHA_SITE"):
+    if not senhas_site()[0]:
         falha("cadastre o secret SENHA_SITE")
+    if FUNDO[0]:
+        conferir_decisao()
     if senha is None:
-        senha = senha_cidade((CID or {}).get("slug")) or os.environ.get("SENHA_SITE")
-    it = it or (ITER_CIDADE if senha != os.environ.get("SENHA_SITE") else ITERACOES)
+        senha = chave_leitura(funcao, (CID or {}).get("slug"), senha_rodada()) or senha_rodada()
+    it = it or (ITERACOES if senha in senhas_site() else ITER_CIDADE)
     if comprimir:
         raw = gzip.compress(raw, 9)
     iv = os.urandom(12)
