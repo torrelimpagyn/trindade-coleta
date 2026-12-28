@@ -681,3 +681,111 @@ def test_dia_antigo_so_e_trocado_quando_a_inlog_respondeu_tudo(area, inlog, publ
     d = dias_locais(area, "jatai")[ha(90)]
     assert (d["v"] != 8, d["m"] != 77) == (refeito, refeito)
     assert d.get("t", 0) == (0 if refeito else 1)
+
+
+# ------------------------------------------------ dias de Ariquemes refeitos na hora de Brasília
+class InlogDeAriquemes:
+    """Um setor por dia, das 05h00 às 05h39 no relógio de lá. ruim(url): essa consulta estoura o tempo."""
+    GAR = coletor.CIDADES["ariquemes"]["garagem"]
+
+    def __init__(self, ruim=lambda u: False):
+        self.ruim = ruim
+
+    def get(self, u, **k):
+        if self.ruim(u):
+            raise coletor.requests.Timeout("sem resposta")
+        la, lo = self.GAR
+        if "CarregarGridPorData" in u:
+            d = u.split("data=")[1]
+            return Resposta(200, {"Data": {"Data": [{"MacroSetor": "ARIQUEMES - DOMICILIAR", "Setor": "1001 - TODOS", "Turno": "MANHA", "Situacao": "EXECUTADO", "Controle": 7, "CodigoSetor": 1,
+                                                "Veiculo": "AQ-901", "PorcentagemRound": 60, "DisplayDataInicioAtividade": "%s/%s 05:00" % (d[8:10], d[5:7])}]}})
+        if "CarregarRotaCompleta" in u:
+            d = u.split("dt=")[1]
+            return Resposta(200, [{"DataHoraInicio": d + "T05:00:00", "Veiculo": {"Identificador": "AQ-901"}, "CodigoVeiculo": 9, "SetoresColeta": [{"DataHoraInicio": d + "T05:10:00"}],
+                              "RastreamentoHistorico": [{"DataHoraCompleta": d + "T05:%02d:00" % m, "Posicao": {"Latitude": la + .01 + m * 1e-3, "Longitude": lo}, "Velocidade": 7} for m in range(40)]}])
+        if "CarregarRotasPlanejadas" in u:
+            return Resposta(200, [{"Descricao": "Rota", "SetorRotaTrecho": [{"Codigo": 1, "Sequencia": 1, "SetorRotaTrechoPonto": [
+                {"Sequencia": m, "Latitude": int((la + .01 + m * 1e-3) * 1e6), "Longitude": int(lo * 1e6)} for m in range(40)]}]}])
+        return Resposta(200, {} if "CarregarDetalhes" in u else [])
+
+
+@pytest.fixture
+def ariquemes(area, publicado, monkeypatch):
+    """12 dias fechados de Ariquemes na hora antiga. roda(inlog, fundo) faz uma execução da coleta ou do processo de fundo."""
+    for slug in coletor.CIDADES:
+        coletor.usar_cidade(slug)
+        publicado[pasta(slug) + "index.json"] = {"dias": {ha(k): marca(v=17.0 if slug == "ariquemes" else coletor.versao(), pd=1) for k in range(1, 121)}}
+    coletor.usar_cidade("ariquemes")
+    for k in range(1, 121):
+        coletor.criptografar(json.dumps({"dia": ha(k), "S": [{"s": "1001", "sit": "EXECUTADO", "pct": 60, "pgps": 98, "entrada": "05:10", "lin": [[1, [[0, 0], [1, 1]]]]}]}).encode(),
+                             os.path.join(coletor.HIST, ha(k) + ".enc.json"), True, funcao="hist")
+    for nome in ("pedidos_manuais", "regravar_bases", "recriptografar", "atualizar_pesos", "refazer_medias", "atualizar_conclusao", "conferir_regravacao", "alertas", "hoje_cidade",
+                 "trazer_dias_antigos", "combinar_chaves"):
+        monkeypatch.setattr(coletor, nome, lambda *a, **k: None)
+    monkeypatch.setattr(coletor, "conferir_tudo", lambda *a: 0)
+    monkeypatch.setattr(coletor, "frota_recente", lambda *a: set())
+    monkeypatch.setattr(coletor, "FUNDO", [False])
+    monkeypatch.setattr(coletor, "PARALELO", [8])
+
+    def roda(inlog, fundo=False):
+        monkeypatch.setattr(coletor, "_T0", coletor.time.time())
+        monkeypatch.setattr(coletor, "_RESP", {})
+        monkeypatch.setattr(coletor, "entrar", lambda: inlog)
+        coletor.FUNDO[0] = False
+        (coletor.main_refazer if fundo else coletor.main)()
+        coletor.usar_cidade("ariquemes")
+        return dias_locais(area, "ariquemes")
+
+    def dia(k):
+        coletor.usar_cidade("ariquemes")
+        return coletor.abrir_dia(ha(k))["S"][0]
+    roda.dia = dia
+    return roda
+
+
+def test_dias_recentes_de_ariquemes_passam_para_brasilia(ariquemes):
+    ariquemes(InlogDeAriquemes())
+    dias = ariquemes(InlogDeAriquemes())
+    assert [dias[ha(k)]["v"] for k in range(1, 9)] == [coletor.versao()] * 7 + [17.0]
+    assert [ariquemes.dia(k)["entrada"] for k in (1, 7, 8)] == ["06:10", "06:10", "05:10"]
+
+
+@pytest.mark.parametrize("consulta", ["CarregarRotasPlanejadas", "CarregarRotaCompleta"])
+def test_dia_bom_nao_e_trocado_por_um_incompleto(ariquemes, consulta):
+    """Uma consulta do dia sem resposta: o dia guardado fica como está, na versão antiga, e entra quando a INLOG volta."""
+    ruim = InlogDeAriquemes(lambda u: consulta in u and ha(3) in u)
+    for _ in range(4):
+        dias = ariquemes(ruim)
+        if "tg" in dias[ha(3)]:   # passa a meia hora de espera
+            dias[ha(3)]["tg"] = 0
+            coletor.gravar_json({"dias": dias}, os.path.join(coletor.HIST, "index.json"))
+    o = ariquemes.dia(3)
+    assert dias[ha(3)]["v"] == 17.0 and dias[ha(3)]["tf"] and o["entrada"] == "05:10" and o["lin"] and o["pgps"] == 98
+    assert ariquemes(InlogDeAriquemes())[ha(3)]["v"] == 17.0   # antes das 6 horas não insiste
+    dias[ha(3)]["tf"] -= 7 * 3600
+    coletor.gravar_json({"dias": dias}, os.path.join(coletor.HIST, "index.json"))
+    for _ in range(3):
+        dias = ariquemes(InlogDeAriquemes())
+    assert dias[ha(3)]["v"] == coletor.versao() and ariquemes.dia(3)["entrada"] == "06:10"
+
+
+def test_dia_bom_nao_perde_os_apontamentos_nem_o_peso(ariquemes, monkeypatch):
+    """Só os apontamentos sem resposta: o dia fechado não é trocado por um sem eles, na coleta nem no processo de fundo."""
+    class ComRealizado(InlogDeAriquemes):
+        def get(self, u, **k):
+            r = super().get(u, **k)
+            if "CarregarGridPorData" in u:
+                r.corpo["Data"]["Data"][0].update(CodigoSetorRealizado=5, Peso=700)
+            return r
+    ruim = ComRealizado(lambda u: "CarregarAtividadesSetor" in u)
+    assert ariquemes(ruim)[ha(1)]["v"] == 17.0 and ariquemes(ruim, True)[ha(20)]["v"] == 17.0
+    assert ariquemes.dia(20)["entrada"] == "05:10"
+
+
+def test_dia_na_hora_antiga_nao_recebe_so_os_apontamentos(monkeypatch):
+    """Eles viriam na hora de Brasília, com o resto do dia na de Rondônia: o dia espera ser refeito inteiro."""
+    idx = {"dias": {ha(20): marca(v=17.0, ap=0)}}
+    coletor.usar_cidade("ariquemes")
+    assert coletor.dias_complemento(idx, HOJE.isoformat()) == []
+    coletor.usar_cidade("jatai")
+    assert coletor.dias_complemento(idx, HOJE.isoformat()) == [ha(20)]
