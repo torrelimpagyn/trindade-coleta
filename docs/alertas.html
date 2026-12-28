@@ -1,18 +1,13 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/ https://kisffiiazvoreosivpjx.supabase.co https://script.google.com https://script.googleusercontent.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff"><meta name="referrer" content="no-referrer">
-<title>Alertas da frota</title>
-<link rel="stylesheet" href="base.css?v=2">
+<title>Coleta · Alertas</title>
+<link rel="stylesheet" href="base.css?v=3">
+<link rel="stylesheet" href="rotas.css?v=2">
+<link rel="stylesheet" href="telas.css?v=1">
 <link rel="stylesheet" href="fontes.css?v=1" media="print" onload="this.media='all'">
 <style>
-/* Alertas da frota: só o que é desta página, sempre com o prefixo q-al-. O resto vem do base.css. */
-.q-al-app{display:flex;flex-direction:column;gap:12px}
-.q-al-resumo{margin:4px 0 0;max-width:72ch;font-size:15px;color:var(--in2)}
-.q-al-nums{margin-top:10px;gap:4px 24px;font-size:15px}
-.q-nums dd.q-al-ba{color:var(--ba)}.q-nums dd.q-al-wa{color:var(--wa)}.q-nums dd.q-al-ok{color:var(--ok)}
-.q-al-nota{max-width:78ch}
-.q-al-vazio-ico{display:block;margin:0 auto 6px;color:var(--ok)}
-/* entrada */
+/* Só a entrada (sem acesso ainda). A tela de alertas está em rotas.css e telas.css. */
 /* mesmo arranjo da entrada do index.html (lá as classes são q-ent-...; deveriam subir para o base.css) */
 .q-al-entra{display:flex;flex-direction:column;margin:-16px -16px -24px}
 .q-al-entra-topo{padding:56px max(28px,calc(50% - 230px)) 40px;background:#fff;color:#1f1d1c}
@@ -21,172 +16,30 @@
 .q-al-entra-p{margin:6px 0 0;color:#57524f}
 .q-al-entra-m{display:flex;flex-direction:column;gap:18px;padding:28px max(28px,calc(50% - 230px))}
 .q-al-entra-fora{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
-/* filtros */
-.q-al-fil{display:flex;flex-direction:column;gap:10px}
-.q-al-campos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.q-al-tp[data-off="1"]{border-style:dashed;color:var(--in2);text-decoration:line-through}
-.q-al-sel{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px;font-size:15px}
-.q-al-sel:empty{display:none}
-.q-al-conta{color:var(--in2)}
-/* fila */
-.q-al-rows{margin:0;padding:0;list-style:none}
-.q-al-row{border-bottom:1px solid var(--ln)}
-.q-al-row:last-child{border-bottom:0}
-.q-al-row[data-m]{background:var(--tr)}
-.q-al-ck{cursor:pointer}
-.q-al-bt{width:100%;margin:0;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
-.q-al-bt.q-foco:focus-visible{outline-offset:-3px}
-.q-al-bt:hover{background:var(--tr)}
-.q-al-esq,.q-al-dir,.q-al-c-veic,.q-al-c-tipo,.q-al-c-loc,.q-al-c-ex,.q-al-c-esp,.q-al-nome,.q-al-tipo,.q-al-crit,.q-al-ex,.q-al-barra,.q-al-barra span,.q-al-bt .q-peq{display:block}
-.q-al-nome,.q-al-tipo{font-weight:600}
-.q-al-crit{color:var(--in2)}
-.q-al-row[data-c] .q-al-crit{color:var(--ba);font-weight:600}
-.q-al-ex{font-family:var(--fd);font-weight:600;line-height:1.1}
-.q-al-row[data-c] .q-al-ex{color:var(--ba)}
-.q-al-ex{white-space:nowrap}
-.q-al-ex.q-al-ex--txt{font:400 15px/1.3 var(--ft);color:var(--ink);white-space:normal}
-.q-al-mais-bt{display:flex;margin:12px auto}
-/* tratar */
-.q-al-form{display:flex;flex-direction:column;gap:14px}
-.q-al-form-topo{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.q-al-res{margin-top:-12px;overflow-wrap:anywhere}
-.q-al-form-pe{display:flex;flex-direction:column;gap:12px}
-.q-al-grupo{min-width:0;margin:0;padding:0;border:0}
-.q-al-leg{padding:0 0 4px;font-weight:600}
-.q-al-op{display:flex;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--ln);cursor:pointer}
-.q-al-op--g{min-height:50px;padding:4px 0}
-.q-al-proc{display:flex;gap:8px}
-.q-al-proc .q-filtro{flex:1}
-.q-al-area{min-height:66px;margin-top:6px;padding:10px 12px;background-color:var(--bg);font-size:16px;font-weight:400;line-height:1.4;resize:vertical}
-.q-al-quem{margin-top:6px;padding:0 12px;background-color:var(--bg);font-size:16px;font-weight:400}
-.q-al-msg{font-size:15px;color:var(--in2)}
-.q-al-msg[data-t=e]{color:var(--ba);font-weight:600}
-.q-al-msg[data-t=o]{color:var(--ok);font-weight:600}
-.q-al-msg:empty{display:none}
-.q-al-nada{padding:30px 0;text-align:center}
-.q-al-form .q-al-fecha{color:var(--ink)}
-.q-al-mapa{min-height:44px}
-/* janelas */
-.q-al-jan{width:calc(100% - 32px);max-width:460px;max-height:calc(100% - 32px);padding:0;border:0;border-radius:10px;background:var(--sf);color:var(--ink);overflow-y:auto}
-.q-al-jan::backdrop{background:rgba(18,20,15,.55)}
-.q-al-jan-m{display:flex;flex-direction:column;gap:12px;padding:18px 20px 20px}
-.q-al-jan-bts{display:flex;flex-wrap:wrap;gap:10px}
-.q-al-jan-bts .q-bt--pri{flex:1 1 auto}
-.q-al-datas{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
-.q-al-folha{width:100%;max-width:100%;max-height:92%;margin:auto 0 0;border-radius:14px 14px 0 0}
-.q-al-folha{scroll-padding-bottom:140px}
-.q-al-folha .q-al-mapa{display:flex;width:fit-content}
-.q-al-folha .q-al-form{gap:12px;padding:8px 16px 0}
-/* o botão de registrar fica preso no pé da folha: não é preciso rolar para achar */
-.q-al-folha .q-al-form-pe{position:sticky;bottom:0;gap:8px;margin:0 -16px;padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--ln);background:var(--sf)}
-.q-al-toast{position:fixed;left:50%;bottom:22px;z-index:80;transform:translateX(-50%);max-width:calc(100% - 32px);padding:10px 18px;border-radius:6px;background:var(--ink);color:var(--bg);font-weight:600;text-align:center}
 @media(max-width:1099.98px){
+.q-topo-acoes .q-topo-cfg{display:none}
 /* entrada no celular, como no index.html: sem a logo pequena do topo (a grande já está na tela); fica só o botão de tema, sobre o branco */
 .q-topo.q-topo--ent{position:absolute;left:auto;right:0;top:0;background:none;box-shadow:none}
 .q-topo--ent>.q-logo{display:none}
 .q-topo--ent .q-bt.q-topo-bt{color:#1f1d1c}
 .q-topo--ent .q-bt.q-topo-bt:hover{background:rgba(28,26,25,.1)}
-.q-al-app .q-al-pc{display:none}
-.q-al-app[data-sem] .q-al-so-dados{display:none}
-.q-al-app:not([data-mais]) .q-al-mais{display:none}
-.q-al-app[data-sem] .q-al-plan{display:block;margin-bottom:10px}
-.q-al-app:not([data-multi]) :is(.q-al-ck,.q-al-todos,.q-al-sel[data-so-pc]){display:none}
-.q-al-app[data-multi]{padding-bottom:76px}
-.q-al-rod{display:contents}
-.q-al-f-tipo{order:-2}.q-al-f-ord{order:-1}
-.q-al-campos{order:1}.q-al-tipos{order:2}.q-al-agr{order:3}.q-al-plan{order:4}.q-al-alt{order:5}.q-al-sel{order:6}
-.q-al-tipos{flex-wrap:nowrap;margin:0 -16px;padding:3px 16px;overflow-x:auto;overscroll-behavior-x:contain}
-.q-al-plan .q-bt{display:flex;width:100%;min-height:48px;border-color:var(--ag);background:var(--sf);color:var(--ink);font-size:16px}
-.q-al-alt{display:flex;justify-content:space-between;gap:12px;margin:-6px 0}
-.q-al-alt .q-bt,.q-al-sel .q-bt{padding:0;font-size:16px}
-.q-al-lista{background:var(--sf);border:1px solid var(--ln);border-radius:8px;overflow:hidden}
-.q-al-cabec,.q-al-lado,.q-al-barra{display:none}
-.q-al-row{display:flex}
-.q-al-ck{flex:none;display:flex;justify-content:center;width:46px;padding:12px 0 0 8px}
-.q-al-bt{display:flex;align-items:flex-start;gap:12px;flex:1;min-width:0;min-height:58px;padding:11px 14px 12px;font:400 16px/1.35 var(--ft)}
-.q-al-app[data-multi] .q-al-bt{padding-left:6px}
-.q-al-bt .q-al-esq{flex:1;min-width:0;display:flex;flex-direction:column}
-.q-al-dir{flex:none;max-width:46%;text-align:right}
-.q-al-c-veic{order:1}.q-al-bt .q-al-c-tipo{display:contents}.q-al-tipo{order:2;font-weight:400}.q-al-c-loc{order:3;font-size:15px;color:var(--in2)}.q-al-crit{order:4;font-size:15px}
-.q-al-bt .q-al-c-loc span{display:inline}
-.q-al-c-loc .q-peq{font-size:15px}
-.q-al-ex{font-size:23px}
-.q-al-c-esp{margin-top:4px;font-size:15px;color:var(--in2);white-space:nowrap}
-.q-al-pe{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));z-index:15;padding:10px 16px;border-top:1px solid var(--ln);background:var(--sf)}
-.q-al-toast{bottom:calc(70px + env(safe-area-inset-bottom))}
-.q-al-app[data-multi]~.q-al-toast{bottom:calc(146px + env(safe-area-inset-bottom))}
 }
 @media(min-width:1100px){
-.q-al-app .q-al-cel,.q-al-alt,.q-al-pe,.q-al-fecha{display:none}
-.q-al-app[data-sem] .q-al-so-dados{display:none}
-.q-al-app{gap:24px}
 .q-al-entra{width:100%;max-width:460px;margin:24px auto 0;border:1px solid var(--ln);border-radius:8px;overflow:hidden;background:var(--sf)}
 .q-al-entra-topo{padding:40px 36px 32px}
 .q-al-entra-m{padding:28px 36px 32px}
-.q-al-cab{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:24px 56px;align-items:end}
-.q-al-resumo{margin-top:8px;font-size:16px}
-.q-al-nums{margin-top:12px;font-size:16px}
-.q-al-rep{display:flex;flex-wrap:wrap;gap:4px 26px;margin:14px 0 0;padding:0;list-style:none}
-.q-al-rep-t{flex:1 1 100%;font-weight:600}
-.q-al-graf-topo{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 20px}
-.q-al-graf-leg{gap:6px 18px;color:var(--ink)}
-.q-al-graf{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0 8px;margin-top:8px}
-.q-al-col{display:flex;flex-direction:column;align-items:center}
-.q-al-pilha{display:flex;flex-direction:column;justify-content:flex-end;gap:2px;width:24px;height:112px}
-.q-al-pilha-t{font-size:14px;line-height:18px;text-align:center}
-.q-al-b-n{background:var(--ag)}.q-al-b-c{background:var(--ba)}
-.q-al-pilha-t+div{border-radius:4px 4px 0 0}
-.q-al-col-h{align-self:stretch;margin:0 -4px;padding-top:3px;border-top:1px solid var(--ag);font-size:14px;color:var(--in2);text-align:center}
-.q-al-corpo{display:flex;align-items:flex-start;gap:24px}
-.q-al-fila{flex:1 1 0;min-width:0;background:var(--sf);border:1px solid var(--ln);border-radius:8px;overflow:hidden}
-.q-al-lado{flex:0 0 clamp(320px,26.4vw,380px);position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;scrollbar-width:thin;padding:14px 20px 16px;background:var(--sf);border:1px solid var(--ln);border-radius:8px}
-/* folgas um pouco menores que as do desenho: o painel cabe inteiro em 900 px de altura, sem barra de rolagem própria */
-.q-al-form,.q-al-form-pe{gap:14px}
-.q-al-op{min-height:44px}
-.q-al-op--g{min-height:50px}
-.q-al-fil{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tipos plan" "campos campos" "rod rod";align-items:center;gap:10px 20px;padding:14px 20px 4px}
-/* tipos numa linha só, com rolagem: a fila começa mais acima */
-.q-al-tipos{grid-area:tipos;flex-wrap:nowrap;min-width:0;margin:-5px;padding:5px;overflow-x:auto;scrollbar-width:thin}
-.q-al-tipos .q-filtro{flex:none}
-.q-al-plan{grid-area:plan;align-self:start;justify-self:end}
-.q-al-campos{grid-area:campos;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:8px 12px}
-.q-al-rod{grid-area:rod;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 24px}
-.q-al-sel{justify-content:flex-start;gap:0 24px;margin-left:-4px;font-size:15px}
-.q-al-agr{margin-left:auto;font-size:15px}
-.q-al-todos{gap:16px}
-.q-al-cabec,.q-al-bt{display:grid;grid-template-columns:92px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:0 12px}
-.q-al-cabec{padding:8px 16px 6px 52px;border-top:1px solid var(--ln);border-bottom:2px solid var(--ink);font-size:14px;font-weight:600;color:var(--in2)}
-.q-al-row{display:grid;grid-template-columns:52px minmax(0,1fr)}
-.q-al-row[data-on]{background:var(--tr)}
-.q-al-ck{display:flex;align-items:center;justify-content:center}
-.q-al-bt{align-items:center;min-height:58px;padding:6px 16px 6px 0;font:400 16px/1.3 var(--ft)}
-.q-al-bt .q-al-esq,.q-al-bt .q-al-dir{display:contents}
-.q-al-c-esp{order:1}.q-al-c-tipo{order:2}.q-al-c-veic{order:3}.q-al-c-loc{order:4}.q-al-c-ex{order:5}
-.q-al-c-esp,.q-al-c-tipo,.q-al-c-veic,.q-al-c-loc,.q-al-c-ex{min-width:0;overflow-wrap:break-word}
-.q-al-crit{font-size:14px}
-.q-al-bt .q-al-t,.q-al-ex{display:block;font:600 22px/1.1 var(--fd)}
-.q-al-c-loc>span{display:block}
-.q-al-barra{height:5px;margin-top:5px;border-radius:3px;background:var(--tr)}
-.q-al-row:is([data-on],[data-m]) .q-al-barra,.q-al-bt:hover .q-al-barra{background:var(--ln)}
-.q-al-barra span{height:5px;border-radius:3px;background:var(--ag)}
-.q-al-mapa{min-height:0}
-.q-al-app[data-ler] .q-al-row{grid-template-columns:minmax(0,1fr)}
-.q-al-app[data-ler] .q-al-bt{padding-left:16px}
-.q-al-app[data-ler] .q-al-cabec{padding-left:16px}
 }
-/* acesso que vê e não trata (data-ler): sem marcar, sem o painel de tratar; no celular a folha só mostra o alerta */
-.q-al-app[data-ler] :is(.q-al-ck,.q-al-lado,.q-al-sel,#bMulti){display:none}
-.q-al-folha[data-ler] :is(.q-al-grupo,.q-al-form-pe,.q-al-form>.q-rot){display:none}
-.q-al-folha[data-ler] .q-al-form{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 .q-nav:has(>[hidden]){grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
 </style>
 <script src="supabase-config.js?v=1"></script>
 <script src="acesso.js?v=2"></script>
+<script src="telas.js?v=1"></script>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo" id="topo">
 <a class="q-logo" href="index.html?v=rotas" aria-label="Quebec Ambiental, todas as rotas"></a>
 <div class="q-topo-acoes">
+<a class="q-bt q-topo-bt q-topo-cfg" id="cfgB" href="config.html" hidden>Configurações</a>
 <button type="button" class="q-bt q-topo-bt" id="tema" title="Tema claro ou escuro (fica guardado neste aparelho)"><svg class="q-topo-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg><span class="q-topo-rot">Tema</span></button>
 <button type="button" class="q-bt q-topo-bt" id="sair" hidden title="Sair e apagar a senha deste aparelho">Sair</button>
 </div>
@@ -196,10 +49,10 @@
 <a class="q-nav-item" id="rotB" href="index.html?v=rotas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/></svg>Rotas</a>
 <a class="q-nav-item" id="cidB" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
 <a class="q-nav-item" id="histB" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
-<a class="q-nav-item" href="alertas.html" aria-current="page"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas<span class="q-nav-n" id="navN" hidden></span></a>
+<a class="q-nav-item" href="alertas.html" aria-current="page"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas</a>
 <a class="q-nav-item" href="consulta.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span class="q-nav-longo">Consulta de endereço</span><span class="q-nav-curto" aria-hidden="true">Endereço</span></a>
 </nav>
-<div class="q-nav-sit" id="sub" role="status">Carregando…</div>
+<div class="q-nav-sit" id="sub" role="status"></div>
 </div>
 <main class="q-main" id="conteudo" tabindex="-1">
 <section class="q-al-entra" id="lock" hidden aria-labelledby="lockT">
@@ -216,84 +69,109 @@
 </div>
 </section>
 <section class="q-quadro" id="semAl" hidden><div class="q-vazio"><h1 class="q-h2">Seu login não inclui os alertas.</h1><p><a class="q-bt q-bt--pri q-bt--m" href="index.html">Ir para as rotas</a></p></div></section>
-<div class="q-al-app" id="app" hidden>
-<div class="q-aviso q-al-so-dados" id="aviso" hidden></div>
-<section class="q-al-cab">
-<div><h1 class="q-h1" id="alTit">Alertas da frota</h1>
-<p class="q-al-resumo q-al-so-dados" id="resumo"></p>
-<dl class="q-nums q-al-nums q-al-so-dados" id="kp"></dl>
-<ul class="q-al-rep q-al-pc q-al-so-dados" id="rep" hidden></ul></div>
-<div class="q-al-pc q-al-so-dados"><div class="q-al-graf-topo"><h2 class="q-h3">Alertas por hora, últimas 12 horas</h2><div class="q-legenda q-al-graf-leg"><span class="q-st q-st--r">Críticos</span><span class="q-st">Normais</span></div></div>
-<div class="q-al-graf" id="graf" role="img" aria-label="Alertas por hora"></div></div>
+<section class="q-bo q-bo--alertas q-bo--cheia" id="alertas" data-sem hidden>
+<header class="cab">
+<div><h1 id="alTit" tabindex="-1">Alertas</h1><p class="sub" id="alSub"></p></div>
+<p class="data"><span id="alDia"></span><span id="alHora"></span></p>
+</header>
+<form class="filtros so-dados" id="filtros" role="search" aria-label="Filtrar alertas">
+<input type="search" id="fBusca" inputmode="numeric" autocomplete="off" placeholder="Número do caminhão" aria-label="Buscar pelo número do caminhão">
+<button type="button" class="abre-filtros" id="bFil" aria-expanded="false" aria-controls="maisFil">Filtros<span class="n-filtros" id="nFil"></span></button>
+<div class="mais" id="maisFil">
+<select id="fCid" aria-label="Cidade"></select>
+<select id="fTipo" aria-label="Tipo de alerta"></select>
+<select id="fCrit" aria-label="Criticidade"><option value="">Críticos e demais</option><option value="1">Só críticos</option><option value="0">Só os demais</option></select>
+<select id="fPer" aria-label="Período"><option value="turno">Turno de agora</option><option value="12">Últimas 12 horas</option><option value="30">Últimas 30 horas</option></select>
+</div>
+</form>
+<div class="resumo so-dados" id="resumo">
+<p class="contagem" id="cont" aria-live="polite"></p>
+<button type="button" class="botao-texto" id="limpar" data-limpar hidden>Limpar filtros</button>
+<button type="button" class="botao claro planilha" data-plan data-foco="plan1" aria-haspopup="dialog">Planilha do turno</button>
+<div class="marcados" id="marc" role="group" aria-label="Alertas marcados" hidden>
+<p id="nMarc" aria-live="polite"></p>
+<button type="button" class="botao" id="tratMarc" aria-haspopup="dialog">Tratar marcados</button>
+<button type="button" class="botao-texto" id="desmarca">Desmarcar</button>
+</div>
+</div>
+<p class="aviso" id="aviso" hidden></p>
+<table id="tab" class="sem-pe" hidden>
+<caption class="so-leitor">Alertas esperando tratativa: primeiro os críticos e, em cada grupo, os que esperam há mais tempo</caption>
+<colgroup><col class="c-marca"><col class="c-alerta"><col class="c-crit"><col class="c-espera"><col class="c-cam"><col class="c-cid"><col class="c-med"><col class="c-local"><col class="c-hora"></colgroup>
+<thead><tr>
+<th scope="col" class="c-marca"><label><input type="checkbox" id="marcaTodos" aria-label="Marcar todos os alertas da lista"></label></th>
+<th scope="col" class="c-alerta">Alerta</th>
+<th scope="col" class="c-crit"><span class="so-leitor">Criticidade</span></th>
+<th scope="col" class="c-espera dir">Espera</th>
+<th scope="col" class="c-cam dir">Caminhão</th>
+<th scope="col" class="c-cid">Cidade</th>
+<th scope="col" class="c-med">Medido</th>
+<th scope="col" class="c-local">Local</th>
+<th scope="col" class="c-hora dir">Hora</th>
+</tr></thead>
+</table>
+<div class="vazio" id="vazio"><p>Carregando os alertas…</p></div>
+<div class="pe-lista so-dados">
+<button type="button" class="botao claro" id="mais" hidden></button>
+<button type="button" class="botao claro planilha" data-plan data-foco="plan2" aria-haspopup="dialog">Planilha do turno</button>
+</div>
+<p class="notas" id="notas"></p>
+
+<dialog class="janela" id="dTrat" aria-labelledby="tTit"><form id="fTrat" novalidate>
+<div class="jan-cab"><div><h2 id="tTit" tabindex="-1" autofocus></h2><p class="sub" id="tSub"></p></div><button type="button" class="botao-texto" data-fechar>Fechar</button></div>
+<dl class="ficha" id="tFicha"></dl>
+<div id="tCampos">
+<fieldset id="cFeito" aria-describedby="eFeito"><legend>O que foi feito</legend><div id="tAcao"></div><p class="erro" id="eFeito"></p></fieldset>
+<button type="button" class="botao-texto abre-obs" id="bObs" aria-expanded="false" aria-controls="cObs">Acrescentar observação</button>
+<div class="campo" id="cObs" hidden><label for="tObs" id="rObs">Observação</label><textarea id="tObs" rows="3" maxlength="500" aria-describedby="eObs"></textarea><p class="erro" id="eObs"></p></div>
+<fieldset id="cProc" aria-describedby="eProc"><legend id="lProc">O alerta procede?</legend><div class="simnao"><label><input type="radio" name="tProc" value="Sim">Sim</label><label><input type="radio" name="tProc" value="Não">Não</label></div><p class="erro" id="eProc"></p></fieldset>
+<p class="quem">Quem tratou: <b id="tQuem"></b></p>
+<p class="dica" id="tInfo" role="status"></p>
+<p class="erro" id="eGrava" role="alert"></p>
+<button type="button" class="botao-texto liga-trat" id="tLiga" hidden>Ligar a planilha</button>
+<div class="acoes"><button type="button" class="botao claro" data-fechar>Cancelar</button><button type="submit" class="botao" id="tOk">Confirmar tratativa</button></div>
+</div>
+</form></dialog>
+
+<dialog class="janela" id="dPlan" aria-labelledby="pTit"><form id="fPlan" novalidate>
+<div class="jan-cab"><h2 id="pTit" tabindex="-1" autofocus>Planilha das tratativas</h2><button type="button" class="botao-texto" data-fechar>Fechar</button></div>
+<fieldset><legend>Período</legend><div id="pPer"></div></fieldset>
+<div class="datas" id="pCust" hidden>
+<div class="campo"><label for="pDe">De</label><input id="pDe" type="datetime-local" aria-describedby="eDatas"></div>
+<div class="campo"><label for="pAte">Até</label><input id="pAte" type="datetime-local" aria-describedby="eDatas"></div>
+</div>
+<p class="erro" id="eDatas" role="alert"></p>
+<p class="dica" id="pInfo" role="status"></p>
+<div class="acoes"><button type="button" class="botao claro" data-fechar>Cancelar</button><button type="submit" class="botao" id="pOk">Gerar planilha</button></div>
+</form></dialog>
+
+<dialog class="janela" id="dCfg" aria-labelledby="cTit"><form id="fCfg" novalidate>
+<div class="jan-cab"><h2 id="cTit" tabindex="-1" autofocus>Planilha Google das tratativas</h2><button type="button" class="botao-texto" data-fechar>Fechar</button></div>
+<p class="sub cfg-txt">Cole o endereço do app da planilha e a chave que estão no passo a passo. Fica guardado só neste aparelho. Para valer para todos, fale com o administrador do painel.</p>
+<div class="campo"><label for="cUrl">Endereço do app da planilha (termina em /exec)</label><input id="cUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" aria-describedby="eCfg"></div>
+<div class="campo"><label for="cChave">Chave</label><input id="cChave" type="text" autocomplete="off"></div>
+<p class="erro" id="eCfg" role="alert"></p>
+<p class="dica" id="cInfo" role="status"></p>
+<div class="acoes"><button type="button" class="botao claro" id="cTeste">Testar</button><button type="submit" class="botao" id="cOk">Salvar neste aparelho</button></div>
+</form></dialog>
 </section>
-<div class="q-al-corpo">
-<section class="q-al-fila" aria-label="Fila de alertas">
-<div class="q-al-fil">
-<div class="q-filtros q-al-tipos q-al-mais q-al-so-dados" id="fTipos" role="group" aria-label="Tipos de alerta na lista"></div>
-<div class="q-al-plan q-al-mais"><button type="button" class="q-bt q-bt--pri" id="bPlan">Planilha do turno</button></div>
-<div class="q-al-campos q-al-so-dados">
-<label class="q-rot q-al-cel q-al-f-tipo">Mostrar<select class="q-campo" id="fTipoSel"></select></label>
-<label class="q-rot q-al-mais">Veículo ou placa<input class="q-campo" id="fBusca" type="search" placeholder="Buscar" autocomplete="off"></label>
-<label class="q-rot q-al-mais">Cidade<select class="q-campo" id="fCid"></select></label>
-<label class="q-rot q-al-mais">Período<select class="q-campo" id="fPer"><option value="turno">Turno atual</option><option value="12">Últimas 12 horas</option><option value="30">Últimas 30 horas</option></select></label>
-<label class="q-rot q-al-mais">Criticidade<select class="q-campo" id="fCrit"><option value="">Todas</option><option value="1">Só críticos</option><option value="0">Só normais</option></select></label>
-<label class="q-rot q-al-f-ord">Ordem<select class="q-campo" id="fOrd"><option value="ant">Mais antigos</option><option value="rec">Mais recentes</option><option value="crit">Críticos primeiro</option></select></label>
-</div>
-<div class="q-al-alt q-al-so-dados"><button type="button" class="q-bt q-bt--disc" id="bMais" aria-expanded="false">Mais filtros</button><button type="button" class="q-bt q-bt--disc" id="bMulti" aria-pressed="false">Tratar vários</button></div>
-<div class="q-al-rod q-al-so-dados"><div class="q-al-sel" id="sel"></div><label class="q-marcar q-al-agr q-al-mais" title="Alertas do mesmo veículo e do mesmo tipo com até 15 minutos entre um e outro viram uma ocorrência só"><input type="checkbox" class="q-caixa" id="fAgr" checked>Juntar repetidos em 15 minutos</label></div>
-</div>
-<div class="q-al-lista" id="lista"></div>
-</section>
-<aside class="q-al-lado q-al-so-dados" id="tLado" aria-label="Tratar alerta">
-<div class="q-al-form" id="tForm">
-<div class="q-al-form-topo"><h2 class="q-h2 q-h2--g" id="tTit">Tratar alerta</h2><button type="button" class="q-bt q-bt--ico q-bt--disc q-al-fecha" id="tCanc" aria-label="Fechar"><svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<div class="q-al-res" id="tRes"></div>
-<fieldset class="q-al-grupo" id="tAcao"><legend class="q-al-leg">O que foi feito</legend></fieldset>
-<fieldset class="q-al-grupo"><legend class="q-al-leg">O alerta procede?</legend><div class="q-al-proc" id="tProc"><button type="button" class="q-filtro" data-proc="Sim" aria-pressed="false">Sim, procede</button><button type="button" class="q-filtro" data-proc="Não" aria-pressed="false">Não procede</button></div></fieldset>
-<label class="q-rot q-rot--g">Observação<textarea class="q-campo q-al-area" id="tObs" rows="2" maxlength="500" placeholder="Opcional"></textarea></label>
-<label class="q-rot q-rot--g">Quem está tratando<input class="q-campo q-al-quem" id="tQuem" type="text" maxlength="60" autocomplete="off"></label>
-<div class="q-al-form-pe"><button type="button" class="q-bt q-bt--pri q-bt--m q-bt--cheio" id="tOk">Registrar tratativa</button>
-<div class="q-al-msg" id="tMsg" role="status"></div></div>
-</div>
-<div class="q-al-nada" id="tNada" hidden></div>
-</aside>
-</div>
-<p class="q-sub q-al-nota q-al-so-dados">Alertas pendentes da INLOG (Sinótico de Veículos) do turno atual ou das últimas 12 ou 30 horas, atualizados a cada 5 minutos. A espera mostra há quanto tempo o alerta aguarda uma tratativa. O local é onde o alerta foi gerado (posição da INLOG; rua e bairro pelo mapa da consulta de endereços). Ao tratar, o alerta sai do painel de todos e vai para a planilha Google das tratativas. Nada é alterado na INLOG.</p>
-</div>
-<div class="q-al-pe" id="pe" hidden><button type="button" class="q-bt q-bt--pri q-bt--g q-bt--cheio" id="tratSel" disabled>Toque nos alertas para marcar</button></div>
-<div class="q-al-toast" id="toast" role="status" hidden></div>
 </main>
-<dialog class="q-al-jan q-al-folha" id="dTrat" aria-labelledby="tTit"></dialog>
-<dialog class="q-al-jan" id="dPlan" aria-labelledby="pTit"><div class="q-al-jan-m">
-<div><h2 class="q-h2 q-h2--g" id="pTit">Planilha do turno</h2><p class="q-sub">Gera um arquivo Excel com todos os alertas do período<span id="pTxt">: os tratados (com a tratativa) e os que ficaram sem tratativa</span>.</p></div>
-<fieldset class="q-al-grupo"><legend class="q-al-leg">Período</legend><div id="pPer"></div></fieldset>
-<div class="q-al-datas" id="pCust" hidden><label class="q-rot">De<input class="q-campo" id="pDe" type="datetime-local"></label><label class="q-rot">Até<input class="q-campo" id="pAte" type="datetime-local"></label></div>
-<div class="q-al-msg" id="pMsg" role="status"></div>
-<div class="q-al-jan-bts"><button type="button" class="q-bt q-bt--pri q-bt--m" id="pOk">Gerar planilha (.xlsx)</button><button type="button" class="q-bt q-bt--m" id="pCanc">Fechar</button></div>
-<button type="button" class="q-bt q-bt--disc" id="bCfg" title="Planilha Google das tratativas">Ligação com a planilha Google</button>
-</div></dialog>
-<dialog class="q-al-jan" id="dCfg" aria-labelledby="cTit"><div class="q-al-jan-m">
-<div><h2 class="q-h2 q-h2--g" id="cTit">Planilha Google das tratativas</h2><p class="q-sub" id="cRes"></p></div>
-<label class="q-rot">Endereço do app da planilha (termina em /exec)<input class="q-campo" id="cUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
-<label class="q-rot">Chave<input class="q-campo" id="cChave" type="text" autocomplete="off"></label>
-<div class="q-al-msg" id="cMsg" role="status"></div>
-<div class="q-al-jan-bts"><button type="button" class="q-bt q-bt--pri q-bt--m" id="cOk">Salvar neste aparelho</button><button type="button" class="q-bt q-bt--m" id="cTeste">Testar</button><button type="button" class="q-bt q-bt--m" id="cCanc">Fechar</button></div>
-</div></dialog>
-<div class="q-dica" id="dica" role="tooltip" hidden></div>
 <script>
 // ------------------------------------------------ dados
 const BASE='https://raw.githubusercontent.com/torrelimpagyn/trindade-coleta/dados/',ARQ='c/alertas.enc.json';
 const CID={trindade:'Trindade',anapolis:'Anápolis',araguari:'Araguari',ariquemes:'Ariquemes','cidade-ocidental':'Cidade Ocidental',jandira:'Jandira',jatai:'Jataí',luziania:'Luziânia',pirenopolis:'Pirenópolis','santa-vitoria':'Santa Vitória',timoteo:'Timóteo',valparaiso:'Valparaíso'};
-const ACOES=['Motorista orientado (rádio/telefone)','Encarregado/supervisor acionado','Registrado para treinamento do motorista','Justificado pela operação','Falha de equipamento ou sinal','Outros (ver observação)'];
-const GAP=15*60000;   // alertas repetidos (mesmo veículo e tipo) com até 15 min entre um e outro: uma ocorrência
-const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const nf=(v,d=0)=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+// o que a planilha recebe em cada tratativa e o texto que aparece na tela
+const ACOES=[['Motorista orientado (rádio/telefone)','Motorista orientado por rádio ou telefone'],['Encarregado/supervisor acionado','Encarregado acionado'],['Registrado para treinamento do motorista','Registrado para treinamento'],
+ ['Justificado pela operação','Justificado pela operação'],['Falha de equipamento ou sinal','Falha de equipamento ou sinal'],['Outros (ver observação)','Outro']],OUTRO=ACOES[5][0];
+const GAP=15*60000;   // alertas repetidos (mesmo veículo e tipo) com até 15 min entre um e outro: uma linha só
+const PAGINA=50,PARADO=20*60000;
 const p2=v=>String(v).padStart(2,'0');
 const dh=ms=>{const d=new Date(ms);return `${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
 const hhmm=ms=>{const d=new Date(ms);return `${p2(d.getHours())}:${p2(d.getMinutes())}`};
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let DADOS=null,AL=[],TRAT=new Map(),LOCAL=new Map(),SEL=new Set(),OCC=[],VIS=[],LIM=150,PLAN_OK=null,ULT_PLAN=0;
-const F=Object.assign({per:'turno',cid:'',crit:'',busca:'',agr:true,ord:'ant',tiposOff:[]},ls.get('tc_alertas_filtro',{}));F.busca='';
+let DADOS=null,AL=[],TRAT=new Map(),LOCAL=new Map(),SEL=new Set(),OCC=[],VIS=[],LIM=PAGINA,PLAN_OK=null,PLAN_ERRO='',ULT_PLAN=0,ANTES='';
+const F=(({per='turno',cid='',crit='',tipo=''})=>({per,cid,crit,tipo,busca:''}))(ls.get('tc_alertas_filtro',{})||{});   // a busca não fica guardada
+try{localStorage.removeItem('tc_operador')}catch(e){}   // quem tratou agora é o posto, não o que a pessoa escrevia
 // início do período mostrado: turno do dia 04h–16h, da noite 16h–04h
 function iniPer(){const a=new Date(),h=a.getHours(),d=new Date(a);d.setMinutes(0,0,0);if(F.per==='12')return Date.now()-12*3600e3;if(F.per==='30')return 0;
  if(h>=4&&h<16)d.setHours(4);else if(h>=16)d.setHours(16);else{d.setDate(d.getDate()-1);d.setHours(16)}return d.getTime()}
@@ -313,207 +191,219 @@ function det(tipo,t){t=t||'';let m;
 
 function decodifica(d){const V=d.veic||[],T=d.tipos||[],N=d.locais||[];return (d.A||[]).map(a=>{const v=V[a[4]]||['','',''];return {id:a[0],ms:a[1],tipo:T[a[2]]||'Alarme',crit:a[3]===1,ident:v[0],placa:v[1],cid:v[2]||'',bruto:a[5]||'',lat:a.length>7?a[6]:undefined,lon:a.length>7?a[7]:undefined,local:a.length>8&&a[8]>=0?N[a[8]]||'':''}})}
 // local do alerta: onde o primeiro alerta da ocorrência foi gerado (posição da INLOG; rua e bairro da consulta de endereços)
+// local do alerta: onde o primeiro alerta da linha foi gerado (posição da INLOG; rua e bairro da consulta de endereços)
 const mapa=(la,lo)=>`https://www.google.com/maps/search/?api=1&query=${la},${lo}`;
-// o local e a hora numa frase só, com o caminho para o mapa (painel de tratar); na fila vai só o nome
-function localHtml(o){const l=o.lat===undefined?'<span class="q-c-in2">Localizando…</span>':o.lat==null?'<span class="q-c-in2">Sem posição na INLOG</span>':o.local?esc(o.local):'',q=quando(o);
- return `${l?l+', '+q:q.replace(/^./,c=>c.toUpperCase())}${o.n>1?', '+o.n+' alertas':''}, esperando há <span class="q-al-t" data-ini="${o.ini}">${esperaTxt((Date.now()-o.ini)/60000)}</span>.${o.lat!=null?` <a class="q-link q-link--sub q-link--alvo q-al-mapa" href="${mapa(o.lat,o.lon)}" target="_blank" rel="noopener noreferrer" title="Abrir o local no mapa, em outra página">Ver no mapa</a>`:''}`}
-const localTxt=o=>o.local?esc(o.local):`<span class="q-c-in2">${o.lat===undefined?'localizando…':o.lat==null?'sem posição na INLOG':'sem nome de rua'}</span>`;
 // planilha Google das tratativas (app do Apps Script): POST com texto simples, sem pré-consulta CORS
-async function gs(corpo,url,chave){const c=cfg();const r=await fetch(url||c.url,{method:'POST',body:JSON.stringify(Object.assign({k:chave||c.chave},corpo)),cache:'no-store',credentials:'omit'});const j=await r.json();if(!j||!j.ok)throw new Error(j&&j.erro||'resposta inválida');return j}
+async function gs(corpo,url,chave){const c=cfg();const r=await fetch(url||c.url,{method:'POST',body:JSON.stringify(Object.assign({k:chave||c.chave},corpo)),cache:'no-store',credentials:'omit'});const j=await r.json();if(!j||!j.ok)throw Object.assign(new Error(j&&j.erro||'resposta inválida'),{recusa:j&&j.erro?String(j.erro):''});return j}   // recusa: o motivo dado pela planilha
 const tratado=id=>TRAT.has(id)||LOCAL.has(id);
-function ocorrencias(){const P=AL.filter(a=>!tratado(a.id)),O=[];
- if(!F.agr)P.forEach(a=>O.push({k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto,lat:a.lat,lon:a.lon,local:a.local}));
- else{const G=new Map();P.slice().sort((x,y)=>x.ms-y.ms).forEach(a=>{const k=a.ident+'|'+a.placa+'|'+a.tipo,g=G.get(k);
+// uma linha por ocorrência: alertas do mesmo veículo e do mesmo tipo, com até GAP entre um e outro
+function ocorrencias(){const O=agrupa(AL.filter(a=>!tratado(a.id)));O.forEach(o=>o.det=det(o.tipo,o.bruto));return O}
+function agrupa(L,junto){const O=[],G=new Map();   // junto(alerta): o que mais precisa ser igual para ficar na mesma linha
+ L.sort((x,y)=>x.ms-y.ms).forEach(a=>{const k=a.ident+'|'+a.placa+'|'+a.tipo+'|'+(junto?junto(a):''),g=G.get(k);
   if(g&&a.ms-g.fim<=GAP){g.ids.push(a.id);g.fim=a.ms;g.n++;g.crit=g.crit||a.crit;g.bruto=a.bruto}
-  else{const o={k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto,lat:a.lat,lon:a.lon,local:a.local};G.set(k,o);O.push(o)}})}
- O.forEach(o=>o.det=det(o.tipo,o.bruto));return O}
+  else{const o={k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto,lat:a.lat,lon:a.lon,local:a.local};G.set(k,o);O.push(o)}});
+ return O}
+// tratados desde uma hora, contados como na lista: repetidos tratados na mesma vez são um. T = [[id, hora da tratativa]]
+function contaTratados(T,desde){const H=new Map(T.filter(([,x])=>x>=desde)),L=AL.filter(a=>H.has(a.id)),n=agrupa(L,a=>H.get(a.id)).length;
+ L.forEach(a=>H.delete(a.id));return n+new Set(H.values()).size}   // o alerta que já saiu dos dados não diz de que caminhão era: conta pela hora da tratativa
 
-// ------------------------------------------------ contas novas (funções puras, com teste)
+// ------------------------------------------------ funções puras, com teste
 // >>> PURAS
-// alertas por hora: uma coluna por hora cheia do relógio, terminando na hora de agora; n = normais, c = críticos
-function porHora(itens,agora,horas){const H=3600e3,d=new Date(agora);d.setMinutes(0,0,0);const ini=d.getTime()-(horas-1)*H,R=[];
- for(let i=0;i<horas;i++)R.push({h:new Date(ini+i*H).getHours(),ini:ini+i*H,n:0,c:0});
- itens.forEach(a=>{const r=a.ms>=ini?R[Math.floor((a.ms-ini)/H)]:null;if(r)a.crit?r.c++:r.n++});return R}
-// quem mais repete: veículos com 2 ou mais alertas nas últimas horas, do maior para o menor
-function repete(itens,agora,horas,max){const lim=agora-horas*3600e3,M=new Map();
- itens.forEach(a=>{if(a.ms<lim)return;const k=a.ident+'|'+a.placa+'|'+a.cid,x=M.get(k);if(x)x.n++;else M.set(k,{ident:a.ident,placa:a.placa,cid:a.cid,n:1})});
- return [...M.values()].filter(x=>x.n>1).sort((a,b)=>b.n-a.n||String(a.ident).localeCompare(String(b.ident),'pt-BR',{numeric:true})||String(a.cid).localeCompare(String(b.cid),'pt-BR')).slice(0,max)}
-// quanto passou do limite, lido do mesmo texto da INLOG que o det() resume; nulo quando o texto não traz limite
-// Nos tempos a conta mostrada sempre fecha (executado menos limite = excesso): com limite em minutos inteiros e 2 min ou mais de excesso,
-// minutos cheios, sem arredondar para cima; nos outros casos, minutos e segundos, como o det() escreve.
-function acima(tipo,t){t=t||'';const n=s=>parseFloat(String(s).replace(',','.')),f=v=>String(Math.round(v*10)/10).replace('.',','),seg=s=>s>=120?Math.floor(s/60)+' min'+(s%60?' '+String(s%60).padStart(2,'0')+' s':''):s+' s';let m;
- if((m=/Velocidade parametrizada:\s*([\d,]+)\s*Velocidade executada:\s*([\d,]+)/i.exec(t))||(m=/Vel\. Validar \(km\/h\):\s*([\d,]+).*?Excesso cometido:\s*([\d,]+)/i.exec(t))){const l=n(m[1]),a=n(m[2]);return a>l?{ex:'+'+f(a-l)+' km/h',val:f(a)+' km/h, limite '+f(l)}:null}
- if((m=/Desacelera\S+ \(km\/h\):\s*([\d,]+)\s*Desacelera\S+ Max \(km\/h\):\s*([\d,]+)/i.exec(t))){const l=n(m[1]),a=n(m[2]);return a>l?{ex:'+'+f(a-l)+' km/h/s',val:f(a)+' km/h por segundo, limite '+f(l)}:null}
- if((m=/Giro Validar \(rpm\):\s*(\d+).*?Giro M\S+ \(rpm\):\s*(\d+)/i.exec(t))){const l=+m[1],a=+m[2];return a>l?{ex:'+'+(a-l)+' rpm',val:a+' rpm, limite '+l}:null}
- if((m=/^Tempo Validar \(s\):\s*(\d+);\s*(\d+)/i.exec(t))){const l=+m[1],a=+m[2],p=/ocioso|parado/i.test(tipo)?' parado':'';if(!(a>l))return null;
-  return l%60===0&&a-l>=120?{ex:'+'+Math.floor((a-l)/60)+' min',val:Math.floor(a/60)+' min'+p+', limite '+seg(l)}:{ex:'+'+seg(a-l),val:seg(a)+p+', limite '+seg(l)}}
- return null}
-// espera em minutos: "29 min", "1h52"
-function esperaTxt(min){const m=Math.max(0,Math.floor(min));return m>=60?Math.floor(m/60)+'h'+String(m%60).padStart(2,'0'):m+' min'}
-function titulo(n,velhos,agr){if(!n)return 'Nenhum alerta esperando';const nm=v=>Number(v).toLocaleString('pt-BR');return nm(n)+' '+(agr?(n===1?'ocorrência':'ocorrências'):(n===1?'alerta':'alertas'))+' esperando'+(velhos?', '+nm(velhos)+' há mais de uma hora':'')}
-const veicNome=id=>{id=String(id==null?'':id).trim();return !id?'—':/^\d+$/.test(id)?'Caminhão '+id:id};
-// lista "Mostrar" do celular: '' = todos os tipos aparecem; o nome do tipo = só ele aparece; '*' = outra mistura
-function soTipo(tipos,off){const o=new Set(off),v=tipos.filter(t=>!o.has(t));return v.length===tipos.length?'':v.length===1?v[0]:'*'}
-// escolher um tipo na lista "Mostrar": esconde os outros tipos da fila; o que já estava escondido e não está na fila agora continua escondido
-function tiposSo(tipos,off,v){return v?off.filter(t=>!tipos.includes(t)).concat(tipos.filter(t=>t!==v)):[]}
-// depois de registrar: a linha que fica escolhida é a primeira que sobra depois da primeira tratada (ou a de cima, se era a última)
+// o medido e o limite, lidos do mesmo texto da INLOG que o det() resume; sem limite, só o texto. x = trecho em que o limite vale
+// Tempos: minutos cheios quando o limite é em minutos e o excesso passa de um minuto; nos outros casos, com os segundos.
+function medido(tipo,t){t=t||'';const n=s=>parseFloat(String(s).replace(',','.')),f=v=>(Math.round(v*10)/10).toLocaleString('pt-BR'),seg=s=>s>=120?Math.floor(s/60)+' min'+(s%60?' '+String(s%60).padStart(2,'0')+' s':''):s+' s';let m;
+ const r=(a,un,l,x)=>({m:a+un,l:'limite '+l,x:x||''});
+ if((m=/Velocidade parametrizada:\s*([\d,]+)\s*Velocidade executada:\s*([\d,]+)(?:.*?Forma:\s*(.+))?$/i.exec(t)))return r(f(n(m[2])),' km/h',f(n(m[1])),m[3]&&m[3].trim());
+ if((m=/Vel\. Validar \(km\/h\):\s*([\d,]+).*?Excesso cometido:\s*([\d,]+)/i.exec(t)))return r(f(n(m[2])),' km/h',f(n(m[1])));
+ if((m=/Desacelera\S+ \(km\/h\):\s*([\d,]+)\s*Desacelera\S+ Max \(km\/h\):\s*([\d,]+)/i.exec(t)))return r(f(n(m[2])),' km/h por s',f(n(m[1])));
+ if((m=/Giro Validar \(rpm\):\s*(\d+).*?Giro M\S+ \(rpm\):\s*(\d+)/i.exec(t)))return r(f(+m[2]),' rpm',f(+m[1]));
+ if((m=/^Tempo Validar \(s\):\s*(\d+);\s*(\d+)/i.exec(t))){const l=+m[1],a=+m[2];return l%60===0&&l>0&&a-l>=60?r(Math.floor(a/60),' min',l/60):r(seg(a),'',seg(l))}
+ return {m:det(tipo,t).trim(),l:'',x:''}}
+const veicNome=id=>{id=String(id==null?'':id).trim();return !id?'Caminhão sem número':/^\d+$/.test(id)?'Caminhão '+id:id};
+// posto de quem trata, pelo turno da torre: dia das 04h às 16h, noite das 16h às 04h
+const posto=d=>{const h=d.getHours();return h>=4&&h<16?'Torre, turno do dia':'Torre, turno da noite'};
+// na planilha só entra o posto: nome escrito à mão em tratativa antiga vira o posto da hora em que ela foi feita
+const quemPosto=(quem,em)=>/^Torre, turno (do dia|da noite)$/.test(quem)?quem:+em>0?posto(new Date(+em)):'Torre';
+// alertas sem tratativa que ficaram de fora por serem de antes do período mostrado
+function deAntes(O,per,filtro){const n=O.length,c=O.filter(o=>o.crit).length;if(!n)return '';
+ return (filtro?'Com esses filtros, há':'Há')+` mais ${n} ${n===1?'alerta':'alertas'} de antes ${per==='12'?'das últimas 12 horas':'do turno'}${c?`, <b class="ruim">${n===1?'crítico':c===1?'1 crítico':c+' críticos'}</b>`:''}.`}
+// o motivo que a planilha deu não se resolve tentando de novo; sem motivo, foi a rede
+const motivoTxt=(motivo,varios)=>{const fica=(varios?'Os alertas continuam':'O alerta continua')+' na lista. ';return motivo?`A planilha recusou a gravação (${motivo}). ${fica}Avise quem cuida da ligação com a planilha.`:`Não foi possível gravar. ${fica}Tente de novo.`};
+// "09:21", "ontem 22:10" ou "22/12 20:40"
+function horaCurta(ms,agora){const d=new Date(ms),p=v=>String(v).padStart(2,'0'),dia=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()),q=Math.round((dia(new Date(agora))-dia(d))/864e5);return(q===0?'':q===1?'ontem ':p(d.getDate())+'/'+p(d.getMonth()+1)+' ')+p(d.getHours())+':'+p(d.getMinutes())}
+// busca pelo começo do número, sem os zeros da frente: 1 acha 1 e 14, 14 não acha 114
+function filtra(O,f){const limpo=s=>String(s==null?'':s).toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/^0+(?=\d)/,''),b=limpo(f.busca);
+ return O.filter(o=>(!f.cid||(o.cid||'-')===f.cid)&&(!f.tipo||o.tipo===f.tipo)&&(f.crit===''||String(+!!o.crit)===f.crit)&&(!b||limpo(o.ident).startsWith(b)||limpo(o.placa).startsWith(b)))}
+// críticos primeiro e, em cada grupo, quem espera há mais tempo
+const ordena=O=>O.slice().sort((a,b)=>(!!b.crit-!!a.crit)||(a.ini-b.ini)||(a.k-b.k));
+// a linha que recebe o foco quando outras saem da lista: a primeira que sobra depois da primeira que saiu (ou a de cima, se era a última)
 function seguinte(chaves,saem){const s=new Set(saem),i=chaves.findIndex(k=>s.has(k));if(i<0)return chaves.length?chaves[0]:null;
  for(let j=i+1;j<chaves.length;j++)if(!s.has(chaves[j]))return chaves[j];for(let j=i-1;j>=0;j--)if(!s.has(chaves[j]))return chaves[j];return null}
 // <<< PURAS
 
 // ------------------------------------------------ tela
-const $=id=>document.getElementById(id);
-const PC=matchMedia('(min-width:1100px)');   // computador: tratar ao lado da fila; abaixo disso, folha que sobe
-const ICO={ok:'<svg class="q-ico q-al-vazio-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',av:'<svg class="q-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>'};
-let ATUAL=null,MULTI=false,ALVO_K='',USU=false,GRAV=false,PROC='',MSG=null;
-function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3500)}
-const pl=(n,um,varios)=>n===1?um:varios;
-const poe=(e,t,x)=>{if(t)e.dataset.t=t;else delete e.dataset.t;e.textContent=x};   // mensagem: 'e' = erro, 'o' = feito, '' = neutra
-function filtra(O){const b=F.busca.trim().toUpperCase().replace(/[^0-9A-Z]/g,''),off=new Set(F.tiposOff);
- return O.filter(o=>(!F.cid||o.cid===F.cid||(F.cid==='-'&&!o.cid))&&(F.crit===''||String(+o.crit)===F.crit)&&!off.has(o.tipo)&&(!b||(o.ident+o.placa).toUpperCase().replace(/[^0-9A-Z]/g,'').includes(b)))}
-function ordena(O){const f=F.ord==='rec'?(a,b)=>b.ini-a.ini:F.ord==='crit'?(a,b)=>(b.crit-a.crit)||(a.ini-b.ini):(a,b)=>a.ini-b.ini;return O.sort(f)}
-// quando foi: "às 12:40", "das 12:40 às 13:05", com o dia na frente se não for hoje
-function quando(o){const d=new Date(o.ini).toDateString()===new Date().toDateString()?'':dh(o.ini).slice(0,5)+' ';return o.n>1&&hhmm(o.fim)!==hhmm(o.ini)?`${d}das ${hhmm(o.ini)} às ${hhmm(o.fim)}`:`${d}às ${hhmm(o.ini)}`}
-const temFiltro=TP=>!!(F.busca.trim()||F.cid||F.crit!==''||TP.some(t=>F.tiposOff.includes(t)));
-// o foco do teclado sobrevive ao redesenho da fila
-function focoDe(){const a=document.activeElement;if(!a||a===document.body||!a.closest('#lista,#sel,#fTipos'))return null;if(a.id)return '#'+a.id;const d=a.dataset;return d.tr?`[data-tr="${d.tr}"]`:d.k?`input[data-k="${d.k}"]`:d.t!==undefined?`#fTipos [data-t="${CSS.escape(d.t)}"]`:null}
-function render(){const fo=focoDe(),i0=iniPer(),agora=Date.now();OCC=ocorrencias();const PO=OCC.filter(o=>o.fim>=i0),keys=new Set(PO.map(o=>o.k));[...SEL].forEach(k=>{if(!keys.has(k))SEL.delete(k)});
- // cidades e tipos (com quantidades pendentes)
- const cs=$('fCid'),cnt={};PO.forEach(o=>{cnt[o.cid||'-']=(cnt[o.cid||'-']||0)+1});
- cs.innerHTML=`<option value="">Todas, ${PO.length}</option>`+Object.keys(CID).filter(k=>cnt[k]).map(k=>`<option value="${k}">${esc(CID[k])}, ${cnt[k]}</option>`).join('')+(cnt['-']?`<option value="-">Outras operações, ${cnt['-']}</option>`:'');cs.value=F.cid;if(cs.value!==F.cid){F.cid='';cs.value=''}
- const base=PO.filter(o=>(!F.cid||o.cid===F.cid||(F.cid==='-'&&!o.cid))),tc={};base.forEach(o=>{tc[o.tipo]=(tc[o.tipo]||0)+1});const off=new Set(F.tiposOff),TP=Object.keys(tc).sort((a,b)=>tc[b]-tc[a]),so=soTipo(TP,F.tiposOff);
- $('fTipos').innerHTML=`<button type="button" class="q-filtro" data-t="" aria-pressed="${so===''}" title="Mostrar todos os tipos">Todos, ${base.length}</button>`+TP.map(t=>`<button type="button" class="q-filtro q-al-tp" data-t="${esc(t)}" data-off="${off.has(t)?1:0}" title="Clique para ${off.has(t)?'mostrar':'esconder'} este tipo" aria-label="${esc(t)}, ${tc[t]}, ${off.has(t)?'escondido':'na lista'}">${esc(t)}, ${tc[t]}</button>`).join('');
- const ts=$('fTipoSel');ts.innerHTML=`<option value="">Todos os tipos, ${base.length}</option>`+TP.map(t=>`<option value="${esc(t)}">${esc(t)}, ${tc[t]}</option>`).join('')+(so==='*'?'<option value="*">Alguns tipos (veja em Mais filtros)</option>':'');ts.value=so;
- VIS=ordena(filtra(PO));if(!VIS.some(o=>o.k===ATUAL))ATUAL=VIS.length?VIS[0].k:null;
- const hj=new Date();hj.setHours(0,0,0,0);const lim=TC.acesso(),meus=lim&&!lim.m&&!lim.adm?new Set(AL.map(a=>a.id)):null,trHoje=[...TRAT,...LOCAL].filter(([id,x])=>x>=hj.getTime()&&(!meus||meus.has(id))).length;
- const crit=PO.filter(o=>o.crit).length,mais30=PO.filter(o=>agora-o.ini>30*60000).length,fora=OCC.length-PO.length;
- // título, resumo e números (os mesmos quatro de sempre: aguardando, críticas, mais de 30 min, tratados hoje)
- const velhos=PO.filter(o=>agora-o.ini>=3600e3).length,nAl=PO.reduce((a,o)=>a+o.n,0),noPer=AL.filter(a=>a.ms>=i0),trPer=noPer.filter(a=>tratado(a.id)).length,perTx=F.per==='12'?'nas últimas 12 horas':F.per==='30'?'nas últimas 30 horas':'neste turno';
- $('alTit').textContent=titulo(PO.length,velhos,F.agr);const nn=$('navN');nn.textContent=PO.length;nn.hidden=!PO.length;
- $('resumo').innerHTML=(F.agr&&nAl!==PO.length?`São ${nf(nAl)} alertas em ${nf(PO.length)} ${pl(PO.length,'ocorrência','ocorrências')}. `:'')+(noPer.length?`${pl(noPer.length,'Foi 1 alerta','Foram '+nf(noPer.length)+' alertas')} ${perTx}${TRATA?` e ${nf(trPer)} já ${pl(trPer,'tem','têm')} tratativa`:''}.`:`Nenhum alerta ${perTx}.`)+(fora?` Há mais ${nf(fora)} de antes${F.per==='turno'?' do turno':''}: veja em Período.`:'')+(TRATA?' Tratar aqui não altera nada na INLOG.':'')+(PO.length?`<span class="q-al-cel"> Toque num alerta para ${TRATA?'tratar':'ver os detalhes'}.</span>`:'');
- $('kp').innerHTML=`<div><dd${crit?' class="q-al-ba"':''}>${nf(crit)}</dd><dt>${F.agr?pl(crit,'crítica','críticas'):pl(crit,'crítico','críticos')}</dt></div><div><dd${mais30?' class="q-al-wa"':''}>${nf(mais30)}</dd><dt>esperando há mais de 30 min</dt></div>`+(TRATA?`<div><dd${trHoje?' class="q-al-ok"':''}>${nf(trHoje)}</dd><dt>${pl(trHoje,'alerta tratado hoje','alertas tratados hoje')}</dt></div>`:'');
- // quem mais repete e alertas por hora (todos os alertas das últimas 12 horas, com ou sem tratativa)
- const RP=repete(AL,agora,12,3),rp=$('rep');rp.hidden=!RP.length;rp.innerHTML=RP.length?'<li class="q-al-rep-t">Quem mais repete nas últimas 12 horas</li>'+RP.map(x=>`<li>${esc(veicNome(x.ident))}, ${esc(CID[x.cid]||'Outras operações')}: <b class="q-forte">${nf(x.n)}</b></li>`).join(''):'';
- const PH=porHora(AL,agora,12),px=Math.min(5.5,92/Math.max(1,...PH.map(x=>x.n+x.c))),gf=$('graf');
- gf.innerHTML=PH.map(x=>`<div class="q-al-col" data-d="Das ${x.h}h às ${(x.h+1)%24}h&#10;${x.n} ${pl(x.n,'normal','normais')} e ${x.c} ${pl(x.c,'crítico','críticos')}"><div class="q-al-pilha"><div class="q-al-pilha-t">${x.n+x.c||''}</div>${x.n?`<div class="q-al-b-n" style="height:${(x.n*px).toFixed(1)}px"></div>`:''}${x.c?`<div class="q-al-b-c" style="height:${(x.c*px).toFixed(1)}px"></div>`:''}</div><div class="q-al-col-h">${x.h}h</div></div>`).join('');
- gf.setAttribute('aria-label','Alertas por hora nas últimas 12 horas. '+PH.map(x=>`${x.h}h: ${x.n+x.c}${x.c?', '+x.c+' '+pl(x.c,'crítico','críticos'):''}`).join('; '));
- // marcar, contar, limpar
- const sv=VIS.filter(o=>SEL.has(o.k)),tf=temFiltro(TP),multi=MULTI||SEL.size>0,L=VIS.slice(0,LIM);
- $('sel').innerHTML=VIS.length||SEL.size||tf?(VIS.length?`<label class="q-marcar q-al-todos"><input type="checkbox" class="q-caixa" id="selTodos"${sv.length&&sv.length===Math.min(VIS.length,LIM)?' checked':''}>Marcar ${VIS.length>LIM?'os '+LIM+' primeiros':'todos'} para tratar juntos</label>`:'')+`<span class="q-al-conta">${nf(VIS.length)} na lista${tf?' de '+nf(PO.length):''}${SEL.size?`, <b class="q-forte">${SEL.size} ${F.agr?pl(SEL.size,'marcada','marcadas'):pl(SEL.size,'marcado','marcados')}</b>`:''}</span>${SEL.size?'<button type="button" class="q-bt q-bt--disc" id="limpaSel">Desmarcar</button>':''}${tf?'<button type="button" class="q-bt q-bt--disc" id="limpaF">Limpar filtros</button>':''}`:'';
- $('sel').toggleAttribute('data-so-pc',!tf&&!SEL.size);   // no celular, a contagem só aparece com filtro ou marca
- // fila
- const linha=o=>{const m=SEL.has(o.k),on=SEL.size?m:PC.matches&&o.k===ATUAL,ac=acima(o.tipo,o.bruto),vn=veicNome(o.ident),cid=CID[o.cid]||'Outras operações',min=(agora-o.ini)/60000;
-  return `<li class="q-al-row" data-k="${o.k}"${o.crit?' data-c':''}${m?' data-m':''}${on?' data-on':''}><label class="q-al-ck"><input type="checkbox" class="q-caixa" data-k="${o.k}"${m?' checked':''} aria-label="Marcar ${esc(o.tipo.toLowerCase())}, ${esc(vn)}, ${esc(cid)}"></label><button type="button" class="q-al-bt q-foco" data-tr="${o.k}" aria-pressed="${on}"><span class="q-al-esq"><span class="q-al-c-veic"><span class="q-al-nome">${esc(vn)}<span class="q-al-cel">, ${esc(cid)}</span></span><span class="q-peq q-al-pc">${esc(cid)}${o.placa?', '+esc(o.placa):''}</span></span><span class="q-al-c-tipo"><span class="q-al-tipo">${esc(o.tipo)}</span><span class="q-al-crit">${o.crit?'Crítico':'Normal'}${o.n>1?`, repetiu ${o.n} vezes`:''}</span></span><span class="q-al-c-loc"><span>${localTxt(o)}</span><span class="q-al-cel">, </span><span class="q-peq">${quando(o)}</span></span></span><span class="q-al-dir"><span class="q-al-c-ex">${ac?`<span class="q-al-ex">${esc(ac.ex).replace(/ /g,'&nbsp;')}</span><span class="q-peq q-al-cel">acima do limite</span><span class="q-peq q-al-pc">${esc(ac.val)}</span>`:`<span class="q-al-ex q-al-ex--txt">${esc(o.det)}</span>`}</span><span class="q-al-c-esp"><span class="q-al-cel">espera </span><span class="q-al-t" data-ini="${o.ini}">${esperaTxt(min)}</span><span class="q-al-barra q-al-pc"><span style="width:${Math.min(100,min/120*100).toFixed(1)}%"></span></span></span></span></button></li>`};
- $('lista').innerHTML=!AL.length?'<div class="q-vazio">Nenhum alerta nas últimas horas.</div>':!VIS.length?`<div class="q-vazio">${PO.length?'Nenhum alerta pendente com estes filtros.':ICO.ok+'Nenhum alerta aguardando tratativa'+(F.per==='turno'?' neste turno.':'.')+(fora?` Há ${nf(fora)} de antes do período; veja em “Período”.`:'')}</div>`:
-  `<div class="q-al-cabec" aria-hidden="true"><div>Espera</div><div>Alerta</div><div>Veículo</div><div>Local e hora</div><div>Acima do limite</div></div><ul class="q-al-rows">${L.map(linha).join('')}</ul>${VIS.length>LIM?`<button type="button" class="q-bt q-al-mais-bt" id="mais">Mostrar mais ${Math.min(150,VIS.length-LIM)} (de ${VIS.length-LIM} restantes)</button>`:''}`;
- const st=$('selTodos');if(st)st.onchange=()=>{USU=true;L.forEach(o=>st.checked?SEL.add(o.k):SEL.delete(o.k));render()};
- const lp=$('limpaSel');if(lp)lp.onclick=()=>{USU=true;SEL.clear();render()};
- const lf=$('limpaF');if(lf)lf.onclick=()=>{USU=true;F.busca='';$('fBusca').value='';F.cid='';F.crit='';$('fCrit').value='';F.tiposOff=F.tiposOff.filter(t=>!TP.includes(t));salvaF();LIM=150;render()};
- const mm=$('mais');if(mm)mm.onclick=()=>{LIM+=150;render()};
- // celular: mais filtros, tratar vários e a barra de tratar os marcados
- const lig=[F.busca.trim(),F.cid,F.crit!=='',F.per!=='turno',!F.agr,so==='*'].filter(Boolean).length,ap=$('app'),bm=$('bMais'),bu=$('bMulti'),tsb=$('tratSel');
- bm.textContent=ap.hasAttribute('data-mais')?'Menos filtros':'Mais filtros'+(lig?` (${lig} ${pl(lig,'ligado','ligados')})`:'');
- ap.toggleAttribute('data-multi',multi);bu.textContent=multi?'Cancelar':'Tratar vários';bu.setAttribute('aria-pressed',multi);bu.hidden=!VIS.length&&!multi;
- $('pe').hidden=!multi;tsb.disabled=!SEL.size;tsb.textContent=SEL.size?`Tratar ${SEL.size} ${F.agr?pl(SEL.size,'marcada','marcadas'):pl(SEL.size,'marcado','marcados')}`:'Toque nos alertas para marcar';
- if(fo){const e=document.querySelector(fo);if(e&&e!==document.activeElement)e.focus({preventScroll:true})}
- painel(PO.length);avisos()}
-const faltam=()=>((DADOS&&DADOS._FALTA)||[]).join(', ');
-function avisos(){const a=[],c=cfg();let bt='';
+const $=id=>document.getElementById(id),{esc,plural,poe}=Telas;
+const LARGA=matchMedia('(min-width:760px)');   // marcar vários só existe na tabela; no celular cada toque abre um alerta
+const espera=o=>Telas.dur(Math.max(0,Math.floor((Date.now()-o.ini)/60000))),conta=o=>`<span data-ini="${o.ini}">${espera(o)}</span>`;
+const nomeCid=o=>CID[o.cid]||'Outras operações',minusc=t=>t.charAt(0).toLowerCase()+t.slice(1);
+const ligada=()=>{const c=cfg();return !!(c.url&&c.chave)};
+const horaDados=()=>new Date(DADOS.t).toDateString()===new Date().toDateString()?DADOS.at:dh(DADOS.t).slice(0,5)+' '+DADOS.at;
+const temFiltro=()=>!!(F.busca.trim()||F.cid||F.tipo||F.crit!=='');
+const salvaF=()=>ls.set('tc_alertas_filtro',{per:F.per,cid:F.cid,crit:F.crit,tipo:F.tipo});
+function reflete(){$('fBusca').value=F.busca;$('fCid').value=F.cid;$('fTipo').value=F.tipo;$('fCrit').value=F.crit;$('fPer').value=F.per}
+function opcoes(){const g=TC.acesso(),C=[...Object.entries(CID),['-','Outras operações']].filter(([c])=>TC.pode(g,c==='-'?'_outras':c)||AL.some(a=>(a.cid||'-')===c)),T=[...new Set(AL.map(a=>a.tipo))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+ if(!C.some(c=>c[0]===F.cid))F.cid='';if(F.tipo&&!T.includes(F.tipo))T.push(F.tipo);
+ if(!['','1','0'].includes(F.crit))F.crit='';if(!['turno','12','30'].includes(F.per))F.per='turno';
+ const op=(um,L)=>`<option value="">${um}</option>`+L.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
+ poe($('fCid'),op('Todas as cidades',C));$('fCid').hidden=C.length<2;poe($('fTipo'),op('Todos os tipos',T.map(t=>[t,t])));reflete()}
+
+function linha(o,agora){const d=medido(o.tipo,o.bruto),m=SEL.has(o.k),v=veicNome(o.ident),n=o.n>1?o.n+' vezes':'',rua=o.local?o.local.split(' · ')[0]:'',hora=horaCurta(o.ini,agora);
+ return `<tr class="rota${m?' marcada':''}" data-k="${o.k}">`
+  +`<td class="c-marca"><label><input type="checkbox" data-foco="m${o.k}"${m?' checked':''} aria-label="Marcar ${esc(minusc(o.tipo))}, ${esc(v)}, ${esc(nomeCid(o))}, ${esc(hora)}"></label></td>`
+  +`<th scope="row" class="c-alerta"><span class="nome-alerta"><button type="button" class="abre" data-foco="a${o.k}" aria-haspopup="dialog" aria-label="${esc(o.tipo)}${o.crit?', crítico':''}${n?', '+n:''}, ${esc(v)}, ${esc(nomeCid(o))}, espera há ${espera(o)}. ${TRATA?'Tratar':'Ver detalhes'}">${esc(o.tipo)}</button>${n?`<span class="vezes">${n}</span>`:''}</span></th>`
+  +`<td class="c-crit">${o.crit?'Crítico':''}</td><td class="c-espera dir">${conta(o)}</td>`
+  +`<td class="c-cam dir"><span class="cam-n">${esc(o.ident)}</span><span class="w-s">${esc(v)} · ${esc(nomeCid(o))}</span></td><td class="c-cid">${esc(nomeCid(o))}</td>`
+  +`<td class="c-med"><span class="med">${d.l?`<b>${esc(d.m).replace(/ por s$/,' por s<span class="so-largo">egundo</span>')}</b><span class="virg">,</span> <span class="lim">${esc(d.l)}</span>`:esc(d.m)}</span></td>`
+  +`<td class="c-local">${esc(rua.charAt(0).toUpperCase()+rua.slice(1))}</td><td class="c-hora dir">${esc(hora)}</td></tr>`}
+// entre os críticos e os outros a espera recomeça do maior tempo: a faixa diz que ali começa outro grupo
+const faixaDemais=n=>`<tr class="grupo"><th scope="rowgroup" colspan="${TRATA?7:6}"><span class="linha"><span class="nome">Demais alertas</span><span class="turno">${n}</span></span></th><td class="c-local"></td><td class="c-hora"></td></tr>`;
+const naLista=()=>VIS.slice(0,LIM);
+
+function render(){const agora=Date.now(),i0=iniPer(),fa=document.activeElement,foco=fa&&$('tab').contains(fa)?fa.dataset.foco||'':'',antes=naLista().map(o=>o.k);
+ OCC=ocorrencias();opcoes();const PO=OCC.filter(o=>o.fim>=i0);VIS=ordena(filtra(PO,F));
+ ANTES=VIS.length?deAntes(filtra(OCC,F).filter(o=>o.fim<i0),F.per,temFiltro()):'';   // com a lista vazia, quem diz é o recado dela
+ // só conta como marcado o que se vê: o que saiu da lista deixa de estar marcado; alerta novo não empurra um marcado para fora
+ const lugar=new Map(VIS.map((o,i)=>[o.k,i]));for(const k of [...SEL])if(!lugar.has(k)||!LARGA.matches)SEL.delete(k);else if(lugar.get(k)>=LIM)LIM=lugar.get(k)+1;
+ const L=naLista(),cr=VIS.filter(o=>o.crit).length,C=L.filter(o=>o.crit),D=L.filter(o=>!o.crit),filtro=temFiltro(),B=[];
+ if(C.length)B.push(['crit',C.map(o=>linha(o,agora)).join('')]);
+ if(D.length)B.push(['demais',(C.length?faixaDemais(VIS.length-cr):'')+D.map(o=>linha(o,agora)).join('')]);
+ Telas.corpos($('tab'),B);$('tab').hidden=!L.length;$('vazio').hidden=!!L.length;if(!L.length)poe($('vazio'),vazio(filtro,PO.length));
+ if(foco&&!aberta()&&!$('tab').contains(document.activeElement)){const k=seguinte(antes,antes.filter(x=>!lugar.has(x)));foca(foco.charAt(0)+k)}   // a linha em foco saiu da lista: o foco passa para a seguinte
+ // contagem
+ const hora=VIS.filter(o=>agora-o.ini>=3600e3).length,item=(n,t,r)=>`<span data-r="${r}"${n?'':' class="zero"'}><b>${n}</b> ${t}</span>`;
+ const hj=new Date();hj.setHours(0,0,0,0);const lim=TC.acesso(),meus=lim&&!lim.m&&!lim.adm?new Set(AL.map(a=>a.id)):null,trHoje=contaTratados([...TRAT,...LOCAL].filter(([id])=>!meus||meus.has(id)),hj.getTime());
+ poe($('cont'),`<span class="total"><b>${VIS.length}</b> ${filtro?'de '+PO.length+plural(PO.length,' alerta',' alertas'):TRATA?'esperando<span class="so-mesa"> tratativa</span>':plural(VIS.length,'alerta','alertas')}</span>`
+  +(VIS.length?item(cr,plural(cr,'crítico','críticos'),'incompleta')+item(hora,'há mais de 1 hora','aguardando'):'')
+  +(!filtro&&TRATA&&(ULT_PLAN||LOCAL.size)?item(trHoje,plural(trHoje,'tratado hoje','tratados hoje'),'finalizada'):''));   // sem resposta da planilha não há número de tratados
+ $('limpar').hidden=!filtro||!VIS.length;
+ const nf=[F.cid,F.tipo,F.crit!=='',F.per!=='turno'].filter(Boolean).length;$('nFil').textContent=nf||'';$('bFil').setAttribute('aria-label',nf?'Filtros, '+nf+plural(nf,' ligado',' ligados'):'Filtros');
+ const resta=VIS.length-L.length,bm=$('mais');bm.hidden=!resta;bm.textContent='Mostrar mais '+(resta>PAGINA?PAGINA+' de '+resta:resta);
+ marcados();cab();avisos();if($('dTrat').open)janela()}
+function vazio(filtro,noPer){const q=F.busca.trim(),P=[],mais=F.per==='30'?0:(filtro?filtra(OCC,F):OCC).length,ver=mais?'<p><button type="button" class="botao-texto" data-30h>Ver últimas 30 horas</button></p>':'';
+ if(!AL.length)return '<h2>Nenhum alerta nas últimas horas</h2>';
+ if(!filtro)return `<h2>Nenhum alerta esperando tratativa${F.per==='turno'?' neste turno':F.per==='12'?' nas últimas 12 horas':''}</h2>${mais?`<p>${F.per==='turno'?`Há ${mais} de antes do turno.`:`Nas últimas 30 horas há ${mais}.`}</p>`:''}${ver}`;
+ if(q)P.push(`caminhão "${esc(q)}"`);if(F.cid)P.push(esc(CID[F.cid]||'Outras operações'));if(F.tipo)P.push(esc(minusc(F.tipo)));if(F.crit!=='')P.push(F.crit==='1'?'só críticos':'fora os críticos');
+ return `<h2>Nenhum alerta com esses filtros</h2><p>Você pediu: ${P.join(', ')}.</p>${/\D/.test(q)?'<p>A busca é pelo número do caminhão, por exemplo 14.</p>':''}${mais?`<p>Nas últimas 30 horas há ${mais}.</p>`:''}<p><button type="button" class="botao-texto" data-limpar>Limpar filtros</button></p>${ver}`}
+const faltam=()=>((DADOS&&DADOS._FALTA)||[]).join(', '),TODAS='todas as cidades';
+function avisos(){const a=[],f=faltam(),de=' <button type="button" class="botao-texto" data-denovo data-foco="denovo">Tentar de novo</button>';
+ if(f)a.push((f===TODAS?`Não foi possível atualizar. Mostrando os alertas das ${esc(horaDados())}.`:`Não foi possível atualizar os alertas de ${esc(f)}: a lista pode estar incompleta.`)+de);
+ if(f!==TODAS&&Date.now()-DADOS.t>PARADO)a.push(`Alertas atualizados pela última vez às ${esc(horaDados())}. A leitura da INLOG pode estar atrasada.`);
  if(!TRATA)a.push(SEMT);
- else if(!c.url||!c.chave){a.push('A planilha Google das tratativas ainda não está ligada: dá para ver os alertas, mas para tratar é preciso configurar em “Planilha Google”.');bt='<button type="button" class="q-bt q-aviso-acao" data-cfg>Planilha Google</button>'}
- else if(PLAN_OK===false)a.push('A planilha Google não respondeu na última conferência. As tratativas feitas neste aparelho continuam valendo; as de outros aparelhos aparecem quando ela voltar a responder.');
- if(DADOS&&Date.now()-DADOS.t>20*60000)a.push(`Os alertas foram atualizados pela última vez às ${esc(DADOS.at)}: a coleta da INLOG pode estar atrasada.`);
- if(faltam())a.push(`Não deu para atualizar os alertas de ${esc(faltam())}: a fila pode estar incompleta. A página tenta de novo a cada minuto.`);
- const e=$('aviso'),h=a.length?ICO.av+'<div>'+a.join('<br>')+'</div>'+bt:'';e.hidden=!a.length;if(e.innerHTML!==h)e.innerHTML=h}
-function cab(){$('sub').innerHTML=DADOS?`${Date.now()-DADOS.t>20*60000?'<span class="q-nav-alerta">atrasado</span>':''}<span>Alertas da INLOG atualizados às ${esc(DADOS.at)}${TRATA?` · tratativas conferidas ${ULT_PLAN?'às '+hhmm(ULT_PLAN):'—'}`:''}</span>`:'Carregando…'}
+ else if(!ligada())a.push('Dá para ver os alertas. Para tratar, falta ligar a planilha das tratativas. <button type="button" class="botao-texto" data-cfg data-foco="cfg1">Ligar a planilha</button>');
+ else if(PLAN_OK===false)a.push((PLAN_ERRO?`A planilha das tratativas recusou a consulta (${esc(PLAN_ERRO)}). Avise quem cuida da ligação.`:'A planilha das tratativas não respondeu.')+' Alertas já tratados em outro aparelho podem aparecer aqui.');
+ if(ANTES)a.push(ANTES+' <button type="button" class="botao-texto" data-30h data-foco="antes">Ver últimas 30 horas</button>');
+ poe($('aviso'),a.join('<br>'));$('aviso').hidden=!a.length;
+ poe($('notas'),!TRATA?'':'Tratar aqui não altera nada na INLOG.'+(ligada()&&!cfg().doServidor?' A planilha das tratativas está ligada só neste aparelho. <button type="button" class="botao-texto" data-cfg data-foco="cfg2">Mudar a ligação</button>':''))}
+function cab(){const d=new Date();$('alSub').textContent=F.per==='12'?'Últimas 12 horas':F.per==='30'?'Últimas 30 horas':'Turno de agora, '+(posto(d).endsWith('dia')?'04:00 às 16:00':'16:00 às 04:00');
+ $('alDia').textContent=Telas.dataLonga(iso(d.getTime()).slice(0,10));poe($('alHora'),DADOS?`Atualizado às <b>${esc(horaDados())}</b>`:'')}
 
-// eventos da fila (delegados)
-$('lista').addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;USU=true;e.target.checked?SEL.add(+k):SEL.delete(+k);render()});
-$('lista').addEventListener('click',e=>{const b=e.target.closest('[data-tr]');if(!b)return;const k=+b.dataset.tr;USU=true;
- if(SEL.size||(MULTI&&!PC.matches)){SEL.has(k)?SEL.delete(k):SEL.add(k);render();return}   // com alertas marcados, o clique na linha marca e desmarca
- ATUAL=k;render();if(!PC.matches)abrirTrat();else if(e.detail===0)focoForm()});   // escolhida pelo teclado (Enter ou espaço): o foco vai para o formulário ao lado
-// teclado, no computador: da linha para o formulário, e Esc no formulário volta para a linha escolhida
-function focoForm(){const r=document.querySelector('input[name=tAcao]:checked')||document.querySelector('input[name=tAcao]');if(r&&!$('tForm').hidden)r.focus()}
-function focoFila(){const b=ATUAL!=null&&document.querySelector(`#lista [data-tr="${ATUAL}"]`);if(b)b.focus();else $('conteudo').focus({preventScroll:true})}
-$('tLado').addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!GRAV)focoFila()});
-$('fTipos').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t,s=new Set(F.tiposOff);USU=true;if(!t)s.clear();else s.has(t)?s.delete(t):s.add(t);F.tiposOff=[...s];salvaF();render()});
-$('fTipoSel').onchange=e=>{const v=e.target.value;if(v==='*')return;USU=true;F.tiposOff=tiposSo([...e.target.options].map(o=>o.value).filter(x=>x&&x!=='*'),F.tiposOff,v);salvaF();LIM=150;render()};
-$('aviso').addEventListener('click',e=>{if(e.target.closest('[data-cfg]'))abrirCfg('')});
-const salvaF=()=>ls.set('tc_alertas_filtro',F);
-$('fCid').onchange=e=>{USU=true;F.cid=e.target.value;salvaF();LIM=150;render()};$('fPer').onchange=e=>{USU=true;F.per=e.target.value;salvaF();LIM=150;render()};$('fCrit').onchange=e=>{USU=true;F.crit=e.target.value;salvaF();render()};
-$('fBusca').oninput=e=>{USU=true;F.busca=e.target.value;render()};$('fAgr').onchange=e=>{USU=true;F.agr=e.target.checked;SEL.clear();salvaF();render()};$('fOrd').onchange=e=>{USU=true;F.ord=e.target.value;salvaF();render()};
-$('fCrit').value=F.crit;$('fPer').value=F.per;if(!$('fPer').value){F.per='turno';$('fPer').value='turno'}$('fAgr').checked=F.agr;$('fOrd').value=F.ord;if(!$('fOrd').value){F.ord='ant';$('fOrd').value='ant'}
-$('bMais').onclick=()=>{const a=$('app').toggleAttribute('data-mais');$('bMais').setAttribute('aria-expanded',a);if(DADOS)render()};
-$('bMulti').onclick=()=>{USU=true;if(MULTI||SEL.size){MULTI=false;SEL.clear()}else MULTI=true;render()};
-$('tratSel').onclick=()=>abrirTrat();
-const quem=$('tQuem');quem.value=ls.get('tc_operador','');quem.oninput=()=>{ls.set('tc_operador',quem.value.trim());mexeu()};
-// a espera anda sozinha entre um redesenho e outro
-setInterval(()=>{const ag=Date.now();document.querySelectorAll('.q-al-t[data-ini]').forEach(e=>{const min=(ag-+e.dataset.ini)/60000,t=esperaTxt(min);if(e.textContent!==t)e.textContent=t;const b=e.nextElementSibling;if(b&&b.firstElementChild)b.firstElementChild.style.width=Math.min(100,min/120*100).toFixed(1)+'%'})},10000);
-// dica das colunas do gráfico
-$('graf').addEventListener('mouseover',e=>{const c=e.target.closest('[data-d]'),d=$('dica');if(!c){d.hidden=true;return}const r=c.getBoundingClientRect();d.textContent=c.dataset.d;d.hidden=false;d.style.left=Math.max(8,Math.min(innerWidth-d.offsetWidth-8,r.left+r.width/2-d.offsetWidth/2))+'px';d.style.top=Math.max(8,r.top-d.offsetHeight-6)+'px'});
-$('graf').addEventListener('mouseleave',()=>{$('dica').hidden=true});
+// ---- filtros
+['fCid','fTipo','fCrit','fPer'].forEach((i,x)=>$(i).onchange=e=>{F[['cid','tipo','crit','per'][x]]=e.target.value;salvaF();LIM=PAGINA;render()});
+$('fBusca').oninput=e=>{F.busca=e.target.value;LIM=PAGINA;render()};
+$('filtros').onsubmit=e=>{e.preventDefault();$('fBusca').blur()};
+$('bFil').onclick=()=>$('bFil').setAttribute('aria-expanded',$('filtros').classList.toggle('aberto'));
+$('alertas').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if('limpar' in d){Object.assign(F,{busca:'',cid:'',tipo:'',crit:''});salvaF();LIM=PAGINA;render();foca()}
+ else if('30h' in d){F.per='30';salvaF();LIM=PAGINA;render();foca()}
+ else if('denovo' in d){if(!DADOS)poe($('vazio'),'<p>Carregando os alertas…</p>');carregar();foca()}
+ else if('cfg' in d)abrirCfg(d.foco);
+ else if('plan' in d)abrirPlan(d.foco)});
+$('mais').onclick=()=>{const n=naLista().length;LIM=n+PAGINA;render();const o=VIS[n];foca(o&&'a'+o.k)};
 
-// ------------------------------------------------ tratar (ao lado da fila no computador; folha que sobe no celular)
-let EM_TRAT=[];
-$('tAcao').insertAdjacentHTML('beforeend',ACOES.map(a=>`<label class="q-al-op"><input type="radio" class="q-caixa" name="tAcao" value="${esc(a)}">${esc(a)}</label>`).join(''));
-const acaoMarcada=()=>(document.querySelector('input[name=tAcao]:checked')||{}).value||'';
-const mexido=()=>!!(acaoMarcada()||PROC||$('tObs').value.trim());
-function limpaForm(){document.querySelectorAll('input[name=tAcao]').forEach(r=>r.checked=false);PROC='';document.querySelectorAll('#tProc [data-proc]').forEach(b=>b.setAttribute('aria-pressed','false'));$('tObs').value='';MSG=null}
-// linha de ajuda embaixo do botão: a mensagem da vez ou o que falta
-function ajuda(){const m=$('tMsg'),c=cfg();if(MSG){poe(m,MSG.t,MSG.x);return}
- poe(m,'',!c.url||!c.chave?'Para tratar alertas, ligue antes a planilha Google das tratativas.':!quem.value.trim()?'Escreva quem está tratando.':!acaoMarcada()||!PROC?'Escolha o que foi feito e se o alerta procede.':'Vai para a planilha das tratativas e sai da lista de todos.')}
-const mexeu=()=>{if(!GRAV){MSG=null;ajuda()}};
-$('tAcao').addEventListener('change',mexeu);$('tObs').oninput=mexeu;
-$('tProc').addEventListener('click',e=>{const b=e.target.closest('[data-proc]');if(!b)return;PROC=b.dataset.proc;document.querySelectorAll('#tProc [data-proc]').forEach(x=>x.setAttribute('aria-pressed',x===b));mexeu()});
-// o que vai ser tratado: os marcados (inclusive os que o filtro escondeu, como sempre) ou, sem marca, o alerta escolhido na fila
-function alvo(){const m=OCC.filter(o=>SEL.has(o.k));if(m.length)return m;const a=VIS.find(o=>o.k===ATUAL);return a?[a]:[]}
-function painel(pend){const L=alvo(),k=L.map(o=>o.k).join(','),usu=USU;USU=false;
- if(k!==ALVO_K&&!GRAV){const tinha=ALVO_K&&mexido();limpaForm();if(!usu&&tinha&&k)MSG={t:'e',x:'A fila mudou: o alerta que estava aqui já não espera tratativa. Confira o alerta acima antes de registrar.'};ALVO_K=k}
- $('tForm').hidden=!L.length;const nd=$('tNada');nd.hidden=!!L.length;
- if(!L.length){nd.innerHTML=pend?'<b class="q-forte">Nada com esses filtros</b><div class="q-c-in2">Mude a busca ou limpe os filtros para ver a fila.</div>':'<b class="q-forte">Tudo tratado</b><div class="q-c-in2">Os próximos alertas aparecem aqui sozinhos.</div>';if($('dTrat').open)$('dTrat').close();return}
- const n=L.reduce((a,o)=>a+o.n,0),tp={};L.forEach(o=>{tp[o.tipo]=(tp[o.tipo]||0)+1});
- $('tTit').textContent=!TRATA?'Alerta':L.length>1?`Tratar ${L.length} ${F.agr?'ocorrências':'alertas'}`:'Tratar alerta';
- $('tRes').innerHTML=L.length===1?`<b class="q-forte">${esc(L[0].tipo)}</b>, ${esc(veicNome(L[0].ident))}${L[0].placa?' ('+esc(L[0].placa)+')':''}, ${esc(CID[L[0].cid]||'Outras operações')}.${L[0].det?' '+esc(L[0].det)+'.':''}<br>${localHtml(L[0])}`:`<b class="q-forte">${L.length} ${F.agr?'ocorrências':'alertas'}</b>${F.agr?` (${n} ${pl(n,'alerta','alertas')})`:''}: ${Object.entries(tp).map(([t,q])=>`${esc(t)}, ${q}`).join('; ')}.<br>A mesma tratativa vale para todos os marcados.`;
- ajuda()}
-// celular: abre a folha de tratar. Sem planilha ligada ela abre do mesmo jeito (placa, detalhe e mapa só existem nela);
-// o aviso fica embaixo do botão e é o "Registrar tratativa" que leva à ligação, como no painel do computador
-function abrirTrat(){if(!alvo().length||PC.matches)return;const d=$('dTrat');if(!d.open)d.showModal()}
-$('tCanc').onclick=()=>$('dTrat').close();
-$('tOk').onclick=async()=>{if(!TRATA)return;const c=cfg();if(!c.url||!c.chave){abrirCfg('Para tratar alertas, ligue antes a planilha Google das tratativas.');return}
- EM_TRAT=alvo();if(!EM_TRAT.length)return;const acao=acaoMarcada(),pr=PROC,qm=quem.value.trim(),obs=$('tObs').value.trim();
- if(!acao||!pr||!qm){MSG={t:'e',x:!acao?'Escolha a ação tomada.':!pr?'Marque se o alerta procede.':'Informe quem tratou.'};ajuda();(!acao?document.querySelector('input[name=tAcao]'):!pr?document.querySelector('#tProc [data-proc]'):quem).focus();return}
- quem.value=qm;ls.set('tc_operador',qm);const agora=Date.now();
- const itens=EM_TRAT.map(o=>({ids:o.ids,cid:CID[o.cid]||'Outras operações',veic:o.ident,placa:o.placa,tipo:o.tipo,crit:o.crit?'Crítico':'Normal',qtd:o.n,ini:o.ini,fim:o.fim,det:o.det,bruto:o.bruto,aguardou:Math.round((agora-o.ini)/60000),local:o.local||'',lat:o.lat,lon:o.lon}));
- GRAV=true;$('tOk').disabled=true;$('tOk').setAttribute('aria-busy','true');MSG={t:'',x:'Gravando na planilha…'};ajuda();
+// ---- marcar vários
+function marcados(){const n=SEL.size,t=$('marcaTodos'),v=naLista().length;$('marc').hidden=!n;$('alertas').classList.toggle('marcando',!!n);$('nMarc').textContent=n+plural(n,' marcado',' marcados');t.checked=!!n&&n>=v;t.indeterminate=!!n&&n<v}
+$('tab').addEventListener('change',e=>{const c=e.target,tr=c.closest('tbody tr');if(c.id==='marcaTodos'){SEL.clear();if(c.checked)naLista().forEach(o=>SEL.add(o.k))}else if(tr)c.checked?SEL.add(+tr.dataset.k):SEL.delete(+tr.dataset.k);else return;render()});
+$('desmarca').onclick=()=>{SEL.clear();render();$('marcaTodos').focus({preventScroll:true})};
+$('tratMarc').onclick=()=>abrirTrat(VIS.filter(o=>SEL.has(o.k)).map(o=>o.k),'tratMarc');
+LARGA.addEventListener('change',()=>{if(DADOS)render()});
+$('tab').addEventListener('click',e=>{if(e.target.closest('.c-marca'))return;const tr=e.target.closest('tr.rota');if(tr)abrirTrat([+tr.dataset.k],'a'+tr.dataset.k)});
+// a espera anda sozinha, de minuto em minuto, entre um redesenho e outro
+setInterval(()=>document.querySelectorAll('[data-ini]').forEach(e=>{const t=espera({ini:+e.dataset.ini});if(e.textContent!==t)e.textContent=t}),10000);
+
+// ------------------------------------------------ janelas: o foco fica preso nelas, Esc e o Voltar do aparelho fecham, e o foco volta para quem abriu
+let VOLTA=null;
+const aberta=()=>document.querySelector('dialog[open]');
+function foca(k){const e=k&&(document.querySelector(`[data-foco="${k}"]`)||$(k));(e&&e.offsetParent?e:$('alTit')).focus({preventScroll:true})}
+function abre(jan,volta){const outra=aberta();if(outra)outra.close();VOLTA=volta;
+ if(!(history.state&&history.state.jan))history.pushState({jan:1},'');   // cada janela é um passo do histórico: o Voltar fecha a janela em vez de sair da tela
+ jan.showModal();jan.scrollTop=0}
+document.querySelectorAll('dialog').forEach(jan=>{
+ jan.addEventListener('close',()=>{if(aberta())return;if(VOLTA)foca(VOLTA);VOLTA=null;if(history.state&&history.state.jan)history.back()});
+ jan.addEventListener('click',e=>{if(e.target.closest('[data-fechar]')||(e.target===jan&&LARGA.matches&&!escrito(jan)&&fora(jan,e)))jan.close()});   // clicar fora só fecha se nada foi escrito
+ jan.addEventListener('keydown',e=>{if(e.key!=='Tab')return;   // o Tab dá a volta dentro da janela
+  const f=[...jan.querySelectorAll('button,input,textarea,a[href]')].filter(x=>!x.disabled&&x.offsetParent!==null&&!(x.type==='radio'&&!x.checked&&jan.querySelector(`[name="${x.name}"]:checked`))),pri=f[0],ult=f[f.length-1],at=document.activeElement;
+  if(e.shiftKey&&(at===pri||at.tabIndex<0)){e.preventDefault();ult.focus()}
+  else if(!e.shiftKey&&(at===ult||(at.type==='radio'&&at.name===ult.name))){e.preventDefault();pri.focus()}})});
+const fora=(jan,e)=>{const r=jan.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
+const escrito=jan=>[...jan.querySelectorAll('input,textarea')].some(x=>x.type==='radio'?x.checked!==x.defaultChecked:x.value!==x.defaultValue);
+addEventListener('popstate',()=>{const j=aberta();if(history.state&&history.state.jan){if(!j)history.back()}else if(j)j.close()});
+if(history.state&&history.state.jan)history.back();   // a página foi recarregada com a janela aberta
+
+// ------------------------------------------------ tratar
+let ALVO=[],GRAV=false,ERRO='';
+$('tAcao').innerHTML=ACOES.map(([v,t])=>`<label class="opcao"><input type="radio" name="tAcao" value="${esc(v)}">${esc(t)}</label>`).join('');
+const escolhido=n=>(document.querySelector(`input[name=${n}]:checked`)||{}).value||'',alvo=()=>ALVO.map(k=>OCC.find(o=>o.k===k)).filter(Boolean);
+const fato=(r,v)=>`<div><dt>${r}</dt><dd>${v}</dd></div>`;
+function ficha(L){
+ if(L.length>1){const T={};L.forEach(o=>{T[o.tipo]=(T[o.tipo]||0)+1});return Object.entries(T).sort((a,b)=>b[1]-a[1]).map(([t,n])=>fato(esc(t),n)).join('')}
+ const o=L[0],d=medido(o.tipo,o.bruto),mp=o.lat!=null?`<a class="botao-texto" href="${mapa(o.lat,o.lon)}" target="_blank" rel="noopener noreferrer">Ver no mapa</a>`:'';
+ return (d.m?fato(d.l?'Medido':'Detalhe',esc(d.m).replace(/ por s$/,' por segundo')+(d.l?', '+esc(d.l):'')):'')+(d.x?fato('Trecho',esc(d.x)):'')
+  +(o.n>1?fato('Repetiu',o.n+' vezes'+(hhmm(o.fim)!==hhmm(o.ini)?', até '+hhmm(o.fim):'')):'')+fato('Hora',`${esc(horaCurta(o.ini,Date.now()))}, espera há ${conta(o)}`)
+  +fato('Local',o.lat===undefined?'localizando…':o.lat==null?'sem posição na INLOG':[esc(o.local),mp].filter(Boolean).join(' '))}
+// o que a janela mostra do alerta; refeito também quando a fila muda por baixo dela
+function janela(){const L=alvo(),n=L.length,g=ALVO.length>1,o=L[0],j=$('dTrat');
+ if(n){$('tTit').textContent=n>1?`Tratar ${n} alertas`:o.tipo;poe($('tSub'),n>1?'A mesma resposta vale para todos.':`${o.crit?'<b class="ruim">Crítico</b> · ':''}${esc(veicNome(o.ident))} · ${esc(nomeCid(o))}`);poe($('tFicha'),ficha(L))}
+ $('lProc').textContent=n>1?'Os alertas procedem?':'O alerta procede?';$('tQuem').textContent=posto(new Date());
+ const lig=ligada(),saiu=ALVO.length-n;$('tOk').disabled=GRAV||!lig||!n;$('tOk').toggleAttribute('aria-busy',GRAV);$('tLiga').hidden=lig;
+ $('tInfo').textContent=GRAV?'Gravando na planilha…':!lig?'Para tratar, falta ligar a planilha das tratativas.':!n?(g?'Estes alertas já foram tratados.':'Este alerta já foi tratado.'):saiu?`${saiu} ${plural(saiu,'já foi tratado','já foram tratados')} em outro aparelho.`:'';
+ $('tInfo').hidden=!$('tInfo').textContent;$('eGrava').textContent=n?ERRO:'';return j}
+function poeObs(sim){$('cObs').hidden=!sim;$('bObs').hidden=sim;$('bObs').setAttribute('aria-expanded',sim)}
+function abrirTrat(ks,volta){if(!ks.length)return;ALVO=ks;ERRO='';$('fTrat').reset();poeObs(false);$('rObs').textContent='Observação';['eFeito','eObs','eProc'].forEach(i=>$(i).textContent='');$('tObs').removeAttribute('aria-invalid');abre(janela(),volta)}
+$('bObs').onclick=()=>{poeObs(true);$('tObs').focus()};
+$('tLiga').onclick=()=>abrirCfg(VOLTA);
+$('tAcao').addEventListener('change',()=>{const outro=escolhido('tAcao')===OUTRO;$('eFeito').textContent=$('eObs').textContent='';$('tObs').removeAttribute('aria-invalid');$('rObs').textContent=outro?'Conte o que foi feito':'Observação';if(outro)poeObs(true);else if(!$('tObs').value.trim())poeObs(false)});
+$('cProc').addEventListener('change',()=>{$('eProc').textContent=''});
+$('tObs').oninput=()=>{if($('tObs').value.trim()){$('eObs').textContent='';$('tObs').removeAttribute('aria-invalid')}};
+$('fTrat').onsubmit=async ev=>{ev.preventDefault();if(!TRATA||GRAV||!ligada())return;
+ const EM=alvo();if(!EM.length)return;const acao=escolhido('tAcao'),pr=escolhido('tProc'),qm=posto(new Date()),obs=$('tObs').value.trim(),semObs=acao===OUTRO&&!obs;
+ $('eFeito').textContent=acao?'':'Escolha o que foi feito.';$('eProc').textContent=pr?'':EM.length>1?'Marque se os alertas procedem.':'Marque se o alerta procede.';$('eObs').textContent=semObs?'Escreva o que foi feito.':'';if(semObs)$('tObs').setAttribute('aria-invalid','true');
+ if(!acao||semObs||!pr){(!acao?document.querySelector('input[name=tAcao]'):semObs?$('tObs'):document.querySelector('input[name=tProc]')).focus();return}
+ const agora=Date.now(),n=EM.length;
+ const itens=EM.map(o=>({ids:o.ids,cid:CID[o.cid]||'Outras operações',veic:o.ident,placa:o.placa,tipo:o.tipo,crit:o.crit?'Crítico':'Normal',qtd:o.n,ini:o.ini,fim:o.fim,det:o.det,bruto:o.bruto,aguardou:Math.round((agora-o.ini)/60000),local:o.local||'',lat:o.lat,lon:o.lon}));
+ GRAV=true;ERRO='';janela();const desta=()=>$('dTrat').open&&EM.every(o=>ALVO.includes(o.k));   // a pessoa pode ter fechado a janela enquanto gravava
  try{const j=await gs({acao:'tratar',quem:qm,acaoTomada:acao,procedente:pr,obs,itens});
-  EM_TRAT.forEach(o=>o.ids.forEach(id=>LOCAL.set(id,agora)));EM_TRAT.forEach(o=>SEL.delete(o.k));guardaLocal();GRAV=false;MULTI=false;limpaForm();ALVO_K='';USU=true;ATUAL=seguinte(VIS.map(o=>o.k),EM_TRAT.map(o=>o.k));if($('dTrat').open)$('dTrat').close();
-  toast(`${EM_TRAT.length>1?EM_TRAT.length+' ocorrências tratadas':'Alerta tratado'}${j.repetidos?` (${j.repetidos} já estava${j.repetidos>1?'m':''} tratado${j.repetidos>1?'s':''})`:''}`);render();$('tOk').disabled=false;focoFila()}   // o foco volta para a fila, na linha seguinte
- catch(e){GRAV=false;MSG={t:'e',x:'Não foi possível gravar na planilha ('+(e.message||e)+'). O alerta continua no painel; tente de novo.'};ajuda();$('tOk').disabled=false;if(document.activeElement===document.body)$('tOk').focus()}
- $('tOk').disabled=false;$('tOk').removeAttribute('aria-busy')};
+  EM.forEach(o=>{o.ids.forEach(id=>LOCAL.set(id,agora));SEL.delete(o.k)});guardaLocal();GRAV=false;
+  const aqui=desta(),prox=seguinte(naLista().map(o=>o.k),EM.map(o=>o.k)),rep=j.repetidos||0;
+  if(aqui){VOLTA=null;$('dTrat').close()}render();if(aqui)foca(prox!=null&&'a'+prox);   // o foco vai para o alerta que tomou o lugar do tratado
+  Telas.avisar(rep>=n?(n>1?'Estes alertas já foram tratados.':'Este alerta já foi tratado.'):(n>1?n+' alertas tratados.':'Alerta tratado.')+(rep?` ${rep} já ${plural(rep,'estava tratado','estavam tratados')}.`:''))}
+ catch(e){GRAV=false;const t=motivoTxt(e.recusa,n>1);if(desta())ERRO=t;else Telas.avisar(t);if($('dTrat').open){janela();if(desta())$('tOk').focus()}}};
 function guardaLocal(){const lim=Date.now()-36*3600e3;for(const [k,v] of LOCAL)if(v<lim)LOCAL.delete(k);try{sessionStorage.setItem('tc_alertas_local',JSON.stringify([...LOCAL]))}catch(e){}}
 try{(JSON.parse(sessionStorage.getItem('tc_alertas_local')||'[]')||[]).forEach(([k,v])=>LOCAL.set(k,v))}catch(e){}
-// o formulário de tratar mora ao lado da fila no computador e dentro da folha no celular
-function poeForm(){const d=$('dTrat'),f=$('tForm');if(PC.matches){if(d.open)d.close();if(f.parentNode!==$('tLado'))$('tLado').prepend(f)}else if(f.parentNode!==d)d.appendChild(f)}
-PC.addEventListener('change',()=>{poeForm();if(DADOS)render()});poeForm();
-// clicar fora da janela fecha (as três)
-['dTrat','dPlan','dCfg'].forEach(i=>$(i).addEventListener('click',e=>{if(e.target===$(i))$(i).close()}));
 
 // tratativas de todos (planilha Google): a cada 45 s
 async function conferePlanilha(){const c=cfg();if(!c.url||!c.chave){PLAN_OK=null;return}
  try{const j=await gs({acao:'ids',desde:Date.now()-((DADOS&&DADOS.horas)||30)*3600e3-3600e3});
-  TRAT=new Map((j.ids||[]).map(x=>[x[0],x[1]]));for(const k of [...LOCAL.keys()])if(TRAT.has(k))LOCAL.delete(k);guardaLocal();PLAN_OK=true;ULT_PLAN=Date.now()}
- catch(e){PLAN_OK=false}
- cab();render()}
+  TRAT=new Map((j.ids||[]).map(x=>[x[0],x[1]]));for(const k of [...LOCAL.keys()])if(TRAT.has(k))LOCAL.delete(k);guardaLocal();PLAN_OK=true;PLAN_ERRO='';ULT_PLAN=Date.now()}
+ catch(e){PLAN_OK=false;PLAN_ERRO=e.recusa||''}
+ render()}
 
-// ------------------------------------------------ configuração da planilha (quando não vem da coleta)
-function abrirCfg(msg){const c=cfg(),l=ls.get('tc_alertas_cfg',{});$('cRes').innerHTML=(msg?`<b class="q-forte">${esc(msg)}</b><br>`:'')+(c.doServidor?'A planilha já vem configurada pela coleta (secrets ALERTAS_URL e ALERTAS_CHAVE do GitHub). O que for salvo aqui só vale se a coleta deixar de enviar.':'Cole o endereço do app da planilha e a chave que estão no passo a passo. Fica guardado só neste aparelho; o mais prático é cadastrar os secrets ALERTAS_URL e ALERTAS_CHAVE no GitHub, que valem para todos.');
- $('cUrl').value=l.url||'';$('cChave').value=l.chave||'';poe($('cMsg'),'','');if($('dPlan').open)$('dPlan').close();if($('dTrat').open)$('dTrat').close();$('dCfg').showModal()}
-$('bCfg').onclick=()=>abrirCfg('');$('cCanc').onclick=()=>$('dCfg').close();
-$('cOk').onclick=()=>{const u=$('cUrl').value.trim(),k=$('cChave').value.trim();if(u&&!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)){poe($('cMsg'),'e','O endereço deve ser https://script.google.com/macros/s/…/exec');return}
- ls.set('tc_alertas_cfg',{url:u,chave:k});$('dCfg').close();conferePlanilha();toast('Planilha salva neste aparelho')};
-$('cTeste').onclick=async()=>{const u=$('cUrl').value.trim()||cfg().url,k=$('cChave').value.trim()||cfg().chave,m=$('cMsg');poe(m,'','Testando…');
- try{const j=await gs({acao:'ping'},u,k);poe(m,'o','Planilha respondendo: '+(j.planilha||'ok'))}
- catch(e){poe(m,'e','Sem resposta ('+(e.message||e)+'). Confira o endereço, a chave e se o app foi implantado para “Qualquer pessoa”.')}};
+// ------------------------------------------------ ligação com a planilha (quando não vem nos dados)
+function abrirCfg(volta){const l=ls.get('tc_alertas_cfg',{});[['cUrl',l.url],['cChave',l.chave]].forEach(([i,v])=>{$(i).defaultValue=v||'';$(i).value=v||''});$('eCfg').textContent=$('cInfo').textContent='';abre($('dCfg'),volta)}
+$('fCfg').onsubmit=e=>{e.preventDefault();const u=$('cUrl').value.trim(),k=$('cChave').value.trim();if(u&&!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)){$('cInfo').textContent='';$('eCfg').textContent='O endereço deve ser https://script.google.com/macros/s/…/exec';$('cUrl').focus();return}
+ ls.set('tc_alertas_cfg',{url:u,chave:k});$('dCfg').close();if(DADOS)render();conferePlanilha();Telas.avisar('Planilha salva neste aparelho')};
+$('cTeste').onclick=async()=>{const u=$('cUrl').value.trim()||cfg().url,k=$('cChave').value.trim()||cfg().chave;$('eCfg').textContent='';$('cInfo').textContent='Testando…';
+ try{const j=await gs({acao:'ping'},u,k);$('cInfo').textContent='Planilha respondendo: '+(j.planilha||'ok')}
+ catch(e){$('cInfo').textContent='';$('eCfg').textContent='Sem resposta ('+(e.message||e)+'). Confira o endereço, a chave e se o app foi implantado para “Qualquer pessoa”.'}};
 
 // ------------------------------------------------ planilha do turno (.xlsx)
 function turnos(){const a=new Date(),h=a.getHours(),d0=new Date(a);d0.setHours(0,0,0,0);const H=3600e3,D=24*H;
@@ -521,28 +411,32 @@ function turnos(){const a=new Date(),h=a.getHours(),d0=new Date(a);d0.setHours(0
  const ant=[t[0]-12*H,t[0],t[2].includes('dia')?'Turno da noite anterior (16h às 04h)':'Turno do dia (04h às 16h)'];
  return [['atual','Turno atual: '+t[2],t[0],t[1]],['ant',ant[2],ant[0],ant[1]],['hoje','Hoje (00h às 24h)',d0.getTime(),d0.getTime()+D],['cust','Outro período',null,null]]}
 const iso=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`};
-$('bPlan').onclick=()=>{const T=turnos();$('pPer').innerHTML=T.map((t,i)=>`<label class="q-al-op q-al-op--g"><input type="radio" class="q-caixa" name="pPer" value="${t[0]}"${i===0?' checked':''}><span>${esc(t[1])}${t[2]!=null?`<span class="q-peq"><br>${dh(t[2])} a ${dh(t[3])}</span>`:''}</span></label>`).join('');
- $('pDe').value=iso(T[0][2]);$('pAte').value=iso(Math.min(T[0][3],Date.now()));$('pCust').hidden=true;poe($('pMsg'),'','');
- document.querySelectorAll('input[name=pPer]').forEach(r=>r.onchange=()=>{$('pCust').hidden=r.value!=='cust'||!r.checked});$('dPlan').showModal()};
+function abrirPlan(volta){const T=turnos(),h=t=>hhmm(t[2])+' às '+hhmm(t[3]),nome={atual:'Turno de agora, '+h(T[0]),ant:'Turno anterior, '+h(T[1]),hoje:'Hoje',cust:'Outro período'};
+ $('pPer').innerHTML=T.map((t,i)=>`<label class="opcao"><input type="radio" name="pPer" value="${t[0]}"${i===0?' checked':''}>${esc(nome[t[0]])}</label>`).join('');
+ [['pDe',T[0][2]],['pAte',Math.min(T[0][3],Date.now())]].forEach(([i,v])=>{$(i).defaultValue=iso(v);$(i).value=iso(v)});$('pCust').hidden=true;$('eDatas').textContent=$('pInfo').textContent='';abre($('dPlan'),volta)}
+$('fPlan').onchange=()=>{$('eDatas').textContent=$('pInfo').textContent='';$('pCust').hidden=escolhido('pPer')!=='cust'};
 // o app da planilha devolve as linhas de todas as cidades: o login limitado fica só com as dele
 const minhasLinhas=L=>{const g=TC.acesso();if(!g)return [];if(g.m||g.adm)return L;const nomes=Object.keys(CID).reduce((a,c)=>(a[CID[c]]=c,a),{});return L.filter(l=>TC.pode(g,nomes[l.cid]||'_outras'))};
-$('pCanc').onclick=()=>$('dPlan').close();
-$('pOk').onclick=async()=>{const m=$('pMsg'),v=(document.querySelector('input[name=pPer]:checked')||{}).value,t=turnos().find(x=>x[0]===v);let de,ate,nome;
+$('fPlan').onsubmit=async ev=>{ev.preventDefault();const v=escolhido('pPer'),t=turnos().find(x=>x[0]===v),jan=$('dPlan');let de,ate,nome;
  if(v==='cust'){de=new Date($('pDe').value).getTime();ate=new Date($('pAte').value).getTime();nome='periodo'}else{de=t[2];ate=t[3];nome=v==='hoje'?'dia':'turno'}
- if(!(de<ate)){poe(m,'e','Confira o período.');return}
- poe(m,'',TRATA?'Buscando as tratativas…':'Gerando a planilha…');$('pOk').disabled=true;
+ $('pInfo').textContent='';const erro=!(de<ate)?(isNaN(de)||isNaN(ate)?'Preencha as duas datas.':'A data "De" precisa vir antes da data "Até".'):'';$('eDatas').textContent=erro;
+ if(erro){$(isNaN(ate)&&!isNaN(de)?'pAte':'pDe').focus();return}
+ $('pInfo').textContent=TRATA?'Buscando as tratativas…':'Gerando a planilha…';$('pOk').disabled=true;
  let linhas=[],semPlan=false;const c=cfg();
  if(c.url&&c.chave){try{linhas=minhasLinhas((await gs({acao:'linhas',de,ate})).linhas||[])}catch(e){semPlan=true}}else semPlan=true;
+ let nota='',ruim='';   // o que a pessoa precisa saber sobre o arquivo que baixou
  try{const blob=planilha(de,ate,linhas,semPlan),a=document.createElement('a');a.href=URL.createObjectURL(blob);const d=new Date(de);a.download=`alertas-${nome}-${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}-${p2(d.getHours())}h.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
-  poe(m,!TRATA?'':semPlan?'e':'o',!TRATA?'Planilha gerada. '+SEMT:semPlan?'Planilha gerada SEM as tratativas: a planilha Google não respondeu. Gere de novo quando ela voltar.':'Planilha gerada.'+(Date.now()-de>((DADOS&&DADOS.horas)||30)*3600e3+600e3?' Os alertas sem tratativa só aparecem para as últimas 30 horas.':''));
-  if(faltam())poe(m,'e',m.textContent+' Pode faltar alerta de '+faltam()+': não deu para atualizar agora.')}
- catch(e){poe(m,'e','Erro ao gerar a planilha: '+(e.message||e))}
- $('pOk').disabled=false};
+  if(!TRATA)nota=SEMT;else if(semPlan)ruim='Planilha gerada sem as tratativas: '+(c.url&&c.chave?'a planilha Google não respondeu. Gere de novo quando ela voltar.':'falta ligar a planilha Google.');
+  else if(Date.now()-de>((DADOS&&DADOS.horas)||30)*3600e3+600e3)nota='Os alertas sem tratativa só aparecem para as últimas 30 horas.';
+  if(faltam())ruim+=(ruim?' ':'')+'Pode faltar alerta de '+faltam()+': não deu para atualizar agora.'}
+ catch(e){ruim='Não foi possível gerar a planilha. Tente de novo.'}
+ $('pOk').disabled=false;$('eDatas').textContent=ruim;$('pInfo').textContent=nota&&'Planilha gerada. '+nota;
+ if(!ruim&&!nota){if(jan.open)jan.close();Telas.avisar('Planilha gerada.')}else if(!jan.open)Telas.avisar(ruim||'Planilha gerada. '+nota)};
 function planilha(de,ate,linhas,semPlan){
  const CAB=['Situação','Início do alerta','Fim do alerta','Cidade','Veículo','Placa','Tipo de alerta','Criticidade','Qtd. alertas','Detalhe','Local do alerta','Mapa','Tratado em','Esperou (min)','Quem tratou','Ação tomada','Procedente','Observação','Detalhe na INLOG','IDs na INLOG'];
  const R=[],vistos=new Set(),D=ms=>ms?{d:+ms}:'';   // D: data de verdade no Excel (ordena e filtra)
  const M=(la,lo)=>la!=null&&lo!=null&&isFinite(la)&&isFinite(lo)?{f:`HYPERLINK("${mapa(+la,+lo)}","ver no mapa")`,v:'ver no mapa'}:'';   // link para o local
- linhas.forEach(l=>{(String(l.ids||'').split(/[,; ]+/)).forEach(i=>i&&vistos.add(+i));R.push({ord:l.ini,row:['Tratado',D(l.ini),D(l.fim||l.ini),l.cid,l.veic,l.placa,l.tipo,l.crit,+l.qtd||1,l.det,l.local||'',M(l.lat,l.lon),D(l.em),+l.aguardou||0,l.quem,l.acao,l.proc,l.obs,l.bruto,String(l.ids||'')]})});
+ linhas.forEach(l=>{(String(l.ids||'').split(/[,; ]+/)).forEach(i=>i&&vistos.add(+i));R.push({ord:l.ini,row:['Tratado',D(l.ini),D(l.fim||l.ini),l.cid,l.veic,l.placa,l.tipo,l.crit,+l.qtd||1,l.det,l.local||'',M(l.lat,l.lon),D(l.em),+l.aguardou||0,quemPosto(l.quem,l.em),l.acao,l.proc,l.obs,l.bruto,String(l.ids||'')]})});
  // os que ficaram sem tratativa no período (mesmo agrupamento do painel)
  const ocs=ocorrencias().filter(o=>o.ini>=de&&o.ini<ate&&!o.ids.some(i=>vistos.has(i)));
  ocs.forEach(o=>R.push({ord:o.ini,row:['Sem tratativa',D(o.ini),D(o.fim),CID[o.cid]||'Outras operações',o.ident,o.placa,o.tipo,o.crit?'Crítico':'Normal',o.n,o.det,o.local||'',M(o.lat,o.lon),'',Math.round((Math.min(Date.now(),ate)-o.ini)/60000),'','','','',o.bruto,o.ids.join(',')]}));
@@ -593,16 +487,18 @@ async function abrir(){const g=TC.acesso();
  return Object.assign({},u,{_AL:cs.flatMap((c,i)=>{if(R[i])return decodifica(R[i]);const d=vale(c)&&BONS.get(c);return d?decodifica(d).filter(a=>a.ms>=Date.now()-(d.horas||30)*3600e3):[]}).sort((a,b)=>a.ms-b.ms),_FALTA:cs.filter((c,i)=>!R[i]&&vale(c)).map(c=>CID[c]||'Outras operações')})}
 function senha(){return TC.acesso()}
 function esquecer(){TC.sair()}
-const tela=t=>{$('lock').hidden=t!=='lock';$('app').hidden=t!=='app';$('semAl').hidden=t!=='semAl';$('barra').hidden=t==='lock';$('topo').classList.toggle('q-topo--ent',t==='lock')};   // sem acesso, a barra de páginas some
+const tela=t=>{$('lock').hidden=t!=='lock';$('alertas').hidden=t!=='app';$('semAl').hidden=t!=='semAl';$('barra').hidden=t==='lock';$('topo').classList.toggle('q-topo--ent',t==='lock')};   // sem acesso, a barra de páginas some
+// sem nenhum dado para mostrar: ficam só o cabeçalho e o recado
+function semDados(){tela('app');cab();$('alertas').setAttribute('data-sem','');poe($('vazio'),'<h2>Os alertas não estão disponíveis agora</h2><p>Volte em alguns minutos.</p><p><button type="button" class="botao-texto" data-denovo>Tentar de novo</button></p>')}
 async function carregar(){const pw=senha();$('sair').hidden=!pw;if(!pw){if(DADOS){location.reload();return}tela('lock');$('sub').textContent='Acesso restrito';return}
- if(!VE){tela('semAl');$('sub').textContent='';return}
- try{DADOS=await abrir();AL=DADOS._AL||decodifica(DADOS);tela('app');$('app').removeAttribute('data-sem');cab();render();if(!ULT_PLAN&&PLAN_OK!==false)conferePlanilha()}
+ $('sub').textContent='';if(!VE){tela('semAl');return}
+ if(!DADOS){tela('app');cab()}
+ try{DADOS=await abrir();AL=DADOS._AL||decodifica(DADOS);tela('app');$('alertas').removeAttribute('data-sem');render();if(!ULT_PLAN&&PLAN_OK!==false)conferePlanilha()}
  catch(e){if(e&&e.name==='OperationError'){const r=await TC.revalidar();   // só sai daqui quem não tem mais acesso; com o login valendo, ou sem resposta do serviço, a pessoa continua dentro
    if(r==='inativo'){location.reload();return}
-   if(r==='geral'){esquecer();$('sair').hidden=true;tela('lock');$('err').className='q-erro';$('err').textContent='Usuário ou senha incorretos.';erroEnt();return}
-   tela('app');$('app').toggleAttribute('data-sem',!DADOS);$('sub').textContent='Dados indisponíveis no momento.';if(!DADOS)$('lista').innerHTML='<div class="q-vazio">Dados indisponíveis no momento.</div>';return}
-  if(DADOS){DADOS._FALTA=['todas as cidades'];tela('app');cab();avisos();return}   // falha de rede: a fila que já estava na tela continua
-  tela('app');$('app').toggleAttribute('data-sem',!DADOS);$('sub').textContent='Os alertas ainda não estão disponíveis. Volte em alguns minutos.';$('lista').innerHTML='<div class="q-vazio">Os alertas ainda não foram publicados pela coleta.</div>'}}
+   if(r==='geral'){esquecer();$('sair').hidden=true;tela('lock');$('err').className='q-erro';$('err').textContent='Usuário ou senha incorretos.';erroEnt();return}}
+  if(DADOS){DADOS._FALTA=[TODAS];tela('app');render();return}   // falha de rede: a lista que já estava na tela continua
+  semDados()}}
 $('go').onclick=async()=>{const i=$('pw'),v=i.value,er=$('err');if(!v)return;er.className='q-sub';er.textContent='Entrando…';try{await TC.entrar($('usr').value,v,$('lembra').checked);i.value='';location.reload()}catch(e){er.className='q-erro';er.textContent=e.message||'Usuário ou senha incorretos.';erroEnt()}};
 const erroEnt=()=>{const p=$('pw');p.setAttribute('aria-invalid','true');try{p.focus()}catch(e){}};   // erro na entrada: o foco volta ao campo da senha, que fica marcado até a pessoa digitar de novo
 $('pw').oninput=e=>e.target.removeAttribute('aria-invalid');$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};$('usr').onkeydown=e=>{if(e.key==='Enter')$('pw').focus()};
@@ -610,17 +506,18 @@ $('sair').onclick=()=>{esquecer();location.reload()};
 const temaEscuro=()=>{const r=document.documentElement;return r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
 const temaRot=()=>{document.querySelector('#tema .q-topo-rot').textContent=temaEscuro()?'Tema claro':'Tema escuro'};
 $('tema').onclick=()=>{const r=document.documentElement,esc0=temaEscuro();r.dataset.theme=esc0?'light':'dark';try{localStorage.setItem('tc_tema',r.dataset.theme)}catch(e){}temaRot()};temaRot();
-const aberto=()=>$('dTrat').open||$('dPlan').open||$('dCfg').open||GRAV;
+const aberto=()=>GRAV||!!aberta();
+// a página não se recarrega sozinha por cima de janela aberta, de texto digitado nem de alertas marcados
+const ocupado=()=>aberto()||SEL.size>0||['fBusca','usr','pw'].some(i=>$(i).value);
 setInterval(()=>{if(!aberto()&&!document.hidden&&(DADOS||(senha()&&VE)))carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
 setInterval(()=>{if(!document.hidden&&DADOS)conferePlanilha()},45000);            // tratativas feitas em outros aparelhos
-setInterval(cab,30000);
-const VERSAO='2026-12-26.3';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
-setInterval(async()=>{if(aberto())return;
- try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO&&!aberto())location.reload()}catch(e){}},600000);
+const VERSAO='2026-12-28.1';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
+setInterval(async()=>{if(ocupado())return;
+ try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO&&!ocupado())location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
-if(senha()){$('rotB').hidden=$('cidB').hidden=!TC.podeFuncao('painel');$('histB').hidden=!TC.podeFuncao('hist');if(!TRATA){['app','dTrat'].forEach(i=>$(i).setAttribute('data-ler',''));$('bCfg').hidden=true;$('pTxt').hidden=true}}
+if(senha()){$('rotB').hidden=$('cidB').hidden=!TC.podeFuncao('painel');$('histB').hidden=!TC.podeFuncao('hist');$('cfgB').hidden=!(TC.acesso().sb&&TC.podeFuncao('adm'));$('alertas').toggleAttribute('data-ler',!TRATA);$('tCampos').hidden=!TRATA}
 async function inicia(){let msg='';
- if(!senha()){const r=await TC.revalidar();if(r==='ok'){location.reload();return}
+ if(!senha()){$('sub').textContent='Conferindo o acesso…';const r=await TC.revalidar();if(r==='ok'){location.reload();return}
   msg=r==='offline'?'Serviço de login fora do ar. Tente de novo em alguns minutos.':TC.aviso()||''}
  carregar();if(msg)$('err').textContent=msg}
 inicia();

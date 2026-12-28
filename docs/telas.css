@@ -1,0 +1,851 @@
+/* Peças comuns das telas novas. Vem DEPOIS de base.css e de rotas.css, nesta ordem, em index.html, alertas.html e consulta.html.
+   rotas.css já traz as cores, o cabeçalho (.cab, .sub, .data), .filtros, .contagem, .botao-texto, .barra, .pulso e a lista de rotas; aqui está só o que falta.
+   Tudo preso a .q-bo com :where(), sem somar força, para nada alcançar o relatório nem as outras partes da página. O que mudaria a tela Rotas leva :not(#rotas).
+
+   Raiz de tela:  <section class="q-bo" id="..."> dentro de .q-main. É a folha branca; no celular encosta nas bordas e o topo rola junto.
+     .q-bo--solta   com .q-bo, dentro de um painel: todas as peças, sem folha (sem margem, borda nem fundo)
+     .q-bo--cheia   com .q-bo: no celular a folha vai até a barra de baixo, mesmo com pouco conteúdo
+     .q-bo-cores    só as variáveis de cor, sem peça nenhuma e sem folha (o painel da rota, o recado)
+     --sangra       quanto as listas e os avisos passam da margem do texto (0 em .q-bo--solta)
+   Tabelas:  sem classe = a lista de rotas de sete colunas (cabeçalho e linhas de telas.js; no celular vira a grade dela).
+             table.simples = até três colunas curtas, continua tabela no celular.
+             table.empilha = no celular cada linha vira um bloco: <th scope="row"> é o título e cada <td data-rotulo="Coluna"> mostra rótulo e valor.
+             Nas duas últimas não use as classes c-rota, c-sit, c-col...: são da lista de rotas. Coluna de número: .dir; texto que quebra: .quebra; sem total no pé: .sem-pe.
+   CSS de uma tela só: no bloco dela, no fim do arquivo, com o seletor preso à raiz dela. */
+
+/* ---------- 1. Raiz: cores soltas, folha solta, topo no celular ---------- */
+/* As mesmas listas de rotas.css (um teste confere que são iguais). */
+.q-bo-cores{--papel:#EFEEEA;--folha:#FFFFFF;--grupo:#F6F5F2;--passa:#F1F0EC;--tinta:#191B1A;--tinta-2:#4A4E4D;--tinta-3:#5F6361;--fio:#E3E1DB;--fio-forte:#C4C1B9;--fio-campo:#8C8A83;--marca:#76B82A;--verde:#2C6E1E;--vermelho:#B42318;--ambar:#8A5700;--r-exec:#2F6FB7;--r-agua:#E07B00;--ambar-fundo:#FBF4E1;--trilho:#E2E0DA;--cheio:#2A2D2C;--feito:#7C807D;--b-verm:#C9362B;--b-amar:#E8B100;--b-verd:#3C9A3A;--foco:#191B1A;--selecao:#DCEBCB;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23191B1A' stroke-width='1.5'/%3E%3C/svg%3E")}
+:root[data-theme=dark] .q-bo-cores{--papel:#111312;--folha:#1A1D1C;--grupo:#222625;--passa:#272B2A;--tinta:#EDECE7;--tinta-2:#C2C4BF;--tinta-3:#9DA19C;--fio:#2E3231;--fio-forte:#4A4F4D;--fio-campo:#6F7573;--marca:#7FBF3A;--verde:#93D172;--vermelho:#FF9282;--ambar:#E9B654;--r-exec:#6EA8E6;--r-agua:#F0A040;--ambar-fundo:#2A2415;--trilho:#363A39;--cheio:#CFCEC8;--feito:#8A8E8B;--b-verm:#E5574B;--b-amar:#F0C02E;--b-verd:#5CBA52;--foco:#EDECE7;--selecao:#35502A;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23EDECE7' stroke-width='1.5'/%3E%3C/svg%3E")}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .q-bo-cores{--papel:#111312;--folha:#1A1D1C;--grupo:#222625;--passa:#272B2A;--tinta:#EDECE7;--tinta-2:#C2C4BF;--tinta-3:#9DA19C;--fio:#2E3231;--fio-forte:#4A4F4D;--fio-campo:#6F7573;--marca:#7FBF3A;--verde:#93D172;--vermelho:#FF9282;--ambar:#E9B654;--r-exec:#6EA8E6;--r-agua:#F0A040;--ambar-fundo:#2A2415;--trilho:#363A39;--cheio:#CFCEC8;--feito:#8A8E8B;--b-verm:#E5574B;--b-amar:#F0C02E;--b-verd:#5CBA52;--foco:#EDECE7;--selecao:#35502A;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23EDECE7' stroke-width='1.5'/%3E%3C/svg%3E")}}
+@media(max-width:759.98px){.q-bo-cores{--grupo:#EFEDE8;--trilho:#D8D5CD}}
+.q-bo,.q-bo-cores{--verm-fundo:#FBECE9}
+:root[data-theme=dark] :is(.q-bo,.q-bo-cores){--verm-fundo:#301C19}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.q-bo,.q-bo-cores){--verm-fundo:#301C19}}
+.q-bo{--sangra:12px}
+.q-bo.q-bo--solta{--sangra:0px;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:none}
+@media(max-width:1279.98px){.q-bo{--sangra:8px}}
+@media(max-width:759.98px){.q-bo{--sangra:16px}}
+@media(max-width:339px){.q-bo{--sangra:12px}}
+/* Com uma destas telas aberta, o topo do celular rola junto com a página, como na tela Rotas: quem fica preso é o cabeçalho da lista. */
+@media(max-width:1099.98px){html:has(.q-main>.q-bo:not([hidden])) .q-topo{position:relative}html:has(.q-main>.q-bo:not([hidden])){scroll-padding-top:80px}}
+
+/* ---------- 2. Base ---------- */
+:where(.q-bo) h1{overflow-wrap:anywhere}
+:where(.q-bo) h1:focus,:where(.q-bo) h2:focus{outline:0}   /* recebem o foco pelo script, para o leitor de tela anunciar a troca */
+:where(.q-bo) h2{margin:0;font-size:1rem;line-height:1.5rem;font-weight:700}
+:where(.q-bo) h3{margin:0;font-size:0.875rem;line-height:1.25rem;font-weight:700}
+:where(.q-bo) textarea{font:inherit;color:inherit}
+:where(.q-bo) .so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:where(.q-bo) .so-cel{display:none}
+:where(.q-bo) .notas{margin:16px 0 0;color:var(--tinta-3);font-size:0.8125rem;line-height:1.25rem;max-width:86ch}
+
+/* Trilha: no computador mostra o caminho; no celular vira só o "voltar" para a tela de cima. */
+:where(.q-bo) .trilha{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin:0 0 8px;padding:0;list-style:none;font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-2)}
+:where(.q-bo) .trilha li{display:flex;align-items:center;gap:8px;min-width:0}
+:where(.q-bo) .trilha li+li::before{content:"/";color:var(--fio-forte)}
+:where(.q-bo) .trilha a,:where(.q-bo) .voltar{color:var(--tinta-2);text-decoration:none;border-radius:2px}
+:where(.q-bo) .trilha a:hover,:where(.q-bo) .voltar:hover{color:var(--tinta);text-decoration:underline;text-underline-offset:3px}
+:where(.q-bo) .trilha [aria-current]{color:var(--tinta)}
+:where(.q-bo) .voltar{display:inline-flex;align-items:center;gap:7px;padding:0;border:0;background:none;font-size:0.8125rem;line-height:1.25rem;cursor:pointer}
+:where(.q-bo) .voltar::before{content:"";flex:none;width:7px;height:7px;margin-left:2px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+
+/* Seção: título h2 e, se precisar, um complemento à direita, que desce quando não cabe. */
+:where(.q-bo) .secao{margin-top:28px}
+:where(.q-bo) .secao-cab{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 16px}
+:where(.q-bo) .secao-cab>*{min-width:0}
+:where(.q-bo) .colunas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 40px;align-items:start}
+
+/* O que abre e fecha: <details class="secao"><summary class="secao-cab"> ou, dentro de .lista, <details><summary class="item">. */
+:where(.q-bo) summary:is(.item,.secao-cab){position:relative;list-style:none;cursor:pointer;padding-right:calc(var(--sangra) + 26px)}
+:where(.q-bo) summary:is(.item,.secao-cab)::-webkit-details-marker{display:none}
+:where(.q-bo) summary.secao-cab{min-height:40px;align-content:center;border-bottom:1px solid var(--fio)}
+:where(.q-bo) summary:is(.item,.secao-cab)::after{content:"";position:absolute;right:calc(var(--sangra) + 4px);top:50%;width:7px;height:7px;margin-top:-6px;border-right:1.5px solid var(--tinta-3);border-bottom:1.5px solid var(--tinta-3);transform:rotate(45deg)}
+:where(.q-bo) details[open]>summary:is(.item,.secao-cab)::after{margin-top:-2px;transform:rotate(225deg)}
+:where(.q-bo) summary.secao-cab{padding-right:26px}
+:where(.q-bo) summary.secao-cab::after{right:4px}
+
+/* ---------- 3. Botões e campos ---------- */
+/* O cheio é a ação principal da tela (um por tela); o claro é o secundário. */
+:where(.q-bo) .botao{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 16px;border:1px solid var(--tinta);border-radius:4px;background:var(--tinta);color:var(--folha);font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background-color .15s,border-color .15s}
+:where(.q-bo) .botao:hover{background:var(--tinta-2);border-color:var(--tinta-2)}
+:where(.q-bo) .botao.claro{background:var(--folha);color:var(--tinta);border-color:var(--fio-campo)}
+:where(.q-bo) .botao.claro:hover{background:var(--grupo);border-color:var(--tinta-3)}
+:where(.q-bo) .botao:is([disabled],[aria-disabled="true"]),:where(.q-bo) .botao.claro:is([disabled],[aria-disabled="true"]){background:var(--grupo);border-color:var(--fio);color:var(--tinta-3);cursor:default}
+/* Rótulo em cima, campo embaixo, dica ou erro depois. Campo com erro leva aria-invalid="true". Caixa de marcar usa .marca-caixa. */
+:where(.q-bo) .form{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px;margin-top:14px}
+:where(.q-bo) .form>.botao{margin-top:24px}
+:where(.q-bo) .form>:is(.dica,.erro){flex:1 1 100%}
+:where(.q-bo) .campo{display:flex;flex-direction:column;gap:4px;flex:1 1 220px;min-width:0;max-width:440px}
+:where(.q-bo) .campo :is(label,.rotulo){font-size:0.8125rem;line-height:1.25rem;font-weight:600;color:var(--tinta-2)}
+:where(.q-bo) .campo :is(input,select,textarea){width:100%;height:34px;min-width:0;margin:0;padding:0 10px;border:1px solid var(--fio-campo);border-radius:4px;background-color:var(--folha);transition:border-color .15s}
+:where(.q-bo) .campo select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:pointer;background-image:var(--seta);background-repeat:no-repeat;background-position:right 11px center}
+:where(.q-bo) .campo textarea{height:auto;min-height:84px;padding:8px 10px;resize:vertical}
+:where(.q-bo) .campo ::placeholder{color:var(--tinta-3);opacity:1}
+:where(.q-bo) .campo :is(input,select,textarea):hover{border-color:var(--tinta-3)}
+:where(.q-bo) .campo :is(input,select,textarea):disabled{background-color:var(--grupo);border-color:var(--fio);cursor:default;opacity:1}
+:where(.q-bo) .campo :is(input,select,textarea)[aria-invalid="true"]{border-color:var(--vermelho)}
+:where(.q-bo) .dica,:where(.q-bo) .erro{margin:0;font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-3)}
+:where(.q-bo) .erro{color:var(--vermelho);font-weight:600}
+:where(.q-bo) .erro:empty{display:none}
+
+/* ---------- 4. Avisos ---------- */
+/* Faixa âmbar de "sem dados novos" ou de falha, com a hora do dado escrita. Dentro de tabela é tr.aviso (rotas.css). */
+:where(.q-bo) .aviso:not(tr){margin:12px 0 0;padding:8px 12px;border-radius:2px;background:var(--ambar-fundo);color:var(--ambar);font-size:0.8125rem;line-height:1.25rem}
+:where(.q-bo) .aviso:not(tr) b{font-weight:600}
+:where(.q-bo) .aviso .botao-texto{color:inherit}
+/* Vazio: diz o que foi pedido, por que não há nada e o que fazer. Dentro de tabela é tr.vazio. */
+:where(.q-bo) .vazio:not(tr){padding:36px 0 40px}
+:where(.q-bo) .vazio .botao{margin-top:8px}
+/* Recado passageiro: Telas.avisar cria a caixa, fora da folha. */
+.recado.q-bo-cores{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:95;width:max-content;max-width:calc(100vw - 32px);padding:9px 14px;border-radius:4px;background:var(--tinta);color:var(--folha);font:400 0.8125rem/1.25rem var(--fr);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s,visibility .18s}
+.recado.q-bo-cores.visivel{opacity:1;visibility:visible}
+
+/* ---------- 5. Números e listas ---------- */
+/* Fatos: poucos números com rótulo, em tamanho de texto. <dl><div><dt>rótulo</dt><dd>valor</dd></div></dl> */
+:where(.q-bo) .fatos{display:flex;flex-wrap:wrap;gap:10px 36px;margin:14px 0 0;padding:0}
+:where(.q-bo) .fatos>div{min-width:0}
+:where(.q-bo) .fatos dt{font-size:0.8125rem;line-height:1.125rem;color:var(--tinta-3)}
+:where(.q-bo) .fatos dd{margin:0;font-size:0.9375rem;line-height:1.375rem;font-weight:600;overflow-wrap:anywhere}
+:where(.q-bo) .fatos dd small{font-size:0.8125rem;font-weight:400;color:var(--tinta-2)}
+/* Ficha: a mesma <dl>, com o rótulo à esquerda e o valor à direita. Valor comprido desce. */
+:where(.q-bo) .ficha{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:0 48px;margin:8px 0 0;padding:0;border-top:1px solid var(--tinta)}
+:where(.q-bo) .ficha>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 16px;min-height:36px;padding:7px 0;border-bottom:1px solid var(--fio);min-width:0}
+:where(.q-bo) .ficha dt{color:var(--tinta-2)}
+:where(.q-bo) .ficha dd{margin:0 0 0 auto;min-width:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+/* Lista de linhas tocáveis. .item é link, botão, summary ou só um bloco; dentro: .item-txt (.item-nome e .item-sub) e .item-lado. O que não cabe desce. */
+:where(.q-bo) .lista{list-style:none;margin:8px calc(var(--sangra)*-1) 0;padding:0;border-top:1px solid var(--tinta);border-bottom:1px solid var(--fio-forte)}
+:where(.q-bo) .lista>li{border-bottom:1px solid var(--fio)}
+:where(.q-bo) .lista>li:last-child{border-bottom:0}
+:where(.q-bo) .item{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px;min-height:48px;padding:8px var(--sangra);color:inherit;text-decoration:none}
+:where(.q-bo) button.item{width:100%;margin:0;border:0;background:none;text-align:left;cursor:pointer}
+:where(.q-bo) :is(a,button).item{padding-right:calc(var(--sangra) + 26px);transition:background-color .15s}
+:where(.q-bo) :is(a,button).item::after{content:"";position:absolute;right:calc(var(--sangra) + 4px);top:50%;width:7px;height:7px;margin-top:-4px;border-right:1.5px solid var(--tinta-3);border-top:1.5px solid var(--tinta-3);transform:rotate(45deg)}
+:where(.q-bo) :is(a,button,summary).item:hover{background:var(--passa)}
+:where(.q-bo) :is(a,button,summary).item:active{background:var(--fio)}
+:where(.q-bo) .item:focus-visible{outline-offset:-2px}
+:where(.q-bo) .item-txt{flex:1 1 260px;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+:where(.q-bo) .item-nome{font-weight:600;min-width:0;overflow-wrap:anywhere}
+:where(.q-bo) .item-sub{font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-2);min-width:0;overflow-wrap:anywhere}
+:where(.q-bo) .item-lado{flex:0 1 auto;margin-left:auto;min-width:0;text-align:right;font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-2);overflow-wrap:anywhere}
+:where(.q-bo) .item-lado.largo{flex:0 1 276px}   /* lado com barra */
+/* Situação em palavra (Telas.sit) e tons. Os tons vêm sempre junto de uma palavra que diz o problema. */
+:where(.q-bo) .sit{white-space:nowrap}
+:where(.q-bo) .sit .hora{color:var(--tinta-3);font-size:0.8125rem}
+:where(.q-bo) .sit.s-finalizada{color:var(--verde)}
+:where(.q-bo) .sit.s-incompleta{color:var(--vermelho)}
+:where(.q-bo) .sit.s-aguardando{color:var(--tinta-3)}
+:where(.q-bo) .obs{font-size:0.8125rem;color:var(--tinta-2)}
+:where(.q-bo) .ruim{color:var(--vermelho)}
+:where(.q-bo) .atencao{color:var(--ambar)}
+:where(.q-bo) .bom{color:var(--verde)}
+:where(.q-bo) :is(.obs,.item-sub,.item-lado):is(.ruim,.atencao){font-weight:600}
+:where(.q-bo) .item-sub.ruim,:where(.q-bo) .item-lado.ruim,:where(.q-bo) .obs.ruim{color:var(--vermelho)}
+:where(.q-bo) .item-sub.atencao,:where(.q-bo) .item-lado.atencao,:where(.q-bo) .obs.atencao{color:var(--ambar)}
+
+/* ---------- 6. Calendário e legenda ---------- */
+/* Uma casa por dia, com o dia e a porcentagem. .dia recebe n-meta, n-atencao ou n-ruim (Telas.faixa), .sem (sem dado, nunca zero) e .hoje. */
+:where(.q-bo) .calendario{max-width:560px;margin-top:8px}
+:where(.q-bo) :is(.cal-sem,.cal-grade){display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:0;padding:0;list-style:none}
+:where(.q-bo) .cal-sem{padding:0 1px 6px;margin-bottom:-1px;position:relative;border-bottom:1px solid var(--tinta);font-size:0.8125rem;line-height:1.125rem;color:var(--tinta-3)}
+:where(.q-bo) .cal-sem>*{padding:0 6px}
+:where(.q-bo) .cal-grade{gap:1px;padding:1px}
+:where(.q-bo) .dia{min-width:0;min-height:52px;background:var(--folha);box-shadow:0 0 0 1px var(--fio)}
+:where(.q-bo) .dia-c{display:flex;flex-direction:column;justify-content:space-between;height:100%;min-height:52px;padding:4px 6px 5px;color:inherit;text-decoration:none}
+:where(.q-bo) a.dia-c:hover{box-shadow:inset 0 0 0 1px var(--tinta-3)}
+:where(.q-bo) a.dia-c:focus-visible{outline-offset:-2px}
+:where(.q-bo) .dia-n{font-size:0.75rem;line-height:1rem;color:var(--tinta-3)}
+:where(.q-bo) .dia-p{font-size:0.8125rem;line-height:1.125rem;font-weight:600;text-align:right}
+:where(.q-bo) .legenda{display:flex;flex-wrap:wrap;gap:6px 20px;margin:10px 0 0;padding:0;list-style:none;font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-2)}
+:where(.q-bo) .legenda li{display:inline-flex;align-items:center;gap:8px;min-width:0}
+:where(.q-bo) .amostra{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:20px;padding:0 4px;border:1px solid var(--fio);background:var(--folha);font-size:0.75rem;line-height:1;font-weight:600}
+:where(.q-bo) .n-meta .dia-p,:where(.q-bo) .amostra.n-meta{color:var(--verde)}
+:where(.q-bo) :is(.dia,.amostra).n-atencao{background:var(--ambar-fundo)}
+:where(.q-bo) .n-atencao .dia-p,:where(.q-bo) .amostra.n-atencao{color:var(--ambar)}
+:where(.q-bo) :is(.dia,.amostra).n-ruim{background:var(--verm-fundo)}
+:where(.q-bo) .n-ruim .dia-p,:where(.q-bo) .amostra.n-ruim{color:var(--vermelho)}
+:where(.q-bo) :is(.dia,.amostra).sem{background:repeating-linear-gradient(135deg,var(--folha) 0 5px,var(--fio) 5px 6.5px)}
+:where(.q-bo) .dia.hoje{box-shadow:0 0 0 1px var(--fio),inset 0 0 0 2px var(--tinta)}
+:where(.q-bo) .dia.hoje .dia-n{color:var(--tinta);font-weight:700}
+:where(.q-bo) .traco{flex:none;width:22px;height:0;border-top:4px solid var(--b-verd)}
+:where(.q-bo) .traco.falta{border-top:4px dotted var(--b-verm)}
+:where(.q-bo) .traco.rua{border-top:2px solid var(--fio-forte)}
+
+/* ---------- 7. Tabelas comuns ---------- */
+:where(.q-bo) .dir{text-align:right}
+:where(.q-bo) thead .dir button{flex-direction:row-reverse}
+:where(.q-bo) table:is(.simples,.empilha){width:calc(100% + var(--sangra)*2);margin:8px calc(var(--sangra)*-1) 0}
+:where(.q-bo) table:is(.simples,.empilha) thead th{height:34px}
+:where(.q-bo) table:is(.simples,.empilha) tr>:first-child{padding-left:var(--sangra)}
+:where(.q-bo) table:is(.simples,.empilha) tr>:last-child{padding-right:var(--sangra)}
+:where(.q-bo) table:is(.simples,.empilha) :is(tbody th,tfoot th,tfoot td){font-weight:600}
+:where(.q-bo) table:is(.simples,.empilha) tr.grupo td{font-weight:400}
+:where(.q-bo) table:is(.simples,.empilha).sem-pe tbody:last-of-type tr:last-child>*{border-bottom:1px solid var(--fio-forte)}
+:where(.q-bo) table:is(.simples,.empilha) :is(th,td).quebra{white-space:normal;padding-top:7px;padding-bottom:7px;overflow-wrap:anywhere}
+
+/* ---------- 8. Janela: <dialog class="janela"> dentro da raiz .q-bo. No celular ocupa a tela inteira. ---------- */
+:where(.q-bo) .janela{width:520px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);padding:20px 24px 24px;border:1px solid var(--fio-forte);border-radius:4px;background:var(--folha);color:var(--tinta);overflow-y:auto;overscroll-behavior:contain}
+:where(.q-bo) .janela::backdrop{background:var(--tinta,black);opacity:.45}
+:root[data-theme=dark] :where(.q-bo) .janela::backdrop{background:var(--papel,black);opacity:.78}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) :where(.q-bo) .janela::backdrop{background:var(--papel,black);opacity:.78}}
+:where(.q-bo) .jan-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+:where(.q-bo) .jan-cab>*{min-width:0}
+:where(.q-bo) .jan-cab h2{font-size:1.125rem;line-height:1.625rem;overflow-wrap:anywhere}
+:where(.q-bo) .jan-cab .botao-texto{flex:none;line-height:1.625rem}
+:where(.q-bo) .janela .ficha{margin-top:12px;grid-template-columns:minmax(0,1fr)}
+:where(.q-bo) .janela .ficha dd .botao-texto{margin-left:12px}
+:where(.q-bo) .janela fieldset{margin:18px 0 0;padding:0;border:0;min-width:0}
+:where(.q-bo) .janela legend{padding:0;margin-bottom:4px;font-weight:700}
+:where(.q-bo) .janela .campo{margin-top:18px;max-width:none}
+:where(.q-bo) .janela .erro{margin-top:4px}
+:where(.q-bo) .opcao{display:flex;align-items:center;gap:10px;min-height:32px;cursor:pointer}
+:where(.q-bo) :is(.opcao,.simnao) input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--tinta);cursor:pointer}
+:where(.q-bo) .simnao{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+:where(.q-bo) .simnao label{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 14px;border:1px solid var(--fio-campo);border-radius:4px;cursor:pointer}
+:where(.q-bo) .simnao label:hover{border-color:var(--tinta-3)}
+:where(.q-bo) .simnao label:has(:checked){border-color:var(--tinta);font-weight:600}
+:where(.q-bo) .acoes{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
+
+/* ---------- 9. Larguras ---------- */
+@media(max-width:1099.98px){.recado.q-bo-cores{bottom:calc(70px + env(safe-area-inset-bottom,0px))}dialog>.recado.q-bo-cores{bottom:calc(20px + env(safe-area-inset-bottom,0px))}}
+@media(min-width:760px) and (pointer:coarse){   /* tablet: 44 px no que se toca */
+:where(.q-bo) .botao,:where(.q-bo) .campo :is(input,select){height:44px}
+:where(.q-bo) .trilha a,:where(.q-bo) .voltar{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+:where(.q-bo) .opcao,:where(.q-bo) .simnao label{min-height:44px}
+:where(.q-bo) table:is(.simples,.empilha) tr.rota>*{height:44px}
+}
+@media(max-width:759.98px){
+.q-bo.q-bo--solta{margin:0;padding:0}
+.q-bo.q-bo--cheia{min-height:calc(100vh - 114px);min-height:calc(100dvh - 114px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+:where(.q-bo) .so-cel{display:inline}
+:where(.q-bo) :is(p,div,ul).so-cel{display:block}
+:where(.q-bo) .notas{margin-top:14px}
+:where(.q-bo) .trilha{margin:-12px 0 0}
+:where(.q-bo) .trilha li{display:none}
+:where(.q-bo) .trilha li:nth-last-child(2){display:flex}
+:where(.q-bo) .trilha li:nth-last-child(2)::before{content:none}
+:where(.q-bo) .trilha li:nth-last-child(2) a::before{content:"";flex:none;width:7px;height:7px;margin-left:2px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+:where(.q-bo) .trilha a,:where(.q-bo) .voltar{display:inline-flex;align-items:center;gap:7px;min-height:44px;min-width:44px;padding-right:12px;font-size:0.875rem}
+:where(.q-bo) .secao{margin-top:24px}
+:where(.q-bo) summary.secao-cab{min-height:44px}
+/* Filtros sem o botão "Filtros": dois ou três campos lado a lado, se couberem. */
+:where(.q-bo) .filtros.simples{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+:where(.q-bo) .botao{height:44px}
+:where(.q-bo:not(#rotas)) .botao-texto{padding:12px 0;margin:-12px 0}   /* o texto não cresce; a área de toque, sim */
+:where(.q-bo:not(#rotas)) .vazio .botao-texto{margin:-4px 0 -12px}
+:where(.q-bo) .form{gap:10px}
+:where(.q-bo) .form>.botao{flex:1 1 100%;margin-top:2px}
+:where(.q-bo) .form>.campo{flex-basis:100%;max-width:none}
+:where(.q-bo) .campo :is(input,select,textarea){height:44px;font-size:1rem;text-overflow:ellipsis}   /* 16 px: o iPhone não aproxima a página ao tocar no campo */
+:where(.q-bo) .campo textarea{height:auto;min-height:96px}
+:where(.q-bo) .aviso:not(tr){margin-left:calc(var(--sangra)*-1);margin-right:calc(var(--sangra)*-1);padding:8px max(12px,var(--sangra));border-radius:0}
+:where(.q-bo) .vazio:not(tr){padding:28px 0 32px}
+:where(.q-bo) .fatos{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px 16px;margin-top:12px}
+:where(.q-bo) .ficha{gap:0}
+:where(.q-bo) .ficha>div{min-height:40px;padding:9px 0}
+:where(.q-bo) .item{min-height:56px;padding-top:9px;padding-bottom:10px}
+:where(.q-bo) :is(a,button,summary).item:hover{background:none}
+:where(.q-bo) :is(a,button,summary).item:active{background:var(--passa)}
+:where(.q-bo) .item-lado.largo{flex:1 1 100%}
+:where(.q-bo) .calendario{max-width:none}
+:where(.q-bo) .cal-sem>*{padding:0 4px}
+:where(.q-bo) .dia-c{padding:4px 4px 5px}
+
+/* rotas.css transforma toda tabela numa grade de cinco colunas. As duas tabelas comuns voltam atrás aqui. */
+/* a) .simples: continua tabela, com o cabeçalho dela preso enquanto ela passa. */
+:where(.q-bo) table.simples{display:table}
+:where(.q-bo) table.simples colgroup{display:table-column-group}
+:where(.q-bo) table.simples tbody{display:table-row-group}
+:where(.q-bo) table.simples tfoot{display:table-footer-group}
+:where(.q-bo) table.simples thead{display:table-header-group;position:static;border:0}
+:where(.q-bo) table.simples tr{display:table-row}
+:where(.q-bo) table.simples :is(th,td){display:table-cell;padding:0 8px;overflow:hidden}
+:where(.q-bo) table.simples thead th{position:sticky;top:0;height:34px;padding-bottom:7px;overflow:visible;font-size:0.8125rem;line-height:1.125rem;background:var(--folha);border-bottom:1px solid var(--tinta)}
+:where(.q-bo) table.simples tbody tr>*{height:36px;border-bottom:1px solid var(--fio)}
+:where(.q-bo) table.simples tbody:last-of-type tr:last-child>*{border-bottom:0}
+:where(.q-bo) table.simples.sem-pe tbody:last-of-type tr:last-child>*{border-bottom:1px solid var(--fio-forte)}
+:where(.q-bo) table.simples tr.rota>*{height:44px}
+:where(.q-bo) table.simples tr.grupo>*{height:40px;background:var(--grupo);border-top:1px solid var(--fio-forte)}
+:where(.q-bo) table.simples tfoot tr>*{height:44px;border-top:3px double var(--tinta)}
+:where(.q-bo) table.simples tr.aviso td{height:auto;padding:8px var(--sangra);background:var(--ambar-fundo)}
+:where(.q-bo) table.simples tr.vazio td{height:auto;padding:28px var(--sangra) 32px;white-space:normal}
+:where(.q-bo) table.simples .col{display:grid}
+:where(.q-bo) table.simples thead .escala{padding-right:5%}
+:where(.q-bo) table.simples thead .escala::after{left:95%}
+/* b) .empilha: cada linha é um bloco. */
+:where(.q-bo) table.empilha{width:auto;border-top:1px solid var(--tinta)}
+:where(.q-bo) table.empilha thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}   /* o nome de cada coluna já está em cada linha */
+:where(.q-bo) table.empilha tr{display:block;position:relative;padding:9px var(--sangra) 10px;border-bottom:1px solid var(--fio)}
+:where(.q-bo) table.empilha tbody:last-of-type tr:last-child{border-bottom:0}
+:where(.q-bo) table.empilha.sem-pe tbody:last-of-type tr:last-child{border-bottom:1px solid var(--fio-forte)}
+:where(.q-bo) table.empilha.sem-pe tbody:last-of-type tr:last-child>*{border-bottom:0}
+:where(.q-bo) table.empilha tr:is(tr,.rota,.grupo)>:is(th,td){display:flow-root;height:auto;min-height:1.5rem;padding:2px 0;border:0;background:none;line-height:1.25rem;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-align:right}
+:where(.q-bo) table.empilha :is(tbody,tfoot) tr:is(tr,.rota,.grupo)>th{text-align:left;font-size:0.9375rem;font-weight:600}
+:where(.q-bo) table.empilha tr:is(tr,.rota,.grupo)>td:not([data-rotulo]){text-align:left}
+:where(.q-bo) table.empilha td[data-rotulo]::before{content:attr(data-rotulo);float:left;margin-right:16px;color:var(--tinta-2);font-weight:400;font-size:0.8125rem;line-height:1.3125rem}
+:where(.q-bo) table.empilha tr:is(tr,.rota,.grupo)>td:empty{display:none}
+:where(.q-bo) table.empilha td>.col{display:inline-grid;width:58%;min-width:150px;vertical-align:middle}   /* todas as barras com a mesma largura, alinhadas à direita */
+:where(.q-bo) table.empilha tr.grupo{padding-top:8px;padding-bottom:7px;background:var(--grupo);border-top:1px solid var(--fio-forte)}
+:where(.q-bo) table.empilha tbody:first-of-type tr.grupo:first-child{border-top:0}
+:where(.q-bo) table.empilha tr.aviso{padding:8px var(--sangra);background:var(--ambar-fundo)}
+:where(.q-bo) table.empilha tr.vazio{padding:28px var(--sangra) 32px}
+:where(.q-bo) table.empilha tfoot tr{border-top:3px double var(--tinta);border-bottom:0}
+/* nas duas: o título do grupo aparece (na lista de rotas ele fica só para o leitor de tela) */
+:where(.q-bo) table:is(.simples,.empilha) tr.grupo th{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal}
+:where(.q-bo) table:is(.simples,.empilha) thead button{pointer-events:auto}
+
+html:has(.q-bo .janela[open]){overflow:hidden}   /* a janela cobre a tela toda: a lista de trás não rola */
+:where(.q-bo) .janela{width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px));border:0;border-radius:0}
+:where(.q-bo) .opcao,:where(.q-bo) .simnao label{min-height:44px}
+:where(.q-bo) .janela .ficha dd .botao-texto{display:inline-flex;align-items:center;justify-content:flex-end;min-width:44px}
+:where(.q-bo) .acoes .botao{flex:1 1 auto}
+}
+@media(max-width:359px){:where(.q-bo) .dia-p{font-size:0.75rem}}
+@media(max-width:339px){:where(.q-bo) .janela{padding-left:12px;padding-right:12px}}
+@media(prefers-reduced-motion:reduce){.recado.q-bo-cores{transition:none}}
+
+/* ---------- 10. Uma tela por bloco. Cada seletor começa pela raiz da tela; não mexa no bloco das outras. ---------- */
+/* == TELA: cidades (#home) == */
+#home .c-cid{overflow-wrap:anywhere}
+#home col.c-cid{width:19%}
+#home col.c-rot{width:15%}
+#home col.c-col{width:23%}
+#home col.c-meta{width:10%}
+#home col.c-prev{width:13%}
+#home col.c-obs{width:auto}
+#home thead th{font-weight:400}
+@media(min-width:760px){   /* cada cidade é um corpo da tabela: o fio não pode sumir na última linha de cada um */
+#home tr.rota>*{height:40px;border-bottom:1px solid var(--fio)}
+#home table:not(.sem-pe) tbody:last-of-type tr.rota>*{border-bottom:0}
+}
+#home .linha{display:flex;align-items:baseline;gap:8px}
+#home tbody .nome{font-weight:600}
+#home .turno{font-size:0.8125rem;font-weight:400;color:var(--tinta-2)}
+#home .c-rot .n{display:inline-block;min-width:1.5em;margin-right:8px;text-align:right}
+#home .c-rot .exec{font-size:0.8125rem;font-weight:400;color:var(--tinta-2)}
+#home .c-meta{text-align:right}
+#home tfoot td{font-weight:600}
+#home :is(td,th).c-obs{padding-left:28px;text-wrap:balance}
+#home td.c-obs>span{display:block}
+#home td.c-obs.forte{font-weight:600}
+#home .ordem{margin-left:0}
+#home .ordem select{min-width:168px}
+#home:not([hidden])~#cfgL{margin:0}   /* no celular e no tablet, o caminho do administrador para Configurações */
+#home:not([hidden])~#cfgL a{color:var(--ink);font:600 0.875rem/1.25rem var(--fr);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+@media(max-width:1279.98px){
+#home thead th:is(.c-meta,.c-prev){padding-left:0}
+#home :is(td,th).c-obs{padding-left:20px}
+#home td:is(.c-obs,.c-prev){white-space:normal;line-height:1.125rem}
+}
+@media(min-width:760px) and (max-width:999.98px){   /* o turno desce para baixo do nome, e "em execução" fica para a tela da cidade */
+#home col.c-rot{width:7%}
+#home col.c-col{width:29%}
+#home col.c-meta{width:11.5%}
+#home col.c-prev{width:10.5%}
+#home tr.rota>*{height:48px}
+#home tbody .linha{display:block}
+#home tbody .turno{display:block;line-height:1.125rem}
+#home tfoot .nome{white-space:normal;line-height:1.125rem}
+#home .c-rot .exec{display:none}
+}
+@media(min-width:760px) and (pointer:coarse){#home tr.rota>*{height:48px}#home .ordem select{height:44px}}
+/* Celular: cada cidade é um bloco. 1ª linha: nome, turno e quantas na meta. 2ª: barra, % e previsão. 3ª: só quando há o que avisar. */
+@media(max-width:759.98px){
+#home .filtros{display:block}
+#home:not([hidden])~#cfgL{margin-top:14px}
+#home .ordem{display:flex}
+#home .ordem-rotulo{position:static;width:auto;height:auto;overflow:visible;clip-path:none;font-size:0.8125rem}
+#home .ordem select{min-width:0}
+#home .so-pc{display:none}
+#home tr{grid-template-columns:minmax(0,1fr) 40px 50px;column-gap:12px;row-gap:6px;padding-top:11px;padding-bottom:12px}
+#home tr>*{height:auto;padding:0;border:0;white-space:normal}
+#home tbody tr.rota{border-bottom:1px solid var(--fio)}
+#home table:not(.sem-pe) tbody:last-of-type tr.rota{border-bottom:0}
+#home thead tr{padding-top:8px;padding-bottom:7px}
+#home thead .c-cid{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#home :is(.c-rot,.c-meta),#home thead .c-obs{display:none}
+#home thead .c-col{grid-area:1 / 1}
+#home thead .c-prev{grid-area:1 / 3}
+#home thead .escala::after{left:95%}
+#home :is(tbody,tfoot) th{grid-area:1 / 1 / 2 / -1;min-width:0}
+#home .linha{flex-wrap:wrap;gap:0 8px}
+#home .nome{font-size:0.9375rem;font-weight:700;min-width:0;overflow-wrap:anywhere}
+#home :is(tbody,tfoot) td.c-col .barra{grid-area:2 / 1}
+#home :is(tbody,tfoot) td.c-col .num{grid-area:2 / 2}
+#home tbody td.c-prev{display:block;grid-area:2 / 3}
+#home tbody td.c-obs{display:block;grid-area:3 / 1 / 4 / -1;padding:0}
+#home tr.seca td.c-obs{grid-row:2}
+#home tbody td:is(.c-obs,.c-prev):empty,#home tbody td.c-obs.so-pc{display:none}
+#home tr.seca td.c-col{display:none}
+#home tfoot td.c-col::before{content:none}
+}
+@media(max-width:339px){#home tr{column-gap:8px}}
+/* == FIM: cidades == */
+
+/* == TELA: cidade (#app) == */
+#app #cidVolta:empty,#app .data>span:empty{display:none}
+#app .colunas{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+#app .colunas.uma{max-width:600px}
+#app .item-txt{display:block;flex:1 1 220px}
+#app .item-txt>span{display:block}
+#app #cidTurnos .item-txt{flex-basis:270px}
+#app #cidTurnos .item-lado.largo{flex:1 1 200px}   /* a barra ocupa a linha inteira quando desce */
+/* Caminhões e viagens: duas linhas cada, texto à esquerda e valor à direita. O que não cabe desce. */
+#app .linhas{list-style:none;margin:0;padding:0;border-top:1px solid var(--fio)}
+#app .linhas>li+li{border-top:1px solid var(--fio)}
+#app .linhas>li:last-child{padding-bottom:4px}
+#app .par{display:block;padding:8px var(--sangra);color:inherit;text-decoration:none}
+#app a.par:hover{background:var(--passa)}
+#app a.par:active{background:var(--fio)}
+#app a.par:focus-visible{outline-offset:-2px}
+#app .par>span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px}
+#app .par>span>span:last-child{margin-left:auto;text-align:right}
+#app .par b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+#app .par>.baixo{font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-2)}
+#app .ligacoes{display:flex;flex-wrap:wrap;gap:8px 28px;margin:24px 0 0}
+#app tr.grupo:has(.num:empty) .media{display:none}   /* nenhuma rota saiu: não há média para mostrar */
+#app tr.grupo:has(.num:empty) .barra{visibility:hidden}
+@media(max-width:1279.98px){#app .filtros select{flex:0 1 220px}}
+@media(max-width:759.98px){
+#app .cab .sub{display:none}   /* o turno já está no campo e na faixa da lista */
+#app tr.grupo{row-gap:0}
+#app .contagem .zero{display:none}   /* no celular só aparece a situação que existe */
+#app .contagem:has(.zero){justify-content:start;column-gap:clamp(12px,5.2vw,28px)}
+#app .contagem:has(.zero) .com-acao{max-width:80px}   /* é o último, com espaço livre à direita: o texto passa da coluna e as colunas ficam parelhas */
+#app tr.grupo:has(.num:empty){height:0;padding:0;border:0;overflow:hidden}
+#app tr.grupo:has(.num:empty)>td{display:none}
+#app .colunas.uma{max-width:none}
+#app .par{padding-top:9px;padding-bottom:10px}
+#app a.par:hover{background:none}
+#app a.par:active{background:var(--passa)}
+#app .ligacoes{gap:4px 28px;margin-top:12px}
+#app .ligacoes .botao-texto{margin:0}
+}
+/* Dois campos lado a lado quando os textos escolhidos cabem inteiros; senão, um embaixo do outro. */
+@media(max-width:413px){
+#app .filtros.dois{display:flex;flex-wrap:wrap}
+#app .filtros.dois select{flex:1 1 auto;width:auto;max-width:100%;field-sizing:content;padding:0 21px 0 9px;background-position:right 9px center}
+}
+@media(min-width:360px) and (max-width:389px){#app .contagem:has(.zero){grid-template-columns:repeat(3,auto);column-gap:18px}}
+@media(min-width:760px) and (pointer:coarse){#app .filtros select{height:44px}}
+/* == FIM: cidade == */
+
+/* == TELA: historico (#hist) == */
+/* Duas colunas no computador: o mês à esquerda, o dia escolhido à direita. Abaixo de 1000 px, uma embaixo da outra. */
+#hist .duas{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:0 48px;align-items:start;margin-top:14px}
+#hist .duas>*{min-width:0}
+#hist .lado .filtros{display:block;margin:0}
+#hist .lado .filtros[hidden]{display:none}
+#hist .lado .filtros select{width:100%}
+#hist #hisVolta:not(:empty){margin-bottom:6px}
+/* Mês com as setas */
+#hist .mes{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;margin:10px -14px 0;text-align:center}
+#hist .mes button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:0;border-radius:4px;background:none;cursor:pointer}
+#hist .mes button:hover{background:var(--grupo)}
+#hist .mes button:active{background:var(--fio)}
+#hist .mes button[aria-disabled="true"]{background:none;color:var(--fio-forte);cursor:default}
+#hist .mes svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#hist .mes-frase{margin:0 0 12px;text-align:center;font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-2);text-wrap:balance}
+#hist .mes-frase p{margin:0}
+#hist .mes-frase .botao{margin-top:10px}
+/* Calendário: o dia, a média e uma barra pequena. Só linhas entre as semanas, sem quadro pintado. */
+#hist .calendario{margin:0;max-width:none}
+#hist .cal-sem{padding:0 0 6px;margin:0;text-align:center}
+#hist .cal-sem>*{padding:0}
+#hist .cal-grade{gap:0;padding:0;border-bottom:1px solid var(--fio)}
+#hist .dia{min-height:0;background:none;box-shadow:none;border-top:1px solid var(--fio)}
+#hist .cal-grade>.dia:nth-child(-n+7){border-top:0}
+#hist .dia-c{align-items:center;justify-content:flex-start;gap:1px;min-height:54px;padding:6px 7px 8px;border-radius:2px;color:var(--tinta-3)}
+#hist .calendario:not(.espera) span.dia-c{min-height:36px}   /* semana inteira sem dado: linha mais baixa, e o dia escolhido sobe */
+#hist a.dia-c{color:var(--tinta)}
+#hist a.dia-c:hover{box-shadow:none;background:var(--passa)}
+#hist .dia-n{font-size:0.875rem;line-height:1.125rem;font-weight:400;color:inherit}
+#hist a.dia-c .dia-n{font-weight:600}
+#hist .dia-p{font-size:0.75rem;line-height:1rem;font-weight:400;text-align:center;color:var(--tinta-2)}
+#hist .dia-p.parcial{margin:0 -6px}
+#hist .dia-p.ruim{color:var(--vermelho);font-weight:600}
+#hist .dia-p.atencao{color:var(--ambar);font-weight:600}
+#hist .dia .barra{align-self:stretch;height:4px;margin-top:3px}
+#hist .dia .barra::after{content:none}   /* o traço da meta fica só na lista, onde há espaço para ler */
+#hist .dia-c[aria-current],#hist a.dia-c[aria-current]:hover{background:var(--selecao);box-shadow:inset 0 0 0 2px var(--tinta)}
+#hist .dia-c[aria-current] .dia-p.ruim{color:var(--tinta)}   /* o vermelho não se lê bem sobre o fundo do dia escolhido */
+/* O dia escolhido */
+#hist .fech h2{scroll-margin-top:12px;overflow-wrap:anywhere}
+#hist .fech .secao-cab .atencao{font-weight:600}
+#hist .media-dia{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:8px 0 0;max-width:420px}
+#hist .media-dia .rot{font-size:0.8125rem;color:var(--tinta-3)}
+#hist .fech .contagem{margin-top:10px}
+#hist .fech .contagem .total{font-weight:600}
+#hist .fech .contagem .peso{padding-bottom:4px}
+#hist .fech .vazio{padding:20px 0 24px}
+/* A lista de rotas numa coluna mais estreita que a da tela Rotas */
+#hist .w-l,#hist .w-m{display:none}
+#hist .w-s{display:inline}
+#hist thead th{height:34px;white-space:nowrap}
+#hist col.c-rota{width:72px}
+#hist col.c-sit{width:108px}
+#hist col.c-col{width:auto}
+#hist col.c-vel{width:68px}
+#hist col.c-prev{width:84px}
+#hist col.c-obs{width:136px}
+#hist col.c-cam{width:92px}
+#hist .c-obs{padding-left:12px}
+#hist .s-aguardando .c-sit{color:var(--vermelho)}
+#hist [data-parcial] .s-aguardando .c-sit{color:var(--tinta-3)}
+/* Abaixo da lista: o que abre só quando a pessoa pede */
+#hist .depois{margin-top:20px;border-top:0}
+#hist .depois .item-txt{flex:1 1 0}
+#hist .ruas{padding:0 12px 14px}
+#hist .ruas h3{margin-top:12px}
+#hist .ruas ul{margin:2px 0 0;padding:0;list-style:none}
+#hist .ruas li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;padding:6px 0;border-bottom:1px solid var(--fio);line-height:1.25rem}
+#hist .ruas li:last-child{border-bottom:0}
+#hist .ruas li>*{min-width:0;overflow-wrap:anywhere}
+#hist .ruas .bairro{display:block;font-size:0.8125rem;color:var(--tinta-2)}
+#hist .vizinhos{display:flex;justify-content:space-between;gap:12px;margin-top:8px}
+#hist .vizinhos a{display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;font-weight:600;text-decoration:none;border-radius:2px}
+#hist .vizinhos a:hover{text-decoration:underline;text-underline-offset:3px}
+#hist .vizinhos .seg{margin-left:auto}
+#hist .vizinhos .ant::before,#hist .vizinhos .seg::after{content:"";flex:none;width:7px;height:7px;margin:0 2px;border-left:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
+#hist .vizinhos .seg::after{transform:rotate(-135deg)}
+@media(max-width:1379.98px){
+#hist .duas{grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:0 36px}
+#hist col.c-cam{width:84px}
+}
+@media(max-width:1279.98px){
+#hist .duas{grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:0 28px}
+#hist .ruas{padding-left:8px;padding-right:8px}
+#hist col.c-rota{width:56px}
+#hist col.c-sit{width:92px}
+#hist col.c-vel{width:56px}
+#hist col.c-prev{width:72px}
+#hist col.c-obs{width:106px}
+#hist .c-obs{padding-left:8px}
+}
+@media(max-width:999.98px){
+#hist .duas{grid-template-columns:minmax(0,1fr)}
+#hist .fech{margin-top:24px}
+#hist col.c-obs{width:140px}
+}
+@media(min-width:760px) and (pointer:coarse){
+#hist .lado .filtros select,#hist .fech tr.rota>*{height:44px}
+}
+@media(max-width:759.98px){
+#hist .duas{margin-top:10px}
+#hist #hisVolta:not(:empty){margin:-12px 0 0}
+#hist .mes{margin:4px -12px 0}
+#hist .mes-frase{margin-bottom:10px}
+#hist .calendario{margin:0 calc(var(--sangra)*-1)}
+#hist .fech{margin-top:16px}
+#hist .media-dia{grid-template-columns:42px minmax(0,1fr);max-width:none}
+#hist .media-dia .rot{font-size:0.75rem}
+#hist .fech .contagem{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px 18px}
+#hist .depois{margin-top:16px}
+#hist .ruas{padding:0 var(--sangra) 14px}
+#hist thead th{height:auto}
+#hist .c-obs{padding-left:0}
+/* faixa do turno: o nome à esquerda, a média à direita */
+#hist tr.grupo{display:block;padding:8px var(--sangra) 7px;background:var(--grupo);border-top:1px solid var(--fio-forte)}
+#hist tbody:first-of-type tr.grupo{border-top:0}
+#hist tr.grupo th{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal}
+#hist tr.grupo td{display:none}
+}
+@media(max-width:339px){
+#hist .dia-c{padding-left:5px;padding-right:5px}
+}
+/* == FIM: historico == */
+
+/* == TELA: rota (#sheet) == */
+/* O painel ao lado do mapa (computador) e o conteúdo de "Ver detalhes" (celular). O mapa e a folha em volta são do index.html. */
+#sheet .rt-lin{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid var(--tinta)}
+#sheet .rt-lin>li{border-bottom:1px solid var(--fio)}
+#sheet .rt-l{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 16px;width:100%;min-height:36px;margin:0;padding:7px 0;border:0;background:none;color:inherit;text-align:left;line-height:1.375rem}
+#sheet .rt-l2{display:grid;grid-template-columns:minmax(0,1fr) auto}
+#sheet button.rt-l{width:calc(100% + 16px);margin:0 -8px;padding:7px 8px;border-radius:2px;cursor:pointer;transition:background-color .15s}
+#sheet button.rt-l:is(:hover,[aria-current=step]){background:var(--passa)}
+#sheet button.rt-l .rt-h{text-decoration:underline;text-decoration-color:var(--fio-forte);text-decoration-thickness:1px;text-underline-offset:4px}
+#sheet button.rt-l:hover .rt-h{text-decoration-color:currentColor}
+#sheet button.rt-l:focus-visible{outline-offset:-2px}
+#sheet .rt-r{color:var(--tinta-2);min-width:0;overflow-wrap:anywhere}
+#sheet .rt-r b{color:var(--tinta);font-weight:600}
+#sheet .rt-v{margin-left:auto;font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+#sheet .rt-l2>:nth-child(n+3){font-size:0.8125rem;line-height:1.25rem;font-weight:400;color:var(--tinta-2)}
+#sheet .rt-l2>.rt-rb{grid-column:1/-1;margin:4px 0 2px;color:var(--tinta);font-size:0.875rem}
+#sheet .rt-gps{margin-right:4px;line-height:1;font-size:0.6875rem;font-weight:400;letter-spacing:.03em;color:var(--tinta-3)}
+#sheet .rt-lado,#sheet .rt-nada{color:var(--tinta-3);font-size:0.8125rem;line-height:1.25rem}
+#sheet .rt-nada{margin:8px 0 0}
+#sheet .rt-loc{display:inline-block;padding:0 0 8px;color:var(--tinta-2);font-size:0.8125rem;line-height:1.25rem;text-underline-offset:3px}
+#sheet .rt-acoes{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:12px}
+#sheet .rt-acoes .rt-nada{margin:0}
+#sheet .rt-mais summary{display:flex;align-items:center;min-height:36px;font-size:0.8125rem;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#sheet .rt-mais[open] summary{display:none}
+#sheet .rt-mais .rt-lin{margin-top:0;border-top:0}
+#sheet .rt-viz{display:flex;justify-content:space-between;gap:16px;margin-top:24px;padding-top:12px;border-top:1px solid var(--fio)}
+#sheet .rt-viz>*{display:inline-flex;align-items:center;gap:7px;min-height:32px;color:var(--tinta-2);font-size:0.875rem;text-decoration:none}
+#sheet .rt-viz>:hover{color:var(--tinta);text-decoration:underline;text-underline-offset:3px}
+#sheet .rt-prox{margin-left:auto}
+#sheet .rt-prox::after{content:"";width:7px;height:7px;margin-right:2px;border-right:1.5px solid currentColor;border-top:1.5px solid currentColor;transform:rotate(45deg)}
+#sheet #rtMapa .q-mp-slot:not(:empty){margin-top:12px}
+#sheet #rtMapa .q-mp-lgd{margin-top:12px;font-size:0.8125rem;line-height:1.25rem}
+#sheet .q-mp-lgk{font-weight:600}
+#sheet #shF{display:block;font:400 0.875rem/1.25rem var(--fr);color:var(--tinta)}
+#sheet .ficha{grid-template-columns:minmax(0,1fr)}
+#sheet #shF>.ficha:first-child{margin-top:0}
+#sheet details.secao+details.secao{margin-top:0}
+#sheet details>.ficha{margin-top:0;border-top:0}
+#sheet .rt-falha .botao-texto{color:inherit}
+/* celular e tablet: o alto da folha é o de sempre (nome, porcentagem, barra); aqui só o que está em "Ver detalhes" */
+@media(max-width:1099.98px){
+#sheet .rt-topo,#sheet .rt-pc,#sheet .rt-data,#sheet .rt-cid{display:none}
+#sheet .q-mp-sub::first-letter{text-transform:uppercase}
+#sheet:not(.q-mp--sem) .q-mp-tit{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#sheet:not(.q-mp--sem) .q-mp-tit::after{content:attr(data-cid);margin-left:8px;color:var(--in2);font-size:13px;line-height:1;font-weight:400;letter-spacing:0}
+#sheet .rt-falha{grid-column:1/3;grid-row:6;margin:4px 0 0;padding:4px 16px;border-radius:0;text-align:center}
+#sheet #shF{max-width:640px;margin:0 auto}
+#sheet .rt-l{min-height:44px;padding:11px 0}
+#sheet button.rt-l{padding:11px 8px}
+#sheet #shF>.ficha:first-child{border-top:0}
+#sheet .rt-loc{padding:12px 0;margin-top:-6px}
+#sheet .rt-acoes .botao-texto{min-height:44px;margin:0;padding:0}
+#sheet summary.secao-cab{min-height:44px}
+#sheet .botao{height:44px}
+#sheet .rt-acoes .botao{flex:1 1 200px}
+#sheet .rt-mais summary,#sheet .rt-viz>*{min-height:44px}
+#sheet .rt-viz{margin-top:20px;padding-top:4px}
+#sheet #shCc #btC{display:none}   /* compactações: só na camada do mapa do computador */
+#sheet .rt-pe{margin:8px 0 0;color:var(--tinta-3);font-size:0.8125rem;line-height:1.25rem}
+}
+/* computador: a ficha inteira no painel */
+@media(min-width:1100px){
+#sheet .q-mp-lado{flex-basis:clamp(380px,29vw,430px);gap:0;padding-bottom:32px}
+#sheet .q-mp-volta{gap:7px;margin:0;color:var(--tinta-2);font-size:0.8125rem;font-weight:400;font-family:var(--fr);text-decoration:none}
+#sheet .q-mp-volta:hover{color:var(--tinta);text-decoration:underline;text-underline-offset:3px}
+#sheet .q-mp-volta>.q-ico{width:14px;height:14px}
+#sheet .q-h1.q-mp-tit{font:700 1.375rem/1.75rem var(--fr);letter-spacing:-0.01em;color:var(--tinta)}
+#sheet .q-mp-sub{display:block;margin:0;font:400 0.8125rem/1.25rem var(--fr);color:var(--tinta-2)}
+#sheet .rt-dia,#sheet .rt-pe,#sheet .q-mp-fr{display:none}
+#sheet .rt-data{display:block;margin-top:4px}
+#sheet .rt-data b{font-weight:600;color:var(--tinta)}
+#sheet #shR{font:400 0.875rem/1.25rem var(--fr);color:var(--tinta)}
+#sheet .rt-topo{margin-top:16px;padding-top:16px;border-top:1px solid var(--fio)}
+#sheet .rt-sit{display:flex;flex-wrap:wrap;gap:0 14px;margin:0;font-size:1rem;line-height:1.5rem;font-weight:600}
+#sheet .rt-sit .hora{font-size:inherit;color:inherit}
+#sheet .rt-topo .rt-nada{margin-top:2px}
+#sheet .rt-col{display:flex;justify-content:space-between;margin:10px 56px 8px 0;color:var(--tinta-2);font-size:0.8125rem;line-height:1.125rem}
+#sheet .rt-topo .num{font-size:1rem}
+#sheet #shF>.ficha:first-child{margin-top:16px}
+}
+@media(min-width:1100px) and (pointer:coarse){#sheet :is(.rt-l,.rt-viz>*,.rt-mais summary,summary.secao-cab,.rt-acoes .botao-texto,.q-mp-volta){min-height:44px}#sheet .rt-l{align-items:center}}
+/* == FIM: rota == */
+
+/* == TELA: alertas (.q-bo--alertas) == */
+/* Sem dados nenhuns (carregando ou fora do ar) ficam só o cabeçalho e o recado; acesso que só vê (data-ler) não marca nem trata. */
+.q-bo--alertas[data-sem] .so-dados,.q-bo--alertas[data-ler] .c-marca{display:none}
+/* Contagem, planilha e marcados na mesma linha, sempre da mesma altura: a lista não pula ao marcar. */
+.q-bo--alertas .resumo{align-items:center;min-height:40px;margin-top:4px;padding-top:6px}
+.q-bo--alertas .resumo .planilha{margin-left:auto}
+.q-bo--alertas .marcados{display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;flex:1 1 100%}
+.q-bo--alertas .marcados p{margin:0;font-weight:600}
+.q-bo--alertas .pe-lista{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:16px}
+.q-bo--alertas .aviso+table{margin-top:8px}
+/* Lista */
+.q-bo--alertas .nome-alerta{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+.q-bo--alertas .vezes{font-weight:400;font-size:0.8125rem;color:var(--tinta-2);white-space:nowrap}
+.q-bo--alertas tr.rota{cursor:pointer}
+.q-bo--alertas tr.rota th{white-space:normal;overflow-wrap:anywhere}
+.q-bo--alertas .abre{min-width:0;margin:0;padding:0;border:0;background:none;font-weight:600;text-align:left;cursor:pointer;outline:none}
+.q-bo--alertas .abre::after{content:"";position:absolute;inset:0;z-index:1}
+.q-bo--alertas .abre:focus-visible::after{outline:2px solid var(--foco);outline-offset:-2px}
+.q-bo--alertas td.c-espera{font-weight:600}
+.q-bo--alertas .c-crit{color:var(--vermelho);font-weight:600}
+.q-bo--alertas :is(td.c-cam,td.c-hora,td.c-local){color:var(--tinta-2)}
+.q-bo--alertas .c-med b{font-weight:400}
+.q-bo--alertas :is(.lim,.virg){color:var(--tinta-2)}
+.q-bo--alertas :is(td.c-med,td.c-local,td.c-cid,td.c-cam){white-space:normal;overflow-wrap:anywhere}
+.q-bo--alertas .med{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}   /* o texto inteiro está na tratativa */
+.q-bo--alertas .c-marca{padding:0}
+.q-bo--alertas .c-marca label{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;height:36px;cursor:pointer}
+.q-bo--alertas .c-marca input{width:16px;height:16px;margin:0;accent-color:var(--tinta);cursor:pointer}
+.q-bo--alertas thead .c-marca label{height:32px}
+.q-bo--alertas tr.grupo th{padding-left:56px}   /* alinhado com a coluna Alerta */
+.q-bo--alertas[data-ler] tr.grupo th{padding-left:12px}
+.q-bo--alertas tr.marcada>*{background:var(--grupo)}
+.q-bo--alertas col.c-marca{width:44px}
+.q-bo--alertas col.c-espera{width:80px}
+.q-bo--alertas col.c-crit{width:80px}
+.q-bo--alertas col.c-cam{width:92px}
+.q-bo--alertas col.c-cid{width:144px}
+.q-bo--alertas col.c-med{width:226px}
+.q-bo--alertas col.c-local{width:188px}
+.q-bo--alertas col.c-hora{width:104px}
+/* Janelas */
+.q-bo--alertas .abre-obs{margin-top:16px}
+.q-bo--alertas .quem{margin:18px 0 0;color:var(--tinta-2)}
+.q-bo--alertas .quem b{font-weight:600;color:var(--tinta)}
+.q-bo--alertas .janela .dica{margin-top:8px}
+.q-bo--alertas .janela .dica:empty{display:none}
+.q-bo--alertas .cfg-txt{margin-top:12px}
+.q-bo--alertas .liga-trat{margin-top:4px}
+.q-bo--alertas .datas{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:0 12px}
+.q-bo--alertas .datas .campo{margin-top:8px}
+@media(min-width:760px){
+.q-bo--alertas .pe-lista .planilha{display:none}
+.q-bo--alertas col.c-cam{display:table-column}
+.q-bo--alertas :is(th,td).c-cam{display:table-cell}
+.q-bo--alertas tr.rota :is(th,.c-med,.c-local,.c-cid,.c-cam){padding-top:6px;padding-bottom:6px}
+/* Com alertas marcados, a linha fica à vista enquanto a pessoa rola; o cabeçalho da lista gruda logo abaixo dela. */
+.q-bo--alertas.marcando .resumo{position:sticky;top:0;z-index:4;margin-left:calc(var(--sangra)*-1);margin-right:calc(var(--sangra)*-1);padding:6px var(--sangra) 0;background:var(--folha)}
+.q-bo--alertas.marcando thead th{top:40px}
+.q-bo--alertas.marcando :is(.contagem,#limpar,.resumo .planilha){display:none}
+}
+@media(max-width:1279.98px){
+.q-bo--alertas tr.grupo th{padding-left:52px}
+.q-bo--alertas[data-ler] tr.grupo th{padding-left:8px}
+.q-bo--alertas :is(.c-local,col.c-local){display:none}   /* o local está na tratativa */
+.q-bo--alertas .filtros :is(input[type="search"],select){flex:1 1 140px}
+.q-bo--alertas col.c-espera{width:72px}
+.q-bo--alertas col.c-crit{width:88px}
+.q-bo--alertas col.c-cam{width:84px}
+.q-bo--alertas col.c-cid{width:136px}
+.q-bo--alertas col.c-med{width:206px}
+}
+@media(min-width:760px) and (max-width:1279.98px){.q-bo--alertas .so-largo{display:none}.q-bo--alertas thead th{height:34px}}
+@media(min-width:760px) and (max-width:999.98px){
+.q-bo--alertas :is(.c-hora,col.c-hora){display:none}
+.q-bo--alertas tr.grupo th{padding-left:48px}
+.q-bo--alertas col.c-marca{width:40px}
+.q-bo--alertas .filtros{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.q-bo--alertas .filtros :is(input[type="search"],select){width:100%;grid-column:span 2}
+.q-bo--alertas :is(#fCrit,#fPer){grid-column:span 3}
+.q-bo--alertas col.c-crit{width:72px}
+.q-bo--alertas col.c-cid{width:130px}
+.q-bo--alertas col.c-med{width:140px}
+.q-bo--alertas .lim{display:block}
+.q-bo--alertas .virg{display:none}
+}
+@media(min-width:760px) and (pointer:coarse){
+.q-bo--alertas :is(tbody td,tbody th,.c-marca label){height:44px}
+.q-bo--alertas .filtros :is(input[type="search"],select){height:44px}
+.q-bo--alertas .botao-texto{padding:12px 0;margin-top:-12px;margin-bottom:-12px}
+.q-bo--alertas.marcando thead th{top:50px}
+}
+/* Celular: cada alerta em duas linhas (o quê e há quanto tempo; onde e se é crítico). O medido e o limite estão na tratativa, a um toque. */
+@media(max-width:759.98px){
+.q-bo--alertas{display:flex;flex-direction:column}
+.q-bo--alertas>.notas{margin-top:auto;padding-top:16px}
+.q-bo--alertas .resumo{min-height:0;margin-top:12px;padding-top:0}
+.q-bo--alertas .contagem{grid-template-columns:repeat(2,auto);justify-content:start;column-gap:32px}
+.q-bo--alertas :is(.marcados,.resumo .planilha,.so-mesa,.cam-n){display:none}
+.q-bo--alertas .filtros :is(input[type="search"],select){flex:none}
+.q-bo--alertas>table tr{grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:baseline;padding:10px var(--sangra) 11px}
+.q-bo--alertas>table :is(th,td){padding:0;white-space:normal}
+.q-bo--alertas>table tr.grupo{padding-top:9px;padding-bottom:9px;background:var(--grupo)}
+.q-bo--alertas>table tr.grupo th{position:static;grid-column:1 / -1;width:auto;height:auto;overflow:visible;clip-path:none;padding:0;white-space:normal}
+.q-bo--alertas>table thead tr{padding-top:8px;padding-bottom:7px}
+.q-bo--alertas>table tbody tr{border-bottom:1px solid var(--fio)}
+.q-bo--alertas>table tbody:last-of-type tr:last-child{border-bottom-color:var(--fio-forte)}
+.q-bo--alertas>table :is(.c-marca,.c-cid,.c-local,.c-hora,.c-med),.q-bo--alertas>table thead :is(.c-cam,.c-crit){display:none}
+.q-bo--alertas>table :is(thead,tbody) .c-alerta{grid-area:1 / 1}
+.q-bo--alertas>table .c-espera{grid-area:1 / 2;text-align:right;white-space:nowrap}
+.q-bo--alertas>table td.c-cam{display:block;grid-area:2 / 1;text-align:left;font-size:0.8125rem;line-height:1.25rem}
+.q-bo--alertas>table td.c-crit{grid-area:2 / 2;text-align:right;font-size:0.8125rem;line-height:1.25rem}
+.q-bo--alertas .pe-lista .botao{width:100%}
+.q-bo--alertas .abre-obs{display:block;margin:4px 0 -8px}
+.q-bo--alertas .liga-trat{margin:0}
+}
+/* == FIM: alertas == */
+
+/* == TELA: endereco (.q-bo--endereco) == */
+.q-bo--endereco{width:100%;max-width:880px;display:flex;flex-direction:column}
+.q-bo--endereco>*{min-width:0}
+.q-bo--endereco .cab{align-items:flex-start}   /* sem subtítulo ao lado da data: o título fica na altura do das outras telas */
+/* busca: Cidade, Rua e número, Buscar; no celular a cidade fica em cima, na largura toda */
+.q-bo--endereco .busca{display:grid;grid-template-columns:200px minmax(0,1fr) auto;gap:8px;margin-top:16px}
+.q-bo--endereco .busca .campo{max-width:none}
+.q-bo--endereco .busca :is(input,select,.botao){height:40px}
+.q-bo--endereco .busca input{text-overflow:ellipsis}
+.q-bo--endereco .local{margin-top:12px}
+.q-bo--endereco .saida{margin-top:20px}
+.q-bo--endereco .saida .vazio{padding:4px 0 12px}
+.q-bo--endereco .comeco,.q-bo--endereco .explica{margin:0;color:var(--tinta-2);max-width:64ch}
+.q-bo--endereco .explica{margin-top:10px;color:var(--tinta)}
+/* ruas para escolher */
+.q-bo--endereco .quantas{margin:0;font-weight:600}
+.q-bo--endereco .lista-ruas .item-txt{flex-basis:100%}
+.q-bo--endereco .outras{margin-top:14px}
+/* resposta: a rua e, abaixo, um fato por linha, com o rótulo em cima, o valor embaixo e o detalhe por último */
+.q-bo--endereco .rua-nome{font-size:1.125rem;line-height:1.5rem;overflow-wrap:anywhere}
+.q-bo--endereco .rua-lugar{margin:0;color:var(--tinta-2);overflow-wrap:anywhere}
+.q-bo--endereco .trecho{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 36px;align-items:start;margin-top:14px}
+.q-bo--endereco .trecho+.trecho{margin-top:28px}
+.q-bo--endereco .trecho h3{grid-column:1/-1;margin-bottom:6px;font-size:0.9375rem;line-height:1.375rem}
+.q-bo--endereco .resposta .lista{margin-top:0}
+.q-bo--endereco .fato{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;padding-top:9px;padding-bottom:10px}
+.q-bo--endereco .fato .rotulo{font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-3)}
+.q-bo--endereco .fato .valor{font-size:0.9375rem;line-height:1.375rem;font-weight:600;overflow-wrap:anywhere}
+.q-bo--endereco .fato .valor.nada{font-weight:400;color:var(--tinta-2)}
+.q-bo--endereco .fato .detalhe{font-size:0.8125rem;line-height:1.25rem;color:var(--tinta-2)}
+.q-bo--endereco .fato .detalhe.atencao{color:var(--ambar);font-weight:600}
+.q-bo--endereco .fato .sit.s-aguardando{color:inherit}
+.q-bo--endereco .resposta .ultima-geral{margin-top:24px}
+/* mapa pequeno, parado; o grande abre numa janela. As linhas são pintadas aqui, e não no script, para acompanharem o tema */
+.q-bo--endereco .abre-mapa{display:none}
+.q-bo--endereco .mapa{margin:0}
+.q-bo--endereco .mapa-quadro{position:relative;isolation:isolate;aspect-ratio:4/3;overflow:hidden;border:1px solid var(--fio);background:var(--grupo)}
+.q-bo--endereco .mapa-folha{position:absolute;inset:0;z-index:0;background:var(--grupo);font:inherit}
+.q-bo--endereco .mapa-falha{margin:0;padding:16px;color:var(--tinta-2)}
+.q-bo--endereco .mapa figcaption{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:6px 20px;margin-top:10px}
+.q-bo--endereco .mapa .legenda{flex:1 1 200px;min-width:0;margin:0}
+.q-bo--endereco .mapa figcaption .botao-texto{flex:none;font-size:0.8125rem;line-height:1.25rem}
+.q-bo--endereco .legenda li{overflow-wrap:anywhere}
+.q-bo--endereco .traco.esta{border-top-color:var(--tinta)}
+.q-bo--endereco .traco.setor{border-top:2px dashed var(--tinta)}
+.q-bo--endereco .ponto{flex:none;width:10px;height:10px;margin:0 6px;border-radius:50%;background:var(--tinta)}
+.q-bo--endereco path.m-setor{stroke:var(--tinta);stroke-width:2;stroke-opacity:1;stroke-dasharray:6 6;fill:var(--marca);fill-opacity:.16}
+.q-bo--endereco path.m-outro{stroke:var(--tinta-3);stroke-width:1;stroke-opacity:.75;fill:none}
+.q-bo--endereco path.m-fundo{stroke:var(--folha);stroke-width:9;stroke-opacity:.95}
+.q-bo--endereco path.m-esta{stroke:var(--tinta);stroke-width:5;stroke-opacity:1}
+.q-bo--endereco .m-pino{display:block;width:28px;height:42px;overflow:visible}
+.q-bo--endereco .m-pino path{fill:var(--tinta);stroke:var(--folha);stroke-width:2.5}
+.q-bo--endereco .m-pino circle{fill:var(--folha)}
+.q-bo--endereco .mapa-folha .m-nome{padding:0;border:0;background:none;box-shadow:none;color:var(--tinta);font:600 0.8125rem/1 var(--fr);text-shadow:0 0 3px var(--folha),0 0 3px var(--folha),0 0 2px var(--folha),0 0 2px var(--folha)}
+.q-bo--endereco .mapa-folha .m-nome.meu{font-weight:700;font-size:0.9375rem}
+.q-bo--endereco .mapa-folha .m-nome::before{display:none}
+.q-bo--endereco .mapa-folha .leaflet-control-attribution{padding:0 5px;background:var(--folha);color:var(--tinta-3);font:0.75rem/1.25rem var(--fr)}
+:root[data-theme=dark] .q-bo--endereco .m-chao{filter:invert(1) hue-rotate(180deg) grayscale(.55) brightness(.9) contrast(.9)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .q-bo--endereco .m-chao{filter:invert(1) hue-rotate(180deg) grayscale(.55) brightness(.9) contrast(.9)}}
+.q-bo--endereco .janela-mapa[open]{display:flex;flex-direction:column;gap:12px;width:960px;height:86vh;height:86dvh;padding:16px 20px 18px;overflow:hidden}
+.q-bo--endereco .janela-mapa .mapa-quadro{flex:1 1 0;min-height:160px;aspect-ratio:auto}
+.q-bo--endereco .janela-mapa .q-zoom{right:12px;top:12px}
+.q-bo--endereco .toque{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;min-height:44px;max-height:36%;overflow-y:auto}
+.q-bo--endereco .toque p{margin:0;color:var(--tinta-2)}
+.q-bo--endereco .toque ul{flex:1 1 260px;min-width:0;margin:0;padding:0;list-style:none}
+.q-bo--endereco .toque li{display:flex;flex-wrap:wrap;gap:0 12px;padding:2px 0}
+.q-bo--endereco .toque li span{color:var(--tinta-2)}
+@media(max-width:1099.98px){.q-bo--endereco{max-width:none}}
+@media(min-width:760px) and (pointer:coarse){.q-bo--endereco .busca :is(input,select,.botao){height:44px}.q-bo--endereco :is(.local,.mapa) .botao-texto{min-height:44px;margin:-12px 0}}
+@media(max-width:759.98px){
+.q-bo--endereco .busca{grid-template-columns:minmax(0,1fr) auto;margin-top:12px}
+.q-bo--endereco .busca .campo:first-child{grid-column:1/-1}
+.q-bo--endereco .busca :is(input,select,.botao){height:44px}
+.q-bo--endereco .local{margin-top:2px}
+.q-bo--endereco .local .botao-texto{margin:0}
+.q-bo--endereco .saida{margin-top:18px}
+.q-bo--endereco .outras{margin-top:4px}
+.q-bo--endereco .outras .botao-texto{margin:0}
+.q-bo--endereco .trecho{grid-template-columns:minmax(0,1fr);margin-top:12px}
+.q-bo--endereco .fato{min-height:0}
+/* no celular o mapa só aparece quando a pessoa pede */
+.q-bo--endereco .abre-mapa{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:6px 0 0;padding:0}
+.q-bo--endereco .abre-mapa::after{content:"";width:9px;height:6px;background:var(--seta) no-repeat center/contain}
+.q-bo--endereco .abre-mapa[aria-expanded=true]::after{transform:rotate(180deg)}
+.q-bo--endereco .mapa{display:none;margin:4px 0 0}
+.q-bo--endereco .mapa.aberto{display:block}
+.q-bo--endereco .mapa .mapa-quadro{margin:0 calc(var(--sangra)*-1);border-left:0;border-right:0}
+.q-bo--endereco .mapa .legenda{flex-basis:180px}
+.q-bo--endereco .janela-mapa[open]{width:100%;height:100vh;height:100dvh;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.q-bo--endereco .janela-mapa .mapa-quadro{margin:0 -16px;border-left:0;border-right:0}
+.q-bo--endereco .toque .botao{flex:1 1 auto}
+}
+@media(max-width:339px){.q-bo--endereco .janela-mapa[open]{padding-left:12px;padding-right:12px}.q-bo--endereco .janela-mapa .mapa-quadro{margin:0 -12px}}
+/* == FIM: endereco == */

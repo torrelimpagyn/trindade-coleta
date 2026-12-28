@@ -14,7 +14,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding:calc(56p
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.4 var(--ft);font-variant-numeric:tabular-nums}
 
 /* Foco: 3 px na cor --ex. Na barra de páginas o contorno fica por dentro. */
-:is(.q-bt,.q-filtro,.q-seg-bt,.q-aba,.q-campo,.q-caixa,.q-link,.q-logo,.q-linha,.q-det-sum,.q-rolar,.q-foco,.q-topo-volta,.q-zoom-bt):focus-visible{outline:3px solid var(--ex);outline-offset:2px}
+:is(.q-bt,.q-filtro,.q-seg-bt,.q-aba,.q-campo,.q-caixa,.q-link,.q-logo,.q-linha,.q-det-sum,.q-rolar,.q-foco,.q-zoom-bt):focus-visible{outline:3px solid var(--ex);outline-offset:2px}
 /* Área que rola, resumo que abre, linha clicável e zoom encostam na borda do .q-quadro (overflow:hidden), que cortaria o contorno: fica por dentro */
 :is(.q-rolar,.q-det-sum,.q-linha,.q-zoom-bt):focus-visible{outline-offset:-3px}
 .q-seg-bt:focus-visible{position:relative;z-index:1}
@@ -222,21 +222,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.4 var(--ft);
 .q-horas-m--leve{opacity:.35}
 .q-horas-m--prev{width:0;margin-left:-1.5px;border-left:3px dashed var(--ba);background:none}
 
-/* Topo da cidade no celular (telas CelCidade, CelCaminhoes, CelAterro): só existe com .q-topo--cid e abaixo de 1100 px */
-.q-topo-volta,.q-topo-cid,.q-topo-dia{display:none}
 @media(max-width:1099.98px){
-html:has(.q-topo--cid){scroll-padding-top:calc(95px + env(safe-area-inset-top))}
-.q-topo--cid{gap:2px;padding:calc(4px + env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left));box-shadow:none}
-.q-topo--cid>.q-logo{display:none}
-.q-topo--cid>.q-topo-volta{display:flex;flex:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:6px;color:var(--ink)}
-.q-topo--cid>.q-topo-cid{display:block;flex:1;min-width:0}
-.q-topo-nome,.q-topo-leg{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.q-topo-nome{font:600 26px/1 var(--fd)}
-.q-topo-leg{font-size:14px;line-height:1.2;color:var(--in2)}
-.q-topo--cid .q-topo-acoes{flex:none;gap:0}
-.q-topo--cid .q-bt.q-topo-dia{display:inline-flex}
 .q-so-cel{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media(max-width:379.98px){.q-topo-nome{font-size:24px}}
 .q-abas--presa{order:-1;position:sticky;top:calc(48px + env(safe-area-inset-top));z-index:19;margin:-16px -16px 0;background:var(--sf);box-shadow:0 1px 0 var(--ln)}
 }
 

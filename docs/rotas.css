@@ -1,8 +1,8 @@
 /* Tela "Todas as rotas" (rotas.js). Tudo preso à raiz .q-bo: o prefixo :where(.q-bo) não soma força, então nada daqui alcança
    as outras telas nem o relatório, e uma regra de classe continua ganhando de uma de elemento. A casca (topo e barra) é do base.css. */
-.q-bo{--papel:#EFEEEA;--folha:#FFFFFF;--grupo:#F6F5F2;--passa:#F1F0EC;--tinta:#191B1A;--tinta-2:#4A4E4D;--tinta-3:#5F6361;--fio:#E3E1DB;--fio-forte:#C4C1B9;--marca:#76B82A;--verde:#2C6E1E;--vermelho:#B42318;--ambar:#8A5700;--r-exec:#2F6FB7;--r-agua:#E07B00;--ambar-fundo:#FBF4E1;--trilho:#E2E0DA;--cheio:#2A2D2C;--feito:#7C807D;--b-verm:#C9362B;--b-amar:#E8B100;--b-verd:#3C9A3A;--foco:#191B1A;--selecao:#DCEBCB;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23191B1A' stroke-width='1.5'/%3E%3C/svg%3E")}
-:root[data-theme=dark] .q-bo{--papel:#111312;--folha:#1A1D1C;--grupo:#222625;--passa:#272B2A;--tinta:#EDECE7;--tinta-2:#C2C4BF;--tinta-3:#9DA19C;--fio:#2E3231;--fio-forte:#4A4F4D;--marca:#7FBF3A;--verde:#93D172;--vermelho:#FF9282;--ambar:#E9B654;--r-exec:#6EA8E6;--r-agua:#F0A040;--ambar-fundo:#2A2415;--trilho:#363A39;--cheio:#CFCEC8;--feito:#8A8E8B;--b-verm:#E5574B;--b-amar:#F0C02E;--b-verd:#5CBA52;--foco:#EDECE7;--selecao:#35502A;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23EDECE7' stroke-width='1.5'/%3E%3C/svg%3E")}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .q-bo{--papel:#111312;--folha:#1A1D1C;--grupo:#222625;--passa:#272B2A;--tinta:#EDECE7;--tinta-2:#C2C4BF;--tinta-3:#9DA19C;--fio:#2E3231;--fio-forte:#4A4F4D;--marca:#7FBF3A;--verde:#93D172;--vermelho:#FF9282;--ambar:#E9B654;--r-exec:#6EA8E6;--r-agua:#F0A040;--ambar-fundo:#2A2415;--trilho:#363A39;--cheio:#CFCEC8;--feito:#8A8E8B;--b-verm:#E5574B;--b-amar:#F0C02E;--b-verd:#5CBA52;--foco:#EDECE7;--selecao:#35502A;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23EDECE7' stroke-width='1.5'/%3E%3C/svg%3E")}}
+.q-bo{--papel:#EFEEEA;--folha:#FFFFFF;--grupo:#F6F5F2;--passa:#F1F0EC;--tinta:#191B1A;--tinta-2:#4A4E4D;--tinta-3:#5F6361;--fio:#E3E1DB;--fio-forte:#C4C1B9;--fio-campo:#8C8A83;--marca:#76B82A;--verde:#2C6E1E;--vermelho:#B42318;--ambar:#8A5700;--r-exec:#2F6FB7;--r-agua:#E07B00;--ambar-fundo:#FBF4E1;--trilho:#E2E0DA;--cheio:#2A2D2C;--feito:#7C807D;--b-verm:#C9362B;--b-amar:#E8B100;--b-verd:#3C9A3A;--foco:#191B1A;--selecao:#DCEBCB;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23191B1A' stroke-width='1.5'/%3E%3C/svg%3E")}
+:root[data-theme=dark] .q-bo{--papel:#111312;--folha:#1A1D1C;--grupo:#222625;--passa:#272B2A;--tinta:#EDECE7;--tinta-2:#C2C4BF;--tinta-3:#9DA19C;--fio:#2E3231;--fio-forte:#4A4F4D;--fio-campo:#6F7573;--marca:#7FBF3A;--verde:#93D172;--vermelho:#FF9282;--ambar:#E9B654;--r-exec:#6EA8E6;--r-agua:#F0A040;--ambar-fundo:#2A2415;--trilho:#363A39;--cheio:#CFCEC8;--feito:#8A8E8B;--b-verm:#E5574B;--b-amar:#F0C02E;--b-verd:#5CBA52;--foco:#EDECE7;--selecao:#35502A;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23EDECE7' stroke-width='1.5'/%3E%3C/svg%3E")}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .q-bo{--papel:#111312;--folha:#1A1D1C;--grupo:#222625;--passa:#272B2A;--tinta:#EDECE7;--tinta-2:#C2C4BF;--tinta-3:#9DA19C;--fio:#2E3231;--fio-forte:#4A4F4D;--fio-campo:#6F7573;--marca:#7FBF3A;--verde:#93D172;--vermelho:#FF9282;--ambar:#E9B654;--r-exec:#6EA8E6;--r-agua:#F0A040;--ambar-fundo:#2A2415;--trilho:#363A39;--cheio:#CFCEC8;--feito:#8A8E8B;--b-verm:#E5574B;--b-amar:#F0C02E;--b-verd:#5CBA52;--foco:#EDECE7;--selecao:#35502A;--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23EDECE7' stroke-width='1.5'/%3E%3C/svg%3E")}}
 :where(.q-bo) *::before,:where(.q-bo) *::after{box-sizing:border-box}
 :where(.q-bo) ::selection{background:var(--selecao);color:var(--tinta)}
 :where(.q-bo) a{color:inherit}
@@ -16,7 +16,7 @@
 :where(.q-bo) .data b{font-weight:600;color:var(--tinta)}
 :where(.q-bo) .data>span{display:block}
 :where(.q-bo) .filtros{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
-:where(.q-bo) .filtros input[type="search"],:where(.q-bo) .filtros select{height:34px;border:1px solid var(--fio-forte);border-radius:4px;background-color:var(--folha);padding:0 10px;min-width:0;transition:border-color .15s}
+:where(.q-bo) .filtros input[type="search"],:where(.q-bo) .filtros select{height:34px;border:1px solid var(--fio-campo);border-radius:4px;background-color:var(--folha);padding:0 10px;min-width:0;transition:border-color .15s}
 :where(.q-bo) .filtros input[type="search"]{width:176px}
 :where(.q-bo) .filtros input::placeholder{color:var(--tinta-3);opacity:1}
 :where(.q-bo) .filtros select{appearance:none;-webkit-appearance:none;padding-right:30px;cursor:pointer;background-image:var(--seta);background-repeat:no-repeat;background-position:right 11px center}
@@ -119,6 +119,9 @@
 :where(.q-bo) .w-m,:where(.q-bo) .w-s{display:none}
 :where(.q-bo) .so-plana{display:none}
 :where(.q-bo) .plana .so-plana{display:inline}
+@media (min-width:1280px) and (max-width:1365.98px){
+:where(.q-bo) td.c-obs .w-l{display:none}   /* a coluna não comporta a frase inteira */
+}
 @media (max-width:1279.98px){
 .q-bo{padding:18px 20px 22px}
 :where(.q-bo) table{width:calc(100% + 16px);margin-left:-8px;margin-right:-8px}
@@ -170,7 +173,7 @@
 :where(.q-bo) .data>span{white-space:nowrap}
 :where(.q-bo) .filtros{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}
 :where(.q-bo) .filtros input[type="search"],:where(.q-bo) .filtros select{width:100%;height:44px;font-size:1rem;text-overflow:ellipsis}
-:where(.q-bo) .abre-filtros{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;border:1px solid var(--fio-forte);border-radius:4px;background:var(--folha);color:var(--tinta);font-weight:600;cursor:pointer;white-space:nowrap}
+:where(.q-bo) .abre-filtros{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 14px;border:1px solid var(--fio-campo);border-radius:4px;background:var(--folha);color:var(--tinta);font-weight:600;cursor:pointer;white-space:nowrap}
 :where(.q-bo) .abre-filtros::after{content:"";width:9px;height:6px;background:var(--seta) no-repeat center/contain;transition:transform .15s}
 :where(.q-bo) .abre-filtros[aria-expanded="true"]{background:var(--grupo);border-color:var(--tinta-3)}
 :where(.q-bo) .abre-filtros[aria-expanded="true"]::after{transform:rotate(180deg)}
@@ -188,6 +191,8 @@
 :where(.q-bo) .resumo{margin-top:10px;gap:4px 16px}
 :where(.q-bo) .contagem{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;justify-items:start;gap:6px 12px;flex:1 1 100%;font-size:0.8125rem;line-height:1.25rem;white-space:nowrap}
 :where(.q-bo) .avisos{font-size:0.8125rem;line-height:1.25rem}
+:where(.q-bo) .avisos:has(.botao-texto~.botao-texto){line-height:44px}   /* várias cidades: cada linha tem a altura de um toque, para a área de uma não cobrir a da outra */
+:where(.q-bo) .avisos:has(.botao-texto~.botao-texto) .botao-texto{padding:0;margin:0}
 :where(.q-bo) table,:where(.q-bo) tbody,:where(.q-bo) tfoot{display:block}
 :where(.q-bo) table{width:auto;margin:10px -16px 0}
 :where(.q-bo) colgroup{display:none}
