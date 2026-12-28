@@ -17,8 +17,8 @@ def ha(n):
 ONTEM, ANTEONTEM = ha(1), ha(2)
 AGORA = coletor.time.time
 FORA = Resposta(503, "fora do ar")
-OUTRAS_ETAPAS = ("hoje_cidade", "trazer_dias_de_volta", "trazer_dia_18", "pedidos_manuais", "usuarios", "enviar_chaves", "recriptografar",
-                 "atualizar_pesos", "refazer_medias", "atualizar_conclusao", "alertas")
+OUTRAS_ETAPAS = ("hoje_cidade", "trazer_dias_antigos", "pedidos_manuais", "regravar_bases", "recriptografar", "atualizar_pesos",
+                 "refazer_medias", "atualizar_conclusao", "conferir_regravacao", "alertas")
 
 
 def setores(n=10, pct=97):
@@ -46,7 +46,7 @@ def inlog(area, publicado, monkeypatch):
         publicado[pasta(slug) + "index.json"] = {"dias": {ha(n): marca() for n in range(1, 131)}}
         publicado[pasta(slug) + "index.json"]["dias"][ONTEM] = em_aberto()
     for nome in OUTRAS_ETAPAS:
-        monkeypatch.setattr(coletor, nome, lambda *a, **k: None, raising=False)
+        monkeypatch.setattr(coletor, nome, lambda *a, **k: None)
     monkeypatch.setattr(coletor, "entrar", lambda: None)
     monkeypatch.setattr(coletor, "cad_cidade", lambda: {})
     i = Inlog()
@@ -403,7 +403,7 @@ def test_cidade_que_falha_nao_gasta_o_tempo_das_outras(area, inlog, monkeypatch,
 
 
 # ------------------------------------------------ o dia de hoje e o que cada dia guarda, quando a INLOG devolve a cidade vazia
-def test_o_dia_de_hoje_nao_e_apagado_quando_a_inlog_devolve_a_cidade_vazia(area, publicado, monkeypatch):
+def test_o_dia_de_hoje_nao_e_apagado_quando_a_inlog_devolve_a_cidade_vazia(area, publicado, esperas, monkeypatch):
     dia, resposta = HOJE.isoformat(), [setores()]
     monkeypatch.setattr(coletor, "montar", lambda s, d, cad, at: ({"dia": d, "at": at, "S": [dict(x) for x in resposta[0]]}, []))
     coletor.usar_cidade("jatai")
@@ -417,7 +417,7 @@ def test_o_dia_de_hoje_nao_e_apagado_quando_a_inlog_devolve_a_cidade_vazia(area,
     assert (area / "docs/c/jatai/dados.enc.json").read_text() == painel   # o site continua com a última coleta boa
 
 
-def test_cidade_sem_programacao_hoje_segue_com_o_painel_vazio(area, publicado, monkeypatch):
+def test_cidade_sem_programacao_hoje_segue_com_o_painel_vazio(area, publicado, esperas, monkeypatch):
     dia = HOJE.isoformat()
     monkeypatch.setattr(coletor, "montar", lambda s, d, cad, at: ({"dia": d, "at": at, "S": []}, []))
     coletor.usar_cidade("jatai")
@@ -557,6 +557,7 @@ def test_troca_da_senha_segue_nas_outras_e_o_log_nao_diz_que_acabou(area, sem_ar
             coletor.criptografar(b"{}", str(arq), True, senha=coletor.senha_cidade(slug, "a de antes"), it=coletor.ITER_CIDADE)
             publicado[pasta(slug) + d + ".enc.json"] = json.loads(arq.read_text())
     coletor.recriptografar(1e9)
+    coletor.conferir_regravacao()   # a marca k é a mesma nas duas senhas: é a conferência que acha os dias
     assert "22 dias do histórico regravados nesta rodada, 0 já estavam com a senha nova, 1 falhas" in capsys.readouterr().out
 
 
@@ -646,67 +647,6 @@ def test_cidade_sem_rotas_publicadas_comeca_a_lista(area, publicado, monkeypatch
     monkeypatch.setattr(coletor, "ASSIN_ROTA", {("ariquemes", "612", HOJE.isoformat()): "primeira"})
     assert coletor.conferir_rotas(HOJE.isoformat()) == 0
     assert json.loads((area / "docs/c/ariquemes/rotas.json").read_text()) == {"612": ["primeira"]}
-
-
-# ------------------------------------------------ 18/12 de Trindade: a INLOG não devolve mais; o arquivo das 22h30 está na publicação antiga
-D18 = "2026-12-18"
-AS_2230 = {"dia": D18, "at": "22:30", "ph": "bf21a9e8fb", "ap": 0, "S": setores(9, 98) + [
-    {"s": "3005", "sit": "ATIVO", "pct": 60}, {"s": "3006", "sit": "ATIVO", "pct": 97}, {"s": "3007", "sit": "AGUARDANDO", "pct": 0}]}
-
-
-@pytest.fixture
-def dia18(area, publicado, monkeypatch):
-    monkeypatch.setenv("SENHA_SITE", "nova")
-    monkeypatch.setenv("SENHA_SITE_ANTIGA", "antiga")
-    publicado["hist/index.json"] = {"dias": {"2026-12-17": marca(), D18: {"s": "vazio", "e": "1", "re": 1, "v": 17.0}, "2026-12-19": marca()}}
-    arq = area / "18.json"
-    coletor.criptografar(json.dumps(AS_2230).encode(), str(arq), True, senha="antiga", it=600000)   # formato de antes das senhas por cidade
-    antigo, normal = json.loads(arq.read_text()), coletor.requests.get
-
-    def get(url, **k):
-        return Resposta(200, antigo) if "/%s/hist/%s.enc.json" % (coletor.VOLTA_DE, D18) in url else normal(url, **k)
-    monkeypatch.setattr(coletor.requests, "get", get)
-    return area
-
-
-def test_18_de_dezembro_volta_com_a_coleta_das_22h30(dia18, capsys):
-    coletor.trazer_dia_18("2026-12-24")
-    v = dias_locais(dia18, "trindade")[D18]
-    assert (v["s"], v["n"], v["i"], v["m"]) == ("final", 11, 1, round((9 * 98 + 60 + 97) / 11)) and "e" not in v
-    e = json.loads((local(dia18, "trindade").parent / (D18 + ".enc.json")).read_text())
-    raw, i = coletor.decifrar(e, [coletor.senha_cidade("trindade", "nova")])
-    assert json.loads(raw)["at"] == "22:30" and len(json.loads(raw)["S"]) == 12
-    assert sorted(dias_locais(dia18, "trindade")) == ["2026-12-17", D18, "2026-12-19"]
-    assert capsys.readouterr().out.strip() == "18/12 de Trindade de volta ao histórico, 0 falhas"
-
-
-def test_18_de_dezembro_so_volta_se_nao_tem_dados(dia18, publicado, capsys):
-    publicado["hist/index.json"]["dias"][D18] = marca(m=99)
-    coletor.trazer_dia_18("2026-12-24")
-    assert not local(dia18, "trindade").exists() and capsys.readouterr().out == ""
-
-
-def test_18_de_dezembro_sem_a_senha_antiga_nao_muda_nada(dia18, monkeypatch):
-    monkeypatch.delenv("SENHA_SITE_ANTIGA")
-    with pytest.raises(ValueError):
-        coletor.trazer_dia_18("2026-12-24")
-    assert not local(dia18, "trindade").exists()
-
-
-def test_18_de_dezembro_depois_do_prazo_nao_tenta_mais(dia18, monkeypatch):
-    monkeypatch.setattr(coletor, "indice_hist", lambda: 1 / 0)
-    coletor.trazer_dia_18("2026-12-27")
-
-
-def test_coleta_segue_quando_o_18_de_dezembro_nao_volta(area, inlog, monkeypatch, capsys):
-    def quebra(dia):
-        raise ValueError("senha")
-    monkeypatch.setattr(coletor, "trazer_dia_18", quebra, raising=False)
-    inlog.resposta = setores()
-    coleta(monkeypatch)
-    saida = capsys.readouterr().out
-    assert "18/12 de Trindade: falhou (ValueError)" in saida and "tempo total" in saida
-    assert dias_locais(area, "jatai")[ONTEM]["s"] == "final"
 
 
 # ------------------------------------------------ pedido de Ariquemes: a rota editada em 24/12 não pegou os dias que estavam fora do índice

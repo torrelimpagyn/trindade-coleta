@@ -9,6 +9,9 @@ const ler = c => fs.readFileSync(new URL(c, import.meta.url), 'utf8');
 const FONTE = ler('../docs/acesso.js');
 const SB = { url: 'https://exemplo.supabase.co', chave: 'sb_publishable_teste', dominio: 'exemplo.invalid' };
 const MIN = 60e3, HORA = 60 * MIN, DIA = 24 * HORA;
+// O mesmo arquivo com as constantes da troca ligadas, para testar o que ainda está desligado.
+const CONST = { AVISO_SENHA_GERAL: "''", SENHA_GERAL_ENCERRADA: 'false', EMERGENCIA_DIAS: '0' };
+const comConst = o => Object.entries(o).reduce((f, [k, v]) => { const a = `const ${k} = ${CONST[k]};`; assert.equal(f.split(a).length, 2, a); return f.replace(a, () => `const ${k} = ${JSON.stringify(v)};`); }, FONTE);
 const sorteio = () => randomBytes(12).toString('hex');
 const FORA = 'Serviço de login fora do ar. Tente de novo em alguns minutos.';
 const ERRADA = 'Usuário ou senha incorretos.', BLOQ = 'Acesso bloqueado. Procure a Torre de Controle.';
@@ -50,7 +53,7 @@ function mundo(op = {}) {   // o que duas abas do mesmo navegador têm em comum:
     const amb = { fetch: w.fetch, localStorage: o.local || w.local, sessionStorage: a.sess, navigator: o.semTrava ? {} : { locks: w.locks }, document: a.doc, Date: Relogio,
       setInterval: (f, ms) => { a.timers.push({ f, ms, prox: w.agora + ms }); return a.timers.length; }, clearInterval() {} };
     if (!o.semSB) amb.SB = SB;
-    a.TC = new Function(...Object.keys(amb), FONTE + '\nreturn TC;')(...Object.values(amb));
+    a.TC = new Function(...Object.keys(amb), (o.fonte || FONTE) + '\nreturn TC;')(...Object.values(amb));
     a.volta = v => { a.doc.visibilityState = v; a.ouvintes.filter(x => x[0] === 'visibilitychange').forEach(x => x[1]()); };
     w.abas.push(a);
     return a;
@@ -403,6 +406,144 @@ test('abrir: sem nenhuma chave para a função, recusa direto, sem confirmar', a
   for (const [c, f] of [['anapolis', 'alertas'], ['jatai', 'painel']]) assert.equal((await erroDe(TC.abrir(e, c, f))).name, 'OperationError');
   assert.equal(w.pedidos.length, 0);
   TC.sair(); assert.equal((await erroDe(TC.abrir(e, 'anapolis'))).name, 'OperationError');
+});
+
+// ------------------------------------------------------------------ dias fechados
+const comHist = (hist, painel) => ({ ...ANA, funcoes: ['painel', 'hist'], chaves: { anapolis: { painel, ...(hist ? { hist } : {}) } } });
+
+test('dia fechado: tenta as chaves do histórico e depois as do painel; a de hoje só pelas do painel', async () => {
+  const [h2, h1, p2, p1] = Array.from({ length: 4 }, sorteio), { w, TC } = await logado({ perfil: comHist([h2, h1], [p2, p1]) });
+  assert.deepEqual(await TC.senhaCidade('anapolis', 'hist'), [h2, h1, p2, p1]);
+  for (const k of [h2, h1, p2, p1]) assert.deepEqual(await TC.abrir(await cifra({ k }, k, true), 'anapolis', 'hist'), { k });
+  assert.deepEqual(await TC.senhaCidade('anapolis'), [p2, p1]);
+  assert.equal(w.pedidos.length, 0);
+  assert.equal((await erroDe(TC.abrir(await cifra({}, h2), 'anapolis'))).name, 'OperationError');
+});
+
+test('dia fechado com o banco de antes, sem a lista hist: abre pela lista do painel', async () => {
+  const p = sorteio(), { w, TC } = await logado({ perfil: comHist(null, [p]) });
+  assert.deepEqual(await TC.senhaCidade('anapolis', 'hist'), [p]);
+  assert.deepEqual(await TC.abrir(await cifra({ d: 1 }, p, true), 'anapolis', 'hist'), { d: 1 });
+  assert.equal(w.pedidos.length, 0);
+  assert.deepEqual(await TC.senhaCidade('jatai', 'hist'), []);
+});
+
+test('dia fechado pela senha geral: abre com a chave do painel', async () => {
+  const { TC } = mundo().aba(), s = sorteio();
+  await TC.entrar('', s, false);
+  assert.deepEqual(await TC.senhaCidade('jatai', 'hist'), [derivada(s, 'jatai')]);
+  assert.deepEqual(await TC.abrir(await cifra({ a: 1 }, derivada(s, 'jatai')), 'jatai', 'hist'), { a: 1 });
+  assert.deepEqual(await TC.abrir(await cifra({ a: 2 }, s), 'jatai', 'hist'), { a: 2 });   // dia gravado com a própria senha
+});
+
+test('login só com Painel não abre o dia gravado com a chave do histórico, e confirma o acesso uma vez só', async () => {
+  const { w, TC } = await logado({ perfil: { ...ANA, chaves: { anapolis: { painel: [sorteio()] } } } });
+  assert.equal((await erroDe(TC.abrir(await cifra({}, sorteio()), 'anapolis', 'hist'))).name, 'OperationError');
+  assert.equal(w.vezes('acesso'), 1); assert.ok(TC.acesso());
+});
+
+test('página aberta durante a troca, com login: as chaves novas chegam numa confirmação só, sem sair', async () => {
+  const [p1, p2, h2] = Array.from({ length: 3 }, sorteio), { w, TC } = await logado({ perfil: comHist(null, [p1]) });
+  w.perfil = comHist([h2], [p2, p1]);
+  const [hoje, dia, antigo] = [await cifra({ q: 'hoje' }, p2), await cifra({ q: 'dia' }, h2), await cifra({ q: 'antigo' }, p1)];
+  const r = await Promise.all([TC.abrir(hoje, 'anapolis'), TC.abrir(dia, 'anapolis', 'hist'), TC.abrir(antigo, 'anapolis', 'hist')]);
+  assert.deepEqual(r.map(x => x.q), ['hoje', 'dia', 'antigo']);
+  assert.equal(w.vezes('acesso'), 1);
+});
+
+// ------------------------------------------------------------------ constantes da troca
+test('constantes publicadas: aviso vazio, senha geral aberta e prazo de emergência desligado', async () => {
+  for (const [k, v] of Object.entries(CONST)) assert.equal(FONTE.split(`const ${k} = ${v};`).length, 2, k);
+  const { TC } = mundo().aba(); await TC.entrar('', sorteio(), false);
+  assert.equal(TC.avisoGeral(), ''); assert.equal(TC.geralEncerrada, false);
+});
+
+test('aviso ligado: só para quem entrou com a senha geral', async () => {
+  const texto = 'A senha geral deixa de funcionar em 01/02.', fonte = comConst({ AVISO_SENHA_GERAL: texto }), w = mundo(), { TC } = w.aba({ fonte });
+  assert.equal(TC.avisoGeral(), '');
+  await TC.entrar('', sorteio(), true); assert.equal(TC.avisoGeral(), texto);
+  await TC.entrar('ana', sorteio(), true); assert.equal(TC.avisoGeral(), '');
+  w.local.m.clear(); w.local.setItem('tc_pw', 'antiga'); w.local.setItem('tc_pw_exp', w.agora + DIA);   // guardada no formato de antes dos logins
+  assert.equal(w.aba({ fonte }).TC.avisoGeral(), texto);
+});
+
+const FECHADA = () => comConst({ SENHA_GERAL_ENCERRADA: true });
+test('senha geral encerrada: usuário em branco é recusado, sem rede, e o login continua entrando', async () => {
+  const w = mundo(), { TC, sess } = w.aba({ fonte: FECHADA() });
+  assert.equal(TC.geralEncerrada, true);
+  for (const u of ['', '  ', null]) {
+    const e = await erroDe(TC.entrar(u, sorteio(), true));
+    assert.equal(e.message, 'A senha geral deixou de funcionar. Entre com o seu usuário.'); assert.equal(e.usuario, true);
+  }
+  assert.equal(TC.acesso(), null); assert.equal(w.pedidos.length + w.local.m.size + sess.m.size, 0);
+  assert.equal((await TC.entrar('ana', sorteio(), true)).u, 'ana');
+});
+
+test('senha geral encerrada: ao abrir, a guardada sai do aparelho e a entrada diz por quê, uma vez', async () => {
+  for (const [k, v] of [['tc_acesso', JSON.stringify({ n: 'Senha geral', adm: 1, m: 'x' })], ['tc_pw', 'x']]) for (const onde of ['local', 'sess']) {
+    const w = mundo(), sess = loja(), l = onde === 'local' ? w.local : sess;
+    l.setItem(k, v); if (l === w.local) l.setItem(k + '_exp', String(w.agora + DIA)); l.setItem('tc_tema', 'dark');
+    const { TC } = w.aba({ sess, fonte: FECHADA() });
+    assert.equal(TC.acesso(), null); assert.deepEqual([...l.m.keys()].filter(x => x !== 'tc_aviso'), ['tc_tema']);
+    assert.equal(await TC.revalidar(), 'inativo'); assert.equal(w.pedidos.length, 0);
+    assert.equal(TC.aviso(), 'A senha geral deixou de funcionar. Entre com o seu usuário.'); assert.equal(TC.aviso(), null);
+    assert.deepEqual([...l.m.keys()], ['tc_tema']);
+  }
+});
+
+test('senha geral encerrada: se a primeira página aberta não mostra o motivo, a seguinte mostra, uma vez', async () => {
+  const fonte = FECHADA(), motivo = 'A senha geral deixou de funcionar. Entre com o seu usuário.';
+  const guardada = w => { w.local.setItem('tc_acesso', JSON.stringify({ n: 'Senha geral', adm: 1, m: 'x' })); w.local.setItem('tc_acesso_exp', String(w.agora + DIA)); };
+  let w = mundo(); guardada(w);
+  assert.equal(w.aba({ fonte }).TC.acesso(), null);   // Consulta ou Configurações: não chama aviso()
+  assert.equal(w.aba({ fonte }).TC.aviso(), motivo, 'em outra aba'); assert.equal(w.aba({ fonte }).TC.aviso(), null); assert.equal(w.local.m.size, 0);
+  w = mundo(); guardada(w); w.aba({ fonte });
+  const { TC } = w.aba({ fonte }); await TC.entrar('ana', sorteio(), true); TC.sair();
+  assert.equal(w.aba({ fonte }).TC.aviso(), null, 'quem já entrou com o usuário não recebe a frase ao sair');
+  w = mundo(); guardada(w); w.aba({ fonte });
+  assert.equal(w.aba().TC.aviso(), null, 'entrada pela senha geral reaberta'); assert.equal(w.local.m.size, 0);
+});
+
+test('senha geral encerrada: o login guardado no mesmo aparelho continua, sem recado', async () => {
+  const { w } = await logado({ lembrar: true });
+  w.local.setItem('tc_acesso', JSON.stringify({ n: 'Senha geral', adm: 1, m: 'x' })); w.local.setItem('tc_acesso_exp', String(w.agora + DIA));
+  const { TC } = w.aba({ fonte: FECHADA() });
+  assert.equal(w.local.getItem('tc_aviso'), null); assert.equal(TC.acesso().u, 'ana'); assert.equal(TC.aviso(), null); assert.equal(w.local.getItem('tc_acesso'), null); assert.ok(w.local.getItem('tc_login_exp'));
+});
+
+test('senha geral encerrada: o que uma aba antiga gravar depois não vale nem derruba o login', async () => {
+  const w = mundo(), nova = w.aba({ fonte: FECHADA() }), g = JSON.stringify({ n: 'Senha geral', adm: 1, m: 'x' });
+  await nova.TC.entrar('ana', sorteio(), true);
+  w.local.setItem('tc_acesso', g); w.local.setItem('tc_acesso_exp', String(w.agora + DIA)); w.local.setItem('tc_pw', 'x'); w.local.setItem('tc_pw_exp', String(w.agora + DIA));
+  assert.equal(nova.TC.acesso().u, 'ana'); assert.equal(await nova.TC.revalidar(), 'ok');
+  w.perfil = { ok: false };
+  assert.equal(await nova.TC.revalidar(), 'inativo'); assert.equal(nova.TC.acesso(), null); assert.equal(w.local.m.size, 0);
+});
+
+test('prazo de emergência: sem o serviço, o login lembrado vale os dias da constante, mesmo com o token vencido', async () => {
+  const k = sorteio(), perfil = { ...ANA, chaves: { anapolis: { painel: [k] } } };
+  const { w } = await logado({ lembrar: true, perfil }), t = w.agora;
+  w.r.acesso = w.r.renovar = () => { throw new TypeError('sem rede'); };
+  w.agora = t + 3 * DIA; assert.equal(w.aba().TC.acesso(), null, 'desligado, valem as 24 horas');
+  const { TC } = w.aba({ fonte: comConst({ EMERGENCIA_DIAS: 7 }) }), foto = w.local.foto();
+  assert.equal(TC.acesso().u, 'ana'); assert.equal(await TC.revalidar(), 'offline'); assert.equal(w.local.foto(), foto);
+  assert.deepEqual(await TC.abrir(await cifra({ x: 1 }, k), 'anapolis'), { x: 1 });
+  w.agora = t + 7 * DIA + MIN; assert.equal(TC.acesso(), null, 'passou do prazo');
+});
+
+test('prazo de emergência: os 30 dias vencidos não apagam o login; desligado de novo, apagam', async () => {
+  const { w } = await logado({ lembrar: true }), t = w.agora;
+  w.agora = t + 29 * DIA; assert.equal(await w.aba().TC.revalidar(), 'ok');   // confirmado na véspera da queda
+  w.r.acesso = w.r.renovar = () => { throw new TypeError('sem rede'); };
+  w.agora = t + 31 * DIA; const { TC } = w.aba({ fonte: comConst({ EMERGENCIA_DIAS: 7 }) });
+  assert.equal(TC.acesso().u, 'ana'); assert.equal(await TC.revalidar(), 'offline'); assert.ok(w.local.getItem('tc_sb'));
+  assert.equal(w.aba().TC.acesso(), null); assert.equal(w.local.m.size, 0);
+});
+
+test('prazo de emergência não estica a senha geral nem segura quem o servidor recusou', async () => {
+  const fonte = comConst({ EMERGENCIA_DIAS: 7 }), w = mundo(), { TC } = w.aba({ fonte });
+  await TC.entrar('', sorteio(), true); w.agora += 30 * DIA + 1; assert.equal(TC.acesso(), null); assert.equal(w.local.m.size, 0);
+  await TC.entrar('ana', sorteio(), true); w.perfil = { ok: false }; assert.equal(await TC.revalidar(), 'inativo'); assert.equal(TC.acesso(), null);
 });
 
 // ------------------------------------------------------------------ sair, vigiar, token

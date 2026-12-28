@@ -20,6 +20,7 @@ def ambiente(tmp_path, monkeypatch):
     """Tudo em pasta temporária, sem rede e sem as variáveis novas."""
     monkeypatch.setattr(coletor, "CACHE", str(tmp_path / "cache"))
     monkeypatch.setattr(coletor, "CID", {})
+    monkeypatch.setattr(coletor, "_RODADA", {})
     monkeypatch.setattr(coletor, "ITERACOES", 100000)   # só para o teste não demorar
     monkeypatch.setenv("SENHA_SITE", SENHA)
     for v in ("SENHA_SITE_ANTIGA", "SUPABASE_URL", "TOKEN_COLETOR", "ALERTAS_URL", "ALERTAS_CHAVE"):
@@ -251,22 +252,20 @@ def test_registro_do_envio_nao_guarda_chaves_nem_token(servico, tmp_path):
         assert x not in texto
 
 
-def test_falha_no_envio_nao_para_a_coleta(monkeypatch, capsys):
-    """main(): o envio vem logo depois de usuarios() e, se quebrar, as etapas seguintes rodam."""
-    ordem = []
-    for nome in ("hoje_cidade", "trazer_dias_de_volta", "trazer_dia_18", "pedidos_manuais", "usuarios", "recriptografar",
-                 "atualizar_pesos", "refazer_medias", "atualizar_conclusao", "alertas"):
-        monkeypatch.setattr(coletor, nome, lambda *a, n=nome, **k: ordem.append(n), raising=False)
-    monkeypatch.setattr(coletor, "entrar", lambda: None)
-    monkeypatch.setattr(coletor, "ORCAMENTO", -1e12)   # nenhum dia antigo
-
-    def quebra():
-        ordem.append("enviar_chaves")
+def test_erro_inesperado_no_envio_nao_para_a_coleta(monkeypatch, capsys):
+    def quebra(prontas):
         raise OSError("texto que não pode ir para o log")
-
     monkeypatch.setattr(coletor, "enviar_chaves", quebra)
-    coletor.main()
-    i = ordem.index("usuarios")
-    assert ordem[i:i + 3] == ["usuarios", "enviar_chaves", "recriptografar"] and ordem[-1] == "alertas"
-    saida = capsys.readouterr().out
-    assert "ERRO no envio das chaves (OSError)\n" in saida and "texto que" not in saida
+    assert coletor.enviar() is False
+    assert capsys.readouterr().out == "ERRO no envio das chaves (OSError)\n"
+
+
+def test_com_senha_forte_vao_as_chaves_do_historico_e_as_cidades_prontas(servico, monkeypatch, tmp_path):
+    monkeypatch.setenv("SENHA_SITE", "Ab0_-" * 8 + "xyz")
+    servico.corpo = {"ok": True, "mudaram": 37, "com_anterior": ["jatai", "_outras", "cidade-que-nao-existe", 7]}
+    assert coletor.enviar_chaves() is True
+    p = servico.pedidos[0]["json"]
+    assert p["prontas"] == [] and len(p["chaves"]) == 37 and len({x["senha"] for x in p["chaves"]}) == 37
+    assert {x["cidade"] for x in p["chaves"] if x["funcao"] == "hist"} == set(coletor.CIDADES)
+    assert coletor.ultimo_envio()["ca"] == ["jatai", "_outras"]
+    assert coletor.enviar_chaves(["jatai"]) is True and servico.pedidos[1]["json"]["prontas"] == ["jatai"]

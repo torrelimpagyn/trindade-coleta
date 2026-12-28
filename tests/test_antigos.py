@@ -78,9 +78,7 @@ def test_o_que_esta_certo_fica_como_esta(hoje, d, marca_de_agora):
     assert not arquivo(hoje, "trindade", d).exists()
 
 
-def test_roda_uma_vez_por_execucao_e_nao_depende_da_outra_volta(hoje, monkeypatch, capsys):
-    (hoje / "coletor" / "cache").mkdir(parents=True, exist_ok=True)
-    (hoje / "coletor" / "cache" / "volta.json").write_text('{"dias": 0}')   # a volta de 24/12 já rodou nesta execução
+def test_roda_uma_vez_por_execucao(hoje, monkeypatch, capsys):
     coletor.trazer_dias_antigos(DIA)
     assert "72, 0 falhas" in capsys.readouterr().out
     monkeypatch.setattr(coletor, "VOLTA_REPO", "nao-existe")
@@ -159,18 +157,23 @@ def test_o_log_da_troca_conta_cada_dia_uma_vez(area, publicado, monkeypatch, cap
     arq = area / "x.json"
     coletor.criptografar(b"{}", str(arq), True, senha=ANTIGA, it=coletor.ITERACOES)
     publicado[pasta("jatai") + ANTIGOS[-1] + ".enc.json"] = json.loads(arq.read_text())
+    monkeypatch.setattr(coletor, "CONFERE_CHAVE_MIN", 0)
     coletor.recriptografar(200)
-    esperado = 10 * len(DIAS) + len(ANTIGOS) - 1
-    assert "1 dias do histórico regravados nesta rodada, 0 já estavam com a senha nova, 1 falhas, faltam %d" % esperado in capsys.readouterr().out
+    coletor.conferir_regravacao()
+    assert "1 dias do histórico regravados nesta rodada, 0 já estavam com a senha nova, 1 falhas, faltam %d · dias com a chave do histórico: 0 · por conferir: %d" % (
+        len(ANTIGOS) - 1, 10 * len(DIAS)) in capsys.readouterr().out
 
 
 def test_github_sem_responder_nao_segura_a_coleta_na_troca_da_senha(hoje, publicado, monkeypatch):
     monkeypatch.setenv("SENHA_SITE_ANTIGA", ANTIGA)
     monkeypatch.setattr(coletor, "_T0", 0)
     monkeypatch.setattr(coletor, "RECRIPTO_MIN", 3)
+    monkeypatch.setattr(coletor, "CONFERE_CHAVE_MIN", 2)
     for slug in coletor.CIDADES:   # os índices já estão na máquina
         coletor.usar_cidade(slug)
-        coletor.salvar_indice(coletor.indice_hist(), DIA)
+        idx = coletor.indice_hist()
+        idx["dias"]["2026-12-13"].pop("k")
+        coletor.salvar_indice(idx, DIA)
     pedidos = []
 
     def preso(url, **k):
@@ -179,16 +182,17 @@ def test_github_sem_responder_nao_segura_a_coleta_na_troca_da_senha(hoje, public
     monkeypatch.setattr(coletor.requests, "get", preso)
     coletor.recriptografar(200)
     assert len(pedidos) == 3
+    coletor.conferir_regravacao()
+    assert len(pedidos) == 5
 
 
-@pytest.mark.parametrize("quebra", ["trazer_dias_de_volta", "trazer_dias_antigos"])
-def test_uma_volta_que_falha_nao_impede_a_outra_nem_a_coleta(area, monkeypatch, capsys, quebra):
+def test_a_volta_que_falha_nao_impede_a_coleta(area, monkeypatch, capsys):
     ordem = []
-    for nome in ("trazer_dias_de_volta", "trazer_dias_antigos", "trazer_dia_18", "pedidos_manuais", "usuarios", "recriptografar", "atualizar_pesos",
-                 "refazer_medias", "atualizar_conclusao", "alertas", "hoje_cidade"):
+    for nome in ("trazer_dias_antigos", "pedidos_manuais", "regravar_bases", "recriptografar", "atualizar_pesos", "refazer_medias", "atualizar_conclusao",
+                 "conferir_regravacao", "alertas", "hoje_cidade"):
         def etapa(*a, _n=nome, **k):
             ordem.append(_n)
-            if _n == quebra:
+            if _n == "trazer_dias_antigos":
                 raise RuntimeError("git")
         monkeypatch.setattr(coletor, nome, etapa)
     monkeypatch.setattr(coletor, "entrar", lambda: None)
@@ -196,8 +200,7 @@ def test_uma_volta_que_falha_nao_impede_a_outra_nem_a_coleta(area, monkeypatch, 
     monkeypatch.setattr(coletor, "proximo_dia_antigo", lambda idx, dia, feitos: None)
     monkeypatch.setattr(coletor, "_T0", coletor.time.time())
     coletor.main()
-    assert ordem.index("hoje_cidade") < ordem.index("trazer_dias_antigos") < ordem.index("recriptografar")
-    assert "trazer_dias_de_volta" in ordem and "trazer_dia_18" in ordem
+    assert ordem.index("hoje_cidade") < ordem.index("trazer_dias_antigos") < ordem.index("recriptografar") < ordem.index("conferir_regravacao")
     saida = capsys.readouterr().out
     assert "tempo total" in saida and "falhou (RuntimeError)" in saida
 

@@ -50,6 +50,33 @@ test('coletor: grava pelo banco com a chave só em apikey', async () => {
   assert.deepEqual(JSON.parse(p.corpo), {p: CARGA});
 });
 
+const NOVA = {chaves: [...CARGA.chaves, {cidade: 'anapolis', funcao: 'hist', senha: 'valor-de-teste-2'}], prontas: []};
+test('coletor: a carga com prontas, mesmo vazia, vai para coletor_sincronizar', async () => {
+  const tratativas = {url: 'https://script.google.com/macros/s/exemplo/exec', chave: 'inventada'};
+  for (const [carga, volta] of [[NOVA, {mudaram: 2, com_anterior: []}], [{...NOVA, prontas: ['anapolis', '_outras'], tratativas}, {mudaram: 0, com_anterior: ['jatai', '_outras']}]]) {
+    pedidos = []; rede = () => resp(200, {...volta, extra: 'x'});
+    const r = await enviar({...carga, extra: 1});
+    assert.equal(r.status, 200); assert.deepEqual(await r.json(), {ok: true, ...volta});
+    assert.equal(pedidos.length, 1); assert.equal(pedidos[0].url, URL_SB + '/rest/v1/rpc/coletor_sincronizar');
+    assert.equal(pedidos[0].cab.get('apikey'), SECRETA); assert.equal(pedidos[0].cab.get('authorization'), null);
+    assert.deepEqual(JSON.parse(pedidos[0].corpo), {p: carga});
+  }
+});
+
+test('coletor: carga nova fora da regra responde 400; resposta incompleta do banco responde 502', async () => {
+  for (const ruim of [{...NOVA, prontas: null}, {...NOVA, prontas: 'anapolis'}, {...NOVA, prontas: ['x']}, {...NOVA, chaves: []}, {chaves: NOVA.chaves}]) assert.equal((await enviar(ruim)).status, 400);
+  assert.equal((await enviar(NOVA, {})).status, 401);
+  assert.equal(pedidos.length, 0);
+  const falhas = [() => resp(200, 2), () => resp(200, null), () => resp(200, {mudaram: 2}), () => resp(200, {mudaram: 2, com_anterior: 'valor-de-teste'}), () => resp(200, {com_anterior: []}),
+    () => resp(404, {code: 'PGRST202', message: 'valor-de-teste'}), () => { throw new TypeError('valor-de-teste'); }];
+  for (const f of falhas) {
+    rede = f; const r = await enviar(NOVA);
+    assert.equal(r.status, 502); assert.deepEqual(await r.json(), {erro: 'banco'});
+  }
+  assert.equal(registros.length, falhas.length);
+  assert.doesNotMatch(registros.join('\n'), new RegExp(['valor-de-teste', TOKEN, SECRETA].join('|')));
+});
+
 test('coletor: token errado ou ausente responde 401 sem tocar no banco', async () => {
   for (const cab of [{}, {'x-coletor-token': ''}, {'x-coletor-token': TOKEN.slice(1)}, {'x-coletor-token': TOKEN + 'a'}]) {
     const r = await enviar(CARGA, cab);
@@ -295,6 +322,9 @@ test('desbloquear', async () => {
   assert.deepEqual(ordem.slice(1), [
     ['adm_salvar', {p_autor: ADM, p_alvo: ALVO, p: {ativo: true}}],
     ['updateUserById', {id: ALVO, ban_duration: 'none'}]]);
+  // o banco já liberou: na lista o login aparece ativo, e o botão que aparece é o de bloquear
+  respostas.updateUserById = {data: null, error: {status: 500}};
+  assert.deepEqual(await chamar({acao: 'desbloquear', id: ALVO}), {st: 502, j: {erro: 'O acesso foi liberado, mas o serviço de login não confirmou. Se a pessoa não conseguir entrar, bloqueie e desbloqueie de novo em alguns minutos.'}});
 });
 
 test('excluir: primeiro o banco, depois o Auth', async () => {
