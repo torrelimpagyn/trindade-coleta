@@ -152,7 +152,7 @@ async function atende(req: Request, url: string, secreta: string, publicavel: st
       const p_alvo = alvo();
       await salvar(p_alvo, { ativo: true });
       if (!await tenta('desbloquear', () => auth.updateUserById(p_alvo, { ban_duration: 'none' }))) {
-        throw new Recusa(502, 'O serviço de login não confirmou. Desbloqueie de novo em alguns minutos.');
+        throw new Recusa(502, 'O acesso foi liberado, mas o serviço de login não confirmou. Se a pessoa não conseguir entrar, bloqueie e desbloqueie de novo em alguns minutos.');
       }
       return { ok: true };
     }
