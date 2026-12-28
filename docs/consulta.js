@@ -423,15 +423,22 @@ const RUAS=new Map();                                            // cidades já 
 const LIMITE=6;                                                  // ruas na lista antes de "Mostrar todas"
 
 function mostrar(html,anuncio){
-  ALVO=null;soltaMapas();$('enSaida').innerHTML=html;$('enDiz').textContent=anuncio||'';
+  ALVO=null;soltaMapas();$('enSaida').innerHTML=html;$('enDiz').textContent=anuncio||'';mostraLocal();
+}
+function mostraLocal(){
   $('enLocal').hidden=!!$('enRua').value.trim()||$('enRua').disabled;   // é outro jeito de dizer onde: só com o campo vazio
 }
 const vazio=(titulo,texto,extra)=>`<div class="vazio"><h2>${esc(titulo)}</h2><p>${esc(texto)}</p>${extra||''}</div>`;
 const esperando=t=>mostrar(`<p class="comeco">${esc(t)}</p>`,t);
 function comeco(){
   if(!K){esperando('Carregando as ruas de '+CX.n+'.');return}
+  if(COMECO===K){mostraLocal();return}   // já está na tela: o mapa continua como a pessoa deixou
   const ex=K.ST.find(r=>r.sec.length===1&&!r.dup&&/^Rua (das|dos|da|do) [A-Z]/.test(r.n))||K.ST.find(r=>r.sec.length)||K.ST[0];
-  mostrar('<p class="comeco">Digite o nome da rua'+(ex?'. Exemplo: '+esc(ex.n):'')+'.</p>');
+  mostrar('<p class="comeco">Digite o nome da rua'+(ex?'. Exemplo: '+esc(ex.n):'')+'. Ou toque num ponto do mapa.</p>'
+    +`<figure class="mapa mapa-cidade aberto"><div class="mapa-quadro"><div class="mapa-folha" id="enCidMapa" role="application" aria-label="Mapa das rotas de ${esc(CX.n)}"></div>`
+    +'<div class="q-zoom"><button type="button" class="q-zoom-bt" data-zoom="1" aria-label="Aproximar">+</button><button type="button" class="q-zoom-bt" data-zoom="-1" aria-label="Afastar">&minus;</button></div></div>'
+    +'<div class="toque" id="enCidToque" aria-live="polite"></div><button type="button" class="botao-texto" data-maior="">Abrir maior</button></figure>');
+  COMECO=K;mapaCidade();
 }
 const nenhuma=()=>mostrar(vazio('Nenhuma rua com esse nome em '+CX.n,'Confira a grafia ou digite só uma parte do nome.'),'Nenhuma rua com esse nome em '+CX.n+'.');
 function naoRespondeu(deNovo){
@@ -456,7 +463,7 @@ function responde(alvo,foco){
   const o=resposta(K,ALVO,ACESSO),varios=o.trechos.length>1;
   $('enSaida').innerHTML=`<div class="resposta"><h2 class="rua-nome" id="enRuaT" tabindex="-1">${esc(o.titulo)}</h2><p class="rua-lugar">${esc(o.lugar)}</p>${o.explica?`<p class="explica">${esc(o.explica)}</p>`:''}`
     +o.trechos.map((t,i)=>`<section class="trecho"${varios?` aria-label="${esc('Rota '+t.rota)}"`:''}>${t.trecho?`<h3>${esc(t.trecho)}</h3>`:''}<ul class="lista" id="enF${i}"></ul>`
-      +`<div><button type="button" class="botao-texto abre-mapa" aria-expanded="false" aria-controls="enM${i}">Ver no mapa</button><figure class="mapa" id="enM${i}"><div class="mapa-quadro"><div class="mapa-folha" data-i="${i}" role="img" aria-label="${esc(o.titulo+' no setor da rota '+t.rota)}"></div></div>`
+      +`<div>${varios?`<button type="button" class="botao-texto abre-mapa" aria-expanded="false" aria-controls="enM${i}">Ver no mapa</button>`:''}<figure class="mapa${varios?'':' aberto'}" id="enM${i}"><div class="mapa-quadro"><div class="mapa-folha" data-i="${i}" role="img" aria-label="${esc(o.titulo+' no setor da rota '+t.rota)}"></div></div>`
       +`<figcaption><ul class="legenda">${legenda(o.titulo,t.rota)}</ul><button type="button" class="botao-texto" data-maior="${i}">Abrir maior</button></figcaption></figure></div></section>`).join('')
     +(varios?'<ul class="lista ultima-geral" id="enU"></ul>':'')+'</div>';
   atualiza();
@@ -640,33 +647,41 @@ async function carregaHoje(){
   atualiza();
 }
 
-/* ---------- mapa: só é baixado quando há uma resposta na tela ---------- */
+/* ---------- mapa: o da cidade, na abertura, e o de cada resposta. A biblioteca só é baixada quando um deles vai aparecer ---------- */
 const LEAFLET='https://unpkg.com/leaflet@1.9.4/dist/leaflet';
-let LF=null,MAPAS=[],OLHO=null,GRANDE=null;
+let LF=null,MAPAS=[],OLHO=null,GRANDE=null,MCID=null,COMECO=null;   // MCID: o mapa da cidade. COMECO: a cidade cuja tela de início está aberta
 function leaflet(){
   if(window.L)return Promise.resolve();
   const poe=(tag,at)=>new Promise((ok,no)=>{const x=Object.assign(document.createElement(tag),at,{crossOrigin:'anonymous',onload:ok,onerror:()=>{x.remove();no(new Error('mapa'))}});document.head.appendChild(x)});
   return LF||(LF=Promise.all([poe('link',{rel:'stylesheet',href:LEAFLET+'.css',integrity:'sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H'}),
     poe('script',{src:LEAFLET+'.js',integrity:'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH'})]).catch(e=>{LF=null;throw e}));
 }
-/* grande: mexe com um dedo, tem zoom e responde ao toque. O pequeno é parado: o dedo rola a página. */
-function criaMapa(el,cod,grande){
-  const m=L.map(el,{zoomControl:false,zoomSnap:.25,dragging:grande,touchZoom:grande,scrollWheelZoom:grande,doubleClickZoom:grande,boxZoom:grande,keyboard:grande,zoomAnimation:grande,fadeAnimation:grande});
+/* modo 'grande' (na janela): mexe com um dedo, tem zoom e responde ao toque. 'cidade' (na abertura): o mesmo, mas no celular um dedo rola a página e dois aproximam.
+   Sem modo (na resposta): parado. cod: a rota em destaque, ou null. */
+function criaMapa(el,cod,modo){
+  const grande=!!modo,naPagina=modo==='cidade',dedo=matchMedia('(pointer:coarse)').matches;
+  const m=L.map(el,{zoomControl:false,zoomSnap:.25,dragging:grande&&!(naPagina&&dedo),touchZoom:grande,scrollWheelZoom:grande&&!naPagina,doubleClickZoom:grande,boxZoom:grande,keyboard:grande,zoomAnimation:grande,fadeAnimation:grande});
   m.attributionControl.setPrefix(false);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,className:'m-chao',attribution:'Mapa © Esri · Ruas © OpenStreetMap'}).addTo(m);
   const forma=(P,c)=>L.polygon(P,{className:c,interactive:false}),S=K.C.sectors.filter(COLETA),nomes=[];
-  S.filter(s=>s.code!==cod).forEach(s=>forma(s.rings,'m-outro').addTo(m));
-  const meu=forma(K.SEC[cod].rings,'m-setor').addTo(m);
+  S.filter(s=>s.code!==cod).forEach(s=>forma(s.rings,cod?'m-outro':'m-rota').addTo(m));
+  const meu=cod&&forma(K.SEC[cod].rings,'m-setor').addTo(m);
   if(grande)S.forEach(s=>{const b=L.latLngBounds(s.rings.flat());nomes.push([b,L.tooltip({permanent:true,direction:'center',className:'m-nome'+(s.code===cod?' meu':'')}).setLatLng(b.getCenter()).setContent(esc(s.code))])});
-  if(ALVO.rua!=null){const l=K.linhas(K.ST[ALVO.rua]);L.polyline(l,{className:'m-fundo',interactive:false}).addTo(m);L.polyline(l,{className:'m-esta',interactive:false}).addTo(m)}
-  if(ALVO.ponto)pino(ALVO.ponto).addTo(m);
-  m.fitBounds(meu.getBounds(),{padding:grande?[24,24]:[10,10]});
+  if(ALVO&&ALVO.rua!=null){const l=K.linhas(K.ST[ALVO.rua]);L.polyline(l,{className:'m-fundo',interactive:false}).addTo(m);L.polyline(l,{className:'m-esta',interactive:false}).addTo(m)}
+  if(ALVO&&ALVO.ponto)pino(ALVO.ponto).addTo(m);
+  m.fitBounds(meu?meu.getBounds():L.latLngBounds(S.flatMap(s=>s.rings.flat())),{padding:grande?[24,24]:[10,10]});
   const letreiros=()=>nomes.forEach(([b,t])=>{const p=m.latLngToLayerPoint(b.getNorthWest()),q=m.latLngToLayerPoint(b.getSouthEast()),cabe=q.x-p.x>56&&q.y-p.y>34;if(cabe!==m.hasLayer(t))cabe?t.addTo(m):t.remove()});   // o número só entra onde cabe no setor
   if(grande){letreiros();m.on('zoomend',letreiros)}
   return m;
 }
 const pino=p=>L.marker(p,{interactive:false,keyboard:false,icon:L.divIcon({className:'',html:'<svg class="m-pino" viewBox="-18 -52 36 54" aria-hidden="true"><path d="M0 0C-5 -13 -17 -20 -17 -34a17 17 0 1 1 34 0C17 -20 5 -13 0 0Z"/><circle cx="0" cy="-34" r="6.5"/></svg>',iconSize:[28,42],iconAnchor:[14,41]})});
-function soltaMapas(){if(OLHO)OLHO.disconnect();OLHO=null;MAPAS.forEach(m=>m.remove());MAPAS=[]}
+function soltaMapas(){if(OLHO)OLHO.disconnect();OLHO=null;MAPAS.forEach(m=>m.remove());MAPAS=[];MCID=COMECO=null}
+function mapaCidade(){
+  const el=$('enCidMapa'),vez=MAPAS,vale=()=>MAPAS===vez;let aqui=null;   // soltaMapas troca a lista: se mudou, a tela já é outra
+  leaflet().then(()=>{if(!vale())return;MAPAS.push(MCID=criaMapa(el,null,'cidade'));const m=MCID;
+    m.on('click',e=>{const p=[e.latlng.lat,e.latlng.lng];if(aqui)aqui.remove();aqui=pino(p).addTo(m);tocou(p,'enCidToque')})
+  }).catch(()=>{if(vale()){COMECO=null;el.innerHTML='<p class="mapa-falha">O mapa não carregou.</p>'}});
+}
 function olhaMapas(){   // cada mapa nasce quando chega perto da tela: uma rua pode ter dez rotas
   const vez=ALVO,L0=[...$('enSaida').querySelectorAll('.mapa-folha')];if(!L0.length)return;
   const faz=el=>leaflet().then(()=>{if(ALVO===vez&&!el.dataset.pronto){el.dataset.pronto=1;MAPAS.push(criaMapa(el,rotaDoMapa(el.dataset.i),false))}}).catch(()=>{if(ALVO===vez)el.innerHTML='<p class="mapa-falha">O mapa não carregou.</p>'});
@@ -675,19 +690,19 @@ function olhaMapas(){   // cada mapa nasce quando chega perto da tela: uma rua p
   L0.forEach(el=>OLHO.observe(el));
 }
 const rotaDoMapa=i=>resposta(K,ALVO,ACESSO).trechos[i].rota;
-function abreGrande(i){
-  const cod=rotaDoMapa(i),jan=$('enJan');
-  $('enJanT').textContent=$('enRuaT').textContent;$('enToque').innerHTML='<p>Toque num ponto do mapa para ver a rota dele.</p>';
+function abreGrande(i){   // i: qual trecho da resposta; '' = a cidade inteira
+  const cod=i===''?null:rotaDoMapa(+i),jan=$('enJan');
+  $('enJanT').textContent=cod?$('enRuaT').textContent:'Rotas de '+CX.n;$('enToque').innerHTML='<p>Toque num ponto do mapa para ver a rota dele.</p>';
   jan.showModal();$('enJanT').focus();
   try{history.pushState({...history.state,mapa:1},'')}catch(e){}
-  leaflet().then(()=>{if(!jan.open||GRANDE||!ALVO)return;GRANDE=criaMapa($('enJanMapa'),cod,true);let aqui=null;
-    GRANDE.on('click',e=>{const p=[e.latlng.lat,e.latlng.lng];if(aqui)aqui.remove();aqui=pino(p).addTo(GRANDE);tocou(p)})}).catch(()=>{$('enToque').innerHTML='<p>O mapa não carregou.</p>'});
+  leaflet().then(()=>{if(!jan.open||GRANDE||cod&&!ALVO)return;GRANDE=criaMapa($('enJanMapa'),cod,'grande');let aqui=null;
+    GRANDE.on('click',e=>{const p=[e.latlng.lat,e.latlng.lng];if(aqui)aqui.remove();aqui=pino(p).addTo(GRANDE);tocou(p,'enToque')})}).catch(()=>{$('enToque').innerHTML='<p>O mapa não carregou.</p>'});
 }
-function tocou(p){
+function tocou(p,onde){
   const S=K.setoresEm(p[0],p[1]).filter(COLETA);
-  $('enToque').innerHTML=S.length?`<ul>${S.map(s=>`<li><b>Rota ${esc(s.code)}</b><span>${esc(s.dias)}. ${esc(K.turnoTxt(s))}, das ${QR.hc(s.ini)} às ${QR.hc(s.fim)}</span></li>`).join('')}</ul><button type="button" class="botao claro" id="enVer">Ver a resposta deste ponto</button>`
+  const caixa=$(onde);caixa.innerHTML=S.length?`<ul>${S.map(s=>`<li><b>Rota ${esc(s.code)}</b><span>${esc(s.dias)}. ${esc(K.turnoTxt(s))}, das ${QR.hc(s.ini)} às ${QR.hc(s.fim)}</span></li>`).join('')}</ul><button type="button" class="botao claro">Ver a resposta deste ponto</button>`
     :'<p>Este ponto fica fora da área de coleta domiciliar.</p>';
-  if($('enVer'))$('enVer').onclick=()=>{const alvo={ponto:p,titulo:'Ponto no mapa'};fechaGrande();$('enRua').value='';guarda('',alvo,true);responde(alvo,true)};
+  const ver=caixa.querySelector('button');if(ver)ver.onclick=()=>{VEZ++;const alvo={ponto:p,titulo:'Ponto no mapa'};fechaGrande();$('enRua').value='';guarda('',alvo,onde==='enToque');responde(alvo,true)};   // a janela já era um passo no Voltar
 }
 function fechaGrande(){if(GRANDE)GRANDE.remove();GRANDE=null;if($('enJan').open)$('enJan').close()}
 const pedeFechar=()=>{if(history.state&&history.state.mapa)history.back();else fechaGrande()};   // o mapa aberto é um passo no histórico: o Voltar do aparelho fecha só ele
@@ -714,8 +729,9 @@ function inicia(){
     buscar(q,{foco:true});guarda(campo.value.trim());
   });
   saida.addEventListener('click',e=>{
-    const a=e.target.closest('a[data-q]'),m=e.target.closest('.abre-mapa'),g=e.target.closest('[data-maior]');
-    if(g){abreGrande(+g.dataset.maior);return}
+    const a=e.target.closest('a[data-q]'),m=e.target.closest('.abre-mapa'),g=e.target.closest('[data-maior]'),z=e.target.closest('[data-zoom]');
+    if(g){abreGrande(g.dataset.maior);return}
+    if(z){if(MCID)MCID.setZoom(MCID.getZoom()+ +z.dataset.zoom);return}
     if(m){const aberto=$(m.getAttribute('aria-controls')).classList.toggle('aberto');m.setAttribute('aria-expanded',aberto);m.textContent=aberto?'Fechar o mapa':'Ver no mapa';return}
     if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     e.preventDefault();campo.value=a.dataset.q;

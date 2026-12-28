@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <link rel="stylesheet" href="base.css?v=3">
 <link rel="stylesheet" href="rotas.css?v=2">
-<link rel="stylesheet" href="telas.css?v=1">
+<link rel="stylesheet" href="telas.css?v=2">
 <link rel="stylesheet" href="fontes.css?v=1" media="print" onload="this.media='all'">
 <style id="css-antigo">
 /* O QUE FICOU DO CSS ANTIGO: só o que o relatório do fechamento usa. O script do relatório cria #rel direto no body e ele tem de sair igual para sempre.
@@ -346,12 +346,12 @@
 </section>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
-<script src="telas.js?v=1"></script>
+<script src="telas.js?v=2"></script>
 <script src="rotas.js?v=2"></script>
 <script src="cidades.js?v=1"></script>
 <script src="cidade.js?v=1"></script>
 <script src="historico.js?v=1"></script>
-<script src="rota.js?v=1"></script>
+<script src="rota.js?v=2"></script>
 <script>
 let D=null,DIA=null,TURNO=null;   // os dados na tela: D = o dia da cidade CX; DIA = dia fechado (null: hoje); TURNO = o turno que está na tela
 const CIDADES_TODAS=[{s:'trindade',n:'Trindade',p:'',c:1},{s:'anapolis',n:'Anápolis'},{s:'araguari',n:'Araguari'},{s:'ariquemes',n:'Ariquemes'},{s:'cidade-ocidental',n:'Cidade Ocidental'},{s:'jandira',n:'Jandira'},{s:'jatai',n:'Jataí'},{s:'luziania',n:'Luziânia'},{s:'pirenopolis',n:'Pirenópolis'},{s:'santa-vitoria',n:'Santa Vitória'},{s:'timoteo',n:'Timóteo'},{s:'valparaiso',n:'Valparaíso'}],CIDADES=TC.cidades(CIDADES_TODAS);   // só as cidades liberadas para o login
@@ -936,7 +936,7 @@ document.getElementById('sair').onclick=()=>{esquecer();location.reload()};
 document.getElementById('tema').onclick=()=>{const r=document.documentElement,esc0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=esc0?'light':'dark';try{localStorage.setItem('tc_tema',r.dataset.theme)}catch(e){}temaTxt();reabre()};
 function temaTxt(){const r=document.documentElement,e0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.getElementById('temaT').textContent=e0?'Tema claro':'Tema escuro'}temaTxt();   // tema claro/escuro (sem escolha: o do aparelho)
 document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};['pw','usr'].forEach(i=>{gi(i).oninput=e=>e.target.removeAttribute('aria-invalid')});if(TC.geralEncerrada)gi('usrA').textContent='Não tem usuário? Peça à Torre de Controle.';document.getElementById('usr').onkeydown=e=>{if(e.key==='Enter')document.getElementById('pw').focus()};
-const VERSAO='2026-12-29.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-29.2';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(document.getElementById('rel')||folhaAberta())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO)location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada

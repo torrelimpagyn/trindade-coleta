@@ -659,6 +659,7 @@ html:has(.q-bo .janela[open]){overflow:hidden}   /* a janela cobre a tela toda: 
 .q-bo--alertas td.c-espera{font-weight:600}
 .q-bo--alertas .c-crit{color:var(--vermelho);font-weight:600}
 .q-bo--alertas :is(td.c-cam,td.c-hora,td.c-local){color:var(--tinta-2)}
+.q-bo--alertas .c-hora .cheg{display:block;white-space:normal;font-size:0.75rem;line-height:1rem}
 .q-bo--alertas .c-med b{font-weight:400}
 .q-bo--alertas :is(.lim,.virg){color:var(--tinta-2)}
 .q-bo--alertas :is(td.c-med,td.c-local,td.c-cid,td.c-cam){white-space:normal;overflow-wrap:anywhere}
@@ -677,7 +678,7 @@ html:has(.q-bo .janela[open]){overflow:hidden}   /* a janela cobre a tela toda: 
 .q-bo--alertas col.c-cid{width:144px}
 .q-bo--alertas col.c-med{width:226px}
 .q-bo--alertas col.c-local{width:188px}
-.q-bo--alertas col.c-hora{width:104px}
+.q-bo--alertas col.c-hora{width:112px}
 /* Janelas */
 .q-bo--alertas .abre-obs{margin-top:16px}
 .q-bo--alertas .quem{margin:18px 0 0;color:var(--tinta-2)}
@@ -793,6 +794,11 @@ html:has(.q-bo .janela[open]){overflow:hidden}   /* a janela cobre a tela toda: 
 .q-bo--endereco .mapa{margin:0}
 .q-bo--endereco .mapa-quadro{position:relative;isolation:isolate;aspect-ratio:4/3;overflow:hidden;border:1px solid var(--fio);background:var(--grupo)}
 .q-bo--endereco .mapa-folha{position:absolute;inset:0;z-index:0;background:var(--grupo);font:inherit}
+.q-bo--endereco .mapa-cidade{margin-top:14px}
+.q-bo--endereco .mapa-cidade .mapa-quadro{aspect-ratio:auto;height:58vh;height:58dvh;min-height:300px;max-height:620px}
+.q-bo--endereco .mapa-cidade .toque{margin-top:10px}
+.q-bo--endereco .mapa-cidade .toque:empty{display:none}
+.q-bo--endereco .mapa-cidade>.botao-texto{margin-top:10px}
 .q-bo--endereco .mapa-falha{margin:0;padding:16px;color:var(--tinta-2)}
 .q-bo--endereco .mapa figcaption{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:6px 20px;margin-top:10px}
 .q-bo--endereco .mapa .legenda{flex:1 1 200px;min-width:0;margin:0}
@@ -803,6 +809,7 @@ html:has(.q-bo .janela[open]){overflow:hidden}   /* a janela cobre a tela toda: 
 .q-bo--endereco .ponto{flex:none;width:10px;height:10px;margin:0 6px;border-radius:50%;background:var(--tinta)}
 .q-bo--endereco path.m-setor{stroke:var(--tinta);stroke-width:2;stroke-opacity:1;stroke-dasharray:6 6;fill:var(--marca);fill-opacity:.16}
 .q-bo--endereco path.m-outro{stroke:var(--tinta-3);stroke-width:1;stroke-opacity:.75;fill:none}
+.q-bo--endereco path.m-rota{stroke:var(--tinta);stroke-width:1.5;stroke-opacity:.85;fill:var(--marca);fill-opacity:.22}
 .q-bo--endereco path.m-fundo{stroke:var(--folha);stroke-width:9;stroke-opacity:.95}
 .q-bo--endereco path.m-esta{stroke:var(--tinta);stroke-width:5;stroke-opacity:1}
 .q-bo--endereco .m-pino{display:block;width:28px;height:42px;overflow:visible}
@@ -835,7 +842,7 @@ html:has(.q-bo .janela[open]){overflow:hidden}   /* a janela cobre a tela toda: 
 .q-bo--endereco .outras .botao-texto{margin:0}
 .q-bo--endereco .trecho{grid-template-columns:minmax(0,1fr);margin-top:12px}
 .q-bo--endereco .fato{min-height:0}
-/* no celular o mapa só aparece quando a pessoa pede */
+/* no celular, a rua com várias rotas mostra cada mapa quando a pessoa pede */
 .q-bo--endereco .abre-mapa{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:6px 0 0;padding:0}
 .q-bo--endereco .abre-mapa::after{content:"";width:9px;height:6px;background:var(--seta) no-repeat center/contain}
 .q-bo--endereco .abre-mapa[aria-expanded=true]::after{transform:rotate(180deg)}
@@ -843,6 +850,7 @@ html:has(.q-bo .janela[open]){overflow:hidden}   /* a janela cobre a tela toda: 
 .q-bo--endereco .mapa.aberto{display:block}
 .q-bo--endereco .mapa .mapa-quadro{margin:0 calc(var(--sangra)*-1);border-left:0;border-right:0}
 .q-bo--endereco .mapa .legenda{flex-basis:180px}
+.q-bo--endereco .mapa-cidade .mapa-quadro{height:44vh;height:44dvh;min-height:260px}
 .q-bo--endereco .janela-mapa[open]{width:100%;height:100vh;height:100dvh;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(12px + env(safe-area-inset-bottom,0px))}
 .q-bo--endereco .janela-mapa .mapa-quadro{margin:0 -16px;border-left:0;border-right:0}
 .q-bo--endereco .toque .botao{flex:1 1 auto}

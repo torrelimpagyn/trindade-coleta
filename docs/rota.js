@@ -9,7 +9,7 @@
    As contas são as do index.html (stK, pg, fimExp, apoio, atS, entS, pesosAterro, rotaGps...): nada é recalculado aqui. */
 window.TelaRota=(()=>{
 'use strict';
-const{esc:e,dur,vel,plural:pl,barra:barraT,sit,PULSO,SITU,dataLonga,distancia:metros,nomeRua,link}=Telas;
+const{esc:e,dur,vel,velRota,plural:pl,barra:barraT,sit,PULSO,SITU,dataLonga,distancia:metros,nomeRua,link}=Telas;
 const RUAS=8;   // quantas ruas aparecem antes de "Ver as outras"
 
 /* ---------- textos e linhas ---------- */
@@ -45,7 +45,7 @@ function resumo({s,f,r,i,velho,barra,frase}){
   return barra+`<p class="q-mp-fr${frase.r?' q-mp-fr--r':''}">${e(frase.t)}</p><div class="rt-topo"><p class="rt-sit">${sit(SITU[k],fim,naoSaiu(k)&&'Não saiu')}${obs?`<span class="${obs[0]}">${PULSO}${obs[1]}</span>`:''}</p>${k==='ag'&&!obs?nada(e(frase.t)):''}${coletado('Coletado',k==='ag'?null:i.p)}</div>`+avisos;
 }
 function andamento({s,f,r,i}){   // os três números que decidem se falta mandar apoio
-  const k=i.k,L=[],fe=fimExp(s),V=s.vel&&k!=='ag'?vel(Math.round(s.vel*10)/10):'';
+  const k=i.k,L=[],fe=fimExp(s),V=k==='ag'?'':vel(velRota(s));
   if(V)L.push(['Velocidade média',V+' km/h']);
   if(f.vivo&&k==='ex'&&i.p<META){if(i.semp)L.push(['Previsão de término','sem previsão','ruim']);else if(r.etaTxt)L.push(['Previsão de término',e(r.etaTxt),i.tarde?'ruim':''])}
   else if(r.termino)L.push(['Término',r.termino.h]);

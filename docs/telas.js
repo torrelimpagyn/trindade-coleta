@@ -7,6 +7,7 @@
    plural(n,um,muitos)    a palavra certa para a quantidade; nRotas(11) = "11 rotas"
    dur(min)               44 = "44 min"; 95 = "1h35"
    vel(v)                 16.25 = "16,3"; sem dado, vazio
+   velRota(s)             velocidade média da rota; nulo se não há ou se é impossível
    dataLonga('2026-12-23')  "Quarta-feira, 23/12/2026"; data que não existe, vazio
    diaDosDados()          a data por extenso do dado mais novo que chegou (só no index.html)
    distancia(metros)      811 = "811 m"; 997 = "1,0 km"
@@ -56,6 +57,7 @@ const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 const plural=(n,um,muitos)=>n===1?um:muitos,nRotas=n=>n+plural(n,' rota',' rotas');
 const dur=m=>{m=Math.round(m);return m<60?m+' min':Math.floor(m/60)+'h'+String(m%60).padStart(2,'0')};
 const vel=v=>v==null?'':v.toFixed(1).replace('.',',');
+const velRota=s=>s.vel>0&&s.vel<=80?Math.round(s.vel*10)/10:null;   // média impossível (GPS com posição errada, em dias já gravados): sem número. O mesmo limite está no coletor
 const DIAS=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
 function dataLonga(d){
   const p=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d||'');if(!p)return'';
@@ -145,7 +147,7 @@ function rotasDoTurno(c,r,f,ordem){
   return f.rotas.map(x=>{
     const s=x.o,ag=x.k==='ag',prev=f.vivo&&x.k==='ex'&&x.p<META,tarde=T.includes(x),semP=R.includes(x);
     return{cidade:c.s,cidadeNome:c.n,ordemCid:ordem||0,rota:x.s,turno:r.tn,turnoK:r.t,situacao:SITU[x.k],
-      caminhoes:veicS(s),pct:ag?null:x.p,vel:ag||!s.vel?null:Math.round(s.vel*10)/10,
+      caminhoes:veicS(s),pct:ag?null:x.p,vel:ag?null:velRota(s),
       previsao:prev&&x.etaTxt?x.etaTxt:null,eta:prev?x.eta:null,passaMin:tarde?x.eta-x.fim:0,semPrevisao:semP,
       fechou:x.termino?x.termino.h:null,acao:tarde||semP||G.includes(x)};
   });
@@ -231,7 +233,7 @@ function avisar(texto){
   if(nova){caixa.textContent='';relogio=setTimeout(mostra,60)}else mostra();   // a caixa já está na página quando o texto entra: o leitor de tela anuncia
 }
 
-return{SIT,SIT_PLURAL,SITU,esc,plural,nRotas,dur,vel,dataLonga,distancia,nomeRua,diaDosDados,faixa,link,
+return{SIT,SIT_PLURAL,SITU,esc,plural,nRotas,dur,vel,velRota,dataLonga,distancia,nomeRua,diaDosDados,faixa,link,
   corBarra,barra,celBarra,PULSO,TRI,SETA,sit,contagem,conta,vazio,linhaVazio,aviso,
   cabecaLista,rotasDoTurno,linhaRota,observacao,linhaMedia,linhaResumo,avisoCidade,linhaAviso,ordena,porAcao,resumo,
   poe,corpos,entra,medeCab,avisar};

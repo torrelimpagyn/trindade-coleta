@@ -4,7 +4,7 @@
 <title>Coleta · Alertas</title>
 <link rel="stylesheet" href="base.css?v=3">
 <link rel="stylesheet" href="rotas.css?v=2">
-<link rel="stylesheet" href="telas.css?v=1">
+<link rel="stylesheet" href="telas.css?v=2">
 <link rel="stylesheet" href="fontes.css?v=1" media="print" onload="this.media='all'">
 <style>
 /* Só a entrada (sem acesso ainda). A tela de alertas está em rotas.css e telas.css. */
@@ -33,7 +33,7 @@
 </style>
 <script src="supabase-config.js?v=1"></script>
 <script src="acesso.js?v=3"></script>
-<script src="telas.js?v=1"></script>
+<script src="telas.js?v=2"></script>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo" id="topo">
@@ -190,7 +190,7 @@ function det(tipo,t){t=t||'';let m;
  if((m=/Forma:\s*Grupo:\s*(.+?)\s*-\s*Forma:\s*(.+?)(?:\s*C\S+digo da Forma.*)?$/i.exec(t)))return m[2].trim();
  return t}
 
-function decodifica(d){const V=d.veic||[],T=d.tipos||[],N=d.locais||[];return (d.A||[]).map(a=>{const v=V[a[4]]||['','',''];return {id:a[0],ms:a[1],tipo:T[a[2]]||'Alarme',crit:a[3]===1,ident:v[0],placa:v[1],cid:v[2]||'',bruto:a[5]||'',lat:a.length>7?a[6]:undefined,lon:a.length>7?a[7]:undefined,local:a.length>8&&a[8]>=0?N[a[8]]||'':''}})}
+function decodifica(d){const V=d.veic||[],T=d.tipos||[],N=d.locais||[],E=d.E||[];return (d.A||[]).map((a,i)=>{const v=V[a[4]]||['','',''];return {id:a[0],ms:a[1],cheg:a[1]+(E[i]||0)*1000,tipo:T[a[2]]||'Alarme',crit:a[3]===1,ident:v[0],placa:v[1],cid:v[2]||'',bruto:a[5]||'',lat:a.length>7?a[6]:undefined,lon:a.length>7?a[7]:undefined,local:a.length>8&&a[8]>=0?N[a[8]]||'':''}})}
 // local do alerta: onde o primeiro alerta da ocorrência foi gerado (posição da INLOG; rua e bairro da consulta de endereços)
 // local do alerta: onde o primeiro alerta da linha foi gerado (posição da INLOG; rua e bairro da consulta de endereços)
 const mapa=(la,lo)=>`https://www.google.com/maps/search/?api=1&query=${la},${lo}`;
@@ -198,11 +198,12 @@ const mapa=(la,lo)=>`https://www.google.com/maps/search/?api=1&query=${la},${lo}
 async function gs(corpo,url,chave){const c=cfg();const r=await fetch(url||c.url,{method:'POST',body:JSON.stringify(Object.assign({k:chave||c.chave},corpo)),cache:'no-store',credentials:'omit'});const j=await r.json();if(!j||!j.ok)throw Object.assign(new Error(j&&j.erro||'resposta inválida'),{recusa:j&&j.erro?String(j.erro):''});return j}   // recusa: o motivo dado pela planilha
 const tratado=id=>TRAT.has(id)||LOCAL.has(id);
 // uma linha por ocorrência: alertas do mesmo veículo e do mesmo tipo, com até GAP entre um e outro
+// ini e fim: quando aconteceu. cheg e chegFim: quando o primeiro e o último entraram na INLOG, que às vezes registra tarde
 function ocorrencias(){const O=agrupa(AL.filter(a=>!tratado(a.id)));O.forEach(o=>o.det=det(o.tipo,o.bruto));return O}
 function agrupa(L,junto){const O=[],G=new Map();   // junto(alerta): o que mais precisa ser igual para ficar na mesma linha
  L.sort((x,y)=>x.ms-y.ms).forEach(a=>{const k=a.ident+'|'+a.placa+'|'+a.tipo+'|'+(junto?junto(a):''),g=G.get(k);
-  if(g&&a.ms-g.fim<=GAP){g.ids.push(a.id);g.fim=a.ms;g.n++;g.crit=g.crit||a.crit;g.bruto=a.bruto}
-  else{const o={k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto,lat:a.lat,lon:a.lon,local:a.local};G.set(k,o);O.push(o)}});
+  if(g&&a.ms-g.fim<=GAP){g.ids.push(a.id);g.fim=a.ms;g.cheg=Math.min(g.cheg,a.cheg);g.chegFim=Math.max(g.chegFim,a.cheg);g.n++;g.crit=g.crit||a.crit;g.bruto=a.bruto}
+  else{const o={k:a.id,ids:[a.id],ini:a.ms,fim:a.ms,cheg:a.cheg,chegFim:a.cheg,n:1,tipo:a.tipo,crit:a.crit,ident:a.ident,placa:a.placa,cid:a.cid,bruto:a.bruto,lat:a.lat,lon:a.lon,local:a.local};G.set(k,o);O.push(o)}});
  return O}
 // tratados desde uma hora, contados como na lista: repetidos tratados na mesma vez são um. T = [[id, hora da tratativa]]
 function contaTratados(T,desde){const H=new Map(T.filter(([,x])=>x>=desde)),L=AL.filter(a=>H.has(a.id)),n=agrupa(L,a=>H.get(a.id)).length;
@@ -232,11 +233,13 @@ function deAntes(O,per,filtro){const n=O.length,c=O.filter(o=>o.crit).length;if(
 const motivoTxt=(motivo,varios)=>{const fica=(varios?'Os alertas continuam':'O alerta continua')+' na lista. ';return motivo?`A planilha recusou a gravação (${motivo}). ${fica}Avise quem cuida da ligação com a planilha.`:`Não foi possível gravar. ${fica}Tente de novo.`};
 // "09:21", "ontem 22:10" ou "22/12 20:40"
 function horaCurta(ms,agora){const d=new Date(ms),p=v=>String(v).padStart(2,'0'),dia=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()),q=Math.round((dia(new Date(agora))-dia(d))/864e5);return(q===0?'':q===1?'ontem ':p(d.getDate())+'/'+p(d.getMonth()+1)+' ')+p(d.getHours())+':'+p(d.getMinutes())}
+// a hora em que o alerta chegou, só quando demorou 5 minutos ou mais; o dia só entra quando não é o mesmo do alerta
+function chegou(o,agora){return o.cheg-o.ini<3e5?'':horaCurta(o.cheg,new Date(o.cheg).toDateString()===new Date(o.ini).toDateString()?o.cheg:agora)}
 // busca pelo começo do número, sem os zeros da frente: 1 acha 1 e 14, 14 não acha 114
 function filtra(O,f){const limpo=s=>String(s==null?'':s).toUpperCase().replace(/[^0-9A-Z]/g,'').replace(/^0+(?=\d)/,''),b=limpo(f.busca);
  return O.filter(o=>(!f.cid||(o.cid||'-')===f.cid)&&(!f.tipo||o.tipo===f.tipo)&&(f.crit===''||String(+!!o.crit)===f.crit)&&(!b||limpo(o.ident).startsWith(b)||limpo(o.placa).startsWith(b)))}
 // críticos primeiro e, em cada grupo, quem espera há mais tempo
-const ordena=O=>O.slice().sort((a,b)=>(!!b.crit-!!a.crit)||(a.ini-b.ini)||(a.k-b.k));
+const ordena=O=>O.slice().sort((a,b)=>(!!b.crit-!!a.crit)||(a.cheg-b.cheg)||(a.ini-b.ini)||(a.k-b.k));
 // a linha que recebe o foco quando outras saem da lista: a primeira que sobra depois da primeira que saiu (ou a de cima, se era a última)
 function seguinte(chaves,saem){const s=new Set(saem),i=chaves.findIndex(k=>s.has(k));if(i<0)return chaves.length?chaves[0]:null;
  for(let j=i+1;j<chaves.length;j++)if(!s.has(chaves[j]))return chaves[j];for(let j=i-1;j>=0;j--)if(!s.has(chaves[j]))return chaves[j];return null}
@@ -245,7 +248,7 @@ function seguinte(chaves,saem){const s=new Set(saem),i=chaves.findIndex(k=>s.has
 // ------------------------------------------------ tela
 const $=id=>document.getElementById(id),{esc,plural,poe}=Telas;
 const LARGA=matchMedia('(min-width:760px)');   // marcar vários só existe na tabela; no celular cada toque abre um alerta
-const espera=o=>Telas.dur(Math.max(0,Math.floor((Date.now()-o.ini)/60000))),conta=o=>`<span data-ini="${o.ini}">${espera(o)}</span>`;
+const espera=o=>Telas.dur(Math.max(0,Math.floor((Date.now()-o.cheg)/60000))),conta=o=>`<span data-cheg="${o.cheg}">${espera(o)}</span>`;
 const nomeCid=o=>CID[o.cid]||'Outras operações',minusc=t=>t.charAt(0).toLowerCase()+t.slice(1);
 const ligada=()=>{const c=cfg();return !!(c.url&&c.chave)};
 const horaDados=()=>new Date(DADOS.t).toDateString()===new Date().toDateString()?DADOS.at:dh(DADOS.t).slice(0,5)+' '+DADOS.at;
@@ -258,21 +261,21 @@ function opcoes(){const g=TC.acesso(),C=[...Object.entries(CID),['-','Outras ope
  const op=(um,L)=>`<option value="">${um}</option>`+L.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
  poe($('fCid'),op('Todas as cidades',C));$('fCid').hidden=C.length<2;poe($('fTipo'),op('Todos os tipos',T.map(t=>[t,t])));reflete()}
 
-function linha(o,agora){const d=medido(o.tipo,o.bruto),m=SEL.has(o.k),v=veicNome(o.ident),n=o.n>1?o.n+' vezes':'',rua=o.local?o.local.split(' · ')[0]:'',hora=horaCurta(o.ini,agora);
+function linha(o,agora){const d=medido(o.tipo,o.bruto),m=SEL.has(o.k),v=veicNome(o.ident),n=o.n>1?o.n+' vezes':'',rua=o.local?o.local.split(' · ')[0]:'',hora=horaCurta(o.ini,agora),ch=chegou(o,agora);
  return `<tr class="rota${m?' marcada':''}" data-k="${o.k}">`
   +`<td class="c-marca"><label><input type="checkbox" data-foco="m${o.k}"${m?' checked':''} aria-label="Marcar ${esc(minusc(o.tipo))}, ${esc(v)}, ${esc(nomeCid(o))}, ${esc(hora)}"></label></td>`
   +`<th scope="row" class="c-alerta"><span class="nome-alerta"><button type="button" class="abre" data-foco="a${o.k}" aria-haspopup="dialog" aria-label="${esc(o.tipo)}${o.crit?', crítico':''}${n?', '+n:''}, ${esc(v)}, ${esc(nomeCid(o))}, espera há ${espera(o)}. ${TRATA?'Tratar':'Ver detalhes'}">${esc(o.tipo)}</button>${n?`<span class="vezes">${n}</span>`:''}</span></th>`
   +`<td class="c-crit">${o.crit?'Crítico':''}</td><td class="c-espera dir">${conta(o)}</td>`
   +`<td class="c-cam dir"><span class="cam-n">${esc(o.ident)}</span><span class="w-s">${esc(v)} · ${esc(nomeCid(o))}</span></td><td class="c-cid">${esc(nomeCid(o))}</td>`
   +`<td class="c-med"><span class="med">${d.l?`<b>${esc(d.m).replace(/ por s$/,' por s<span class="so-largo">egundo</span>')}</b><span class="virg">,</span> <span class="lim">${esc(d.l)}</span>`:esc(d.m)}</span></td>`
-  +`<td class="c-local">${esc(rua.charAt(0).toUpperCase()+rua.slice(1))}</td><td class="c-hora dir">${esc(hora)}</td></tr>`}
+  +`<td class="c-local">${esc(rua.charAt(0).toUpperCase()+rua.slice(1))}</td><td class="c-hora dir">${esc(hora)}${ch?`<span class="cheg">chegou ${esc(ch)}</span>`:''}</td></tr>`}
 // entre os críticos e os outros a espera recomeça do maior tempo: a faixa diz que ali começa outro grupo
 const faixaDemais=n=>`<tr class="grupo"><th scope="rowgroup" colspan="${TRATA?7:6}"><span class="linha"><span class="nome">Demais alertas</span><span class="turno">${n}</span></span></th><td class="c-local"></td><td class="c-hora"></td></tr>`;
 const naLista=()=>VIS.slice(0,LIM);
 
 function render(){const agora=Date.now(),i0=iniPer(),fa=document.activeElement,foco=fa&&$('tab').contains(fa)?fa.dataset.foco||'':'',antes=naLista().map(o=>o.k);
- OCC=ocorrencias();opcoes();const PO=OCC.filter(o=>o.fim>=i0);VIS=ordena(filtra(PO,F));
- ANTES=VIS.length?deAntes(filtra(OCC,F).filter(o=>o.fim<i0),F.per,temFiltro()):'';   // com a lista vazia, quem diz é o recado dela
+ OCC=ocorrencias();opcoes();const PO=OCC.filter(o=>o.chegFim>=i0);VIS=ordena(filtra(PO,F));
+ ANTES=VIS.length?deAntes(filtra(OCC,F).filter(o=>o.chegFim<i0),F.per,temFiltro()):'';   // com a lista vazia, quem diz é o recado dela
  // só conta como marcado o que se vê: o que saiu da lista deixa de estar marcado; alerta novo não empurra um marcado para fora
  const lugar=new Map(VIS.map((o,i)=>[o.k,i]));for(const k of [...SEL])if(!lugar.has(k)||!LARGA.matches)SEL.delete(k);else if(lugar.get(k)>=LIM)LIM=lugar.get(k)+1;
  const L=naLista(),cr=VIS.filter(o=>o.crit).length,C=L.filter(o=>o.crit),D=L.filter(o=>!o.crit),filtro=temFiltro(),B=[];
@@ -281,7 +284,7 @@ function render(){const agora=Date.now(),i0=iniPer(),fa=document.activeElement,f
  Telas.corpos($('tab'),B);$('tab').hidden=!L.length;$('vazio').hidden=!!L.length;if(!L.length)poe($('vazio'),vazio(filtro,PO.length));
  if(foco&&!aberta()&&!$('tab').contains(document.activeElement)){const k=seguinte(antes,antes.filter(x=>!lugar.has(x)));foca(foco.charAt(0)+k)}   // a linha em foco saiu da lista: o foco passa para a seguinte
  // contagem
- const hora=VIS.filter(o=>agora-o.ini>=3600e3).length,item=(n,t,r)=>`<span data-r="${r}"${n?'':' class="zero"'}><b>${n}</b> ${t}</span>`;
+ const hora=VIS.filter(o=>agora-o.cheg>=3600e3).length,item=(n,t,r)=>`<span data-r="${r}"${n?'':' class="zero"'}><b>${n}</b> ${t}</span>`;
  const hj=new Date();hj.setHours(0,0,0,0);const lim=TC.acesso(),meus=lim&&!lim.m&&!lim.adm?new Set(AL.map(a=>a.id)):null,trHoje=contaTratados([...TRAT,...LOCAL].filter(([id])=>!meus||meus.has(id)),hj.getTime());
  poe($('cont'),`<span class="total"><b>${VIS.length}</b> ${filtro?'de '+PO.length+plural(PO.length,' alerta',' alertas'):TRATA?'esperando<span class="so-mesa"> tratativa</span>':plural(VIS.length,'alerta','alertas')}</span>`
   +(VIS.length?item(cr,plural(cr,'crítico','críticos'),'incompleta')+item(hora,'há mais de 1 hora','aguardando'):'')
@@ -329,7 +332,7 @@ $('tratMarc').onclick=()=>abrirTrat(VIS.filter(o=>SEL.has(o.k)).map(o=>o.k),'tra
 LARGA.addEventListener('change',()=>{if(DADOS)render()});
 $('tab').addEventListener('click',e=>{if(e.target.closest('.c-marca'))return;const tr=e.target.closest('tr.rota');if(tr)abrirTrat([+tr.dataset.k],'a'+tr.dataset.k)});
 // a espera anda sozinha, de minuto em minuto, entre um redesenho e outro
-setInterval(()=>document.querySelectorAll('[data-ini]').forEach(e=>{const t=espera({ini:+e.dataset.ini});if(e.textContent!==t)e.textContent=t}),10000);
+setInterval(()=>document.querySelectorAll('[data-cheg]').forEach(e=>{const t=espera({cheg:+e.dataset.cheg});if(e.textContent!==t)e.textContent=t}),10000);
 
 // ------------------------------------------------ janelas: o foco fica preso nelas, Esc e o Voltar do aparelho fecham, e o foco volta para quem abriu
 let VOLTA=null;
@@ -357,9 +360,9 @@ const escolhido=n=>(document.querySelector(`input[name=${n}]:checked`)||{}).valu
 const fato=(r,v)=>`<div><dt>${r}</dt><dd>${v}</dd></div>`;
 function ficha(L){
  if(L.length>1){const T={};L.forEach(o=>{T[o.tipo]=(T[o.tipo]||0)+1});return Object.entries(T).sort((a,b)=>b[1]-a[1]).map(([t,n])=>fato(esc(t),n)).join('')}
- const o=L[0],d=medido(o.tipo,o.bruto),mp=o.lat!=null?`<a class="botao-texto" href="${mapa(o.lat,o.lon)}" target="_blank" rel="noopener noreferrer">Ver no mapa</a>`:'';
+ const o=L[0],ch=chegou(o,Date.now()),d=medido(o.tipo,o.bruto),mp=o.lat!=null?`<a class="botao-texto" href="${mapa(o.lat,o.lon)}" target="_blank" rel="noopener noreferrer">Ver no mapa</a>`:'';
  return (d.m?fato(d.l?'Medido':'Detalhe',esc(d.m).replace(/ por s$/,' por segundo')+(d.l?', '+esc(d.l):'')):'')+(d.x?fato('Trecho',esc(d.x)):'')
-  +(o.n>1?fato('Repetiu',o.n+' vezes'+(hhmm(o.fim)!==hhmm(o.ini)?', até '+hhmm(o.fim):'')):'')+fato('Hora',`${esc(horaCurta(o.ini,Date.now()))}, espera há ${conta(o)}`)
+  +(o.n>1?fato('Repetiu',o.n+' vezes'+(hhmm(o.fim)!==hhmm(o.ini)?', até '+hhmm(o.fim):'')):'')+(ch?fato('Aconteceu',esc(horaCurta(o.ini,Date.now())))+fato('Chegou',`${esc(ch)}, espera há ${conta(o)}`):fato('Hora',`${esc(horaCurta(o.ini,Date.now()))}, espera há ${conta(o)}`))
   +fato('Local',o.lat===undefined?'localizando…':o.lat==null?'sem posição na INLOG':[esc(o.local),mp].filter(Boolean).join(' '))}
 // o que a janela mostra do alerta; refeito também quando a fila muda por baixo dela
 function janela(){const L=alvo(),n=L.length,g=ALVO.length>1,o=L[0],j=$('dTrat');
@@ -380,7 +383,7 @@ $('fTrat').onsubmit=async ev=>{ev.preventDefault();if(!TRATA||GRAV||!ligada())re
  $('eFeito').textContent=acao?'':'Escolha o que foi feito.';$('eProc').textContent=pr?'':EM.length>1?'Marque se os alertas procedem.':'Marque se o alerta procede.';$('eObs').textContent=semObs?'Escreva o que foi feito.':'';if(semObs)$('tObs').setAttribute('aria-invalid','true');
  if(!acao||semObs||!pr){(!acao?document.querySelector('input[name=tAcao]'):semObs?$('tObs'):document.querySelector('input[name=tProc]')).focus();return}
  const agora=Date.now(),n=EM.length;
- const itens=EM.map(o=>({ids:o.ids,cid:CID[o.cid]||'Outras operações',veic:o.ident,placa:o.placa,tipo:o.tipo,crit:o.crit?'Crítico':'Normal',qtd:o.n,ini:o.ini,fim:o.fim,det:o.det,bruto:o.bruto,aguardou:Math.round((agora-o.ini)/60000),local:o.local||'',lat:o.lat,lon:o.lon}));
+ const itens=EM.map(o=>({ids:o.ids,cid:CID[o.cid]||'Outras operações',veic:o.ident,placa:o.placa,tipo:o.tipo,crit:o.crit?'Crítico':'Normal',qtd:o.n,ini:o.ini,fim:o.fim,det:o.det,bruto:o.bruto,aguardou:Math.max(0,Math.round((agora-o.cheg)/60000)),local:o.local||'',lat:o.lat,lon:o.lon}));
  GRAV=true;ERRO='';janela();const desta=()=>$('dTrat').open&&EM.every(o=>ALVO.includes(o.k));   // a pessoa pode ter fechado a janela enquanto gravava
  try{const j=await gs({acao:'tratar',quem:qm,acaoTomada:acao,procedente:pr,obs,itens});
   EM.forEach(o=>{o.ids.forEach(id=>LOCAL.set(id,agora));SEL.delete(o.k)});guardaLocal();GRAV=false;
@@ -440,7 +443,7 @@ function planilha(de,ate,linhas,semPlan){
  linhas.forEach(l=>{(String(l.ids||'').split(/[,; ]+/)).forEach(i=>i&&vistos.add(+i));R.push({ord:l.ini,row:['Tratado',D(l.ini),D(l.fim||l.ini),l.cid,l.veic,l.placa,l.tipo,l.crit,+l.qtd||1,l.det,l.local||'',M(l.lat,l.lon),D(l.em),+l.aguardou||0,quemPosto(l.quem,l.em),l.acao,l.proc,l.obs,l.bruto,String(l.ids||'')]})});
  // os que ficaram sem tratativa no período (mesmo agrupamento do painel)
  const ocs=ocorrencias().filter(o=>o.ini>=de&&o.ini<ate&&!o.ids.some(i=>vistos.has(i)));
- ocs.forEach(o=>R.push({ord:o.ini,row:['Sem tratativa',D(o.ini),D(o.fim),CID[o.cid]||'Outras operações',o.ident,o.placa,o.tipo,o.crit?'Crítico':'Normal',o.n,o.det,o.local||'',M(o.lat,o.lon),'',Math.round((Math.min(Date.now(),ate)-o.ini)/60000),'','','','',o.bruto,o.ids.join(',')]}));
+ ocs.forEach(o=>R.push({ord:o.ini,row:['Sem tratativa',D(o.ini),D(o.fim),CID[o.cid]||'Outras operações',o.ident,o.placa,o.tipo,o.crit?'Crítico':'Normal',o.n,o.det,o.local||'',M(o.lat,o.lon),'',Math.round((Math.max(0,Math.min(Date.now(),ate)-o.cheg))/60000),'','','','',o.bruto,o.ids.join(',')]}));
  R.sort((a,b)=>a.ord-b.ord);
  const rows=[CAB].concat(R.map(r=>r.row));
  // resumo por tipo, por cidade e por quem tratou
@@ -516,7 +519,7 @@ const aberto=()=>GRAV||!!aberta();
 const ocupado=()=>aberto()||SEL.size>0||['fBusca','usr','pw'].some(i=>$(i).value);
 setInterval(()=>{if(!aberto()&&!document.hidden&&(DADOS||(senha()&&VE)))carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
 setInterval(()=>{if(!document.hidden&&DADOS)conferePlanilha()},45000);            // tratativas feitas em outros aparelhos
-const VERSAO='2026-12-29.1';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-29.2';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(ocupado())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO&&!ocupado())location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
