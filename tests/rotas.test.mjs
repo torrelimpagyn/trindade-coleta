@@ -20,10 +20,9 @@ function tela(cidades, { acesso = true } = {}) {
   const src = [
     regras,
     corte('function minBRT()', 'const PARADO=20;'),
-    corte('function fatosTurno(t)', 'const SEMD=', false),
+    corte('function turnosLista()', 'const SEMD=', false), corte('const st=v=>', 'const preDe=', false),
     corte('/*PURAS-INI*/', '/*PURAS-FIM*/'),
     corte('function resumoCid(c,d)', fim),
-    corte('function fatosCid(c,d)', fim),
     'const HD=new Map(),HE=new Map();let HP=new Set(),HSEMD=false;',
     'const numS=(a,b)=>String(a.s).localeCompare(String(b.s),"pt-BR",{numeric:true});',
     'globalThis.__poe=(s,d)=>HD.set(s,d);globalThis.__falha=s=>HE.set(s,new Error("x"));globalThis.__baixando=s=>HP.add(s);globalThis.__globais=()=>[D,CX&&CX.s,DIA];',
@@ -35,6 +34,7 @@ function tela(cidades, { acesso = true } = {}) {
   });
   vm.runInContext('(()=>{const R=Date,b=R.parse("2026-12-24T14:33:00-03:00");globalThis.Date=class extends R{constructor(...a){a.length?super(...a):super(b)}static now(){return b}}})()', ctx);
   vm.runInContext('globalThis.window=globalThis', ctx);
+  vm.runInContext(ler('docs/telas.js'), ctx);   // a base comum vem antes, como na página
   vm.runInContext(ler('docs/rotas.js'), ctx);
   vm.runInContext(src, ctx);
   for (const [s, d] of Object.entries(cidades.dados || {})) ctx.__poe(s, d);
@@ -153,4 +153,20 @@ test('coluna Caminhão: poucos aparecem por extenso; quando não cabem, o primei
   const h = linha(['AA-01', 'AA-02', 'AA-03']), nomes = /title="Caminhões: ([^"]*)"/.exec(h);
   assert.match(h, /<td class="c-cam">[^<,]+ \+2<\/td>/);
   assert.equal(nomes && nomes[1].split(', ').length, 3);
+});
+
+test('a data do cabeçalho é a do dado mais novo, não a do relógio', () => {
+  const t = tela({ lista: ['jatai', 'araguari', 'trindade'], dados: { jatai: dia([rota('1')], { dia: '2026-12-22', at: 'final' }), trindade: dia([rota('2')], { dia: '2026-12-23' }) } });
+  assert.equal(t.Telas.diaDosDados(), 'Quarta-feira, 23/12/2026');
+  assert.equal(tela({ lista: ['jatai'] }).Telas.diaDosDados(), 'Quinta-feira, 24/12/2026', 'sem nenhum dado ainda: o dia de operação');
+  assert.ok(!/dataTxt\(new Date/.test(ler('docs/rotas.js') + ler('docs/cidades.js')));
+});
+
+test('turno que não é o de agora: a rota que não saiu não pede ação', () => {
+  // Diurno sem ninguém na rua e com expediente ainda aberto; o noturno está rodando.
+  const S = [rota('4001', { sit: 'AGUARDANDO', pct: 0, saida: null, veic: [], vel: null }), rota('4002', { sit: 'EXECUTADO', pct: 98, zf: 'garagem', saida: '07:30', uset: '13:10', volta: '13:40' }), rota('3001', { turno: 'NOTURNO', saida: '13:50' })];
+  const t = tela({ lista: ['trindade'] }), d = dia(S, { cm: { 4001: ['10:40', 9, 'c'] } });
+  const ver = (S1, k) => vm.runInContext('(d,k)=>{D=d;CX=CIDADES.find(c=>c.s==="trindade");return Telas.rotasDoTurno(CX,{t:k,tn:k},fatosTurno(k)).map(r=>[r.rota,r.acao])}', t)({ ...d, S: S1 }, k);
+  igual(ver(S, 'DIURNO'), [['4001', false], ['4002', false]]);
+  igual(ver(S.slice(0, 2), 'DIURNO'), [['4001', true], ['4002', false]], 'no turno de agora continua pedindo');
 });

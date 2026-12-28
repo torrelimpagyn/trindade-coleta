@@ -45,6 +45,11 @@ test('todas as telas pedem a mesma versão do base.css', () => {
   assert.deepEqual([...new Set(PAGINAS.map(p => (ler('docs/' + p).match(/base\.css\?v=\d+/) || [])[0]))].length, 1);
 });
 
+test('o título de cada tela pode receber o foco quando ela abre', () => {
+  const T = { 'rotas.js': 'boT', 'cidades.js': 'cdsT', 'cidade.js': 'cidT', 'historico.js': 'histT', 'index.html': 'shT' };
+  for (const [p, id] of Object.entries(T)) assert.match(ler('docs/' + p), new RegExp(`<h1[^>]*id="${id}" tabindex="-1"`), p);
+});
+
 test('as telas abertas conseguem ler o número da versão publicada', () => {
   for (const nome of ['index.html', 'alertas.html']) {
     const t = ler('docs/' + nome);
