@@ -2385,26 +2385,32 @@ VOLTA_DE = "58c884e41092bfcfdcfc98c9265681cbf583242c"
 VOLTA_ATE = "2026-12-26"
 VOLTA_REPO = "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta") + ".git"
 
+# Em 20/12 a mesma falha já tinha tirado os dias de antes de 21/10 (em Trindade, de antes de 22/08), que a coleta não busca
+# sozinha: ela só volta 60 dias (120 em Trindade). A publicação das 04h06 de 18/12 (ANTIGOS_DE) ainda tinha todos.
+ANTIGOS_DE = "41646b6a62cdcfefe9fc7a917ab2d59cac8d884e"
+ANTIGOS_ATE = "2027-01-10"
 
-def trazer_dias_de_volta(dia):
-    """Uma vez por execução: põe de volta, com o arquivo e a marca do índice, os dias da publicação VOLTA_DE que não estão
-    no histórico de agora (ou que voltaram vazios). Dia que a coleta já refez fica como está."""
-    feito = os.path.join(CACHE, "volta.json")
-    if dia > VOLTA_ATE or os.path.exists(feito):
+
+def voltar_dias(dia, origem, ate, marca, texto, troca):
+    """Uma vez por execução (marca, em cache/) e até o dia ate: põe de volta, com o arquivo e a marca do índice, os dias da
+    publicação origem que não estão no histórico de agora, e os que troca(antes, agora) mandar trocar."""
+    feito, n = os.path.join(CACHE, marca), 0
+    if dia > ate or os.path.exists(feito):
         return
-    bom, n = lambda v: situacao(v) in ("final", "parcial"), 0
     with tempfile.TemporaryDirectory() as tmp:
         git = lambda *a: subprocess.run(("git", "-C", tmp) + a, check=True, capture_output=True, timeout=180).stdout
         git("init", "-q", "--bare")
-        git("fetch", "-q", "--depth", "1", VOLTA_REPO, VOLTA_DE)
+        git("fetch", "-q", "--depth", "1", VOLTA_REPO, origem)
         for slug in CIDADES:
             usar_cidade(slug)
-            de = "%s:%shist/" % (VOLTA_DE, CID.get("raiz", "c/%s/" % slug))
+            de = "%s:%shist/" % (origem, CID.get("raiz", "c/%s/" % slug))
+            if not git("ls-tree", origem, de.split(":")[1] + "index.json"):   # cidade que ainda não existia nessa publicação
+                continue
             antes, idx = json.loads(git("cat-file", "blob", de + "index.json"))["dias"], indice_hist()
-            voltam = {d for d, v in antes.items() if d not in idx["dias"] or (bom(v) and not bom(idx["dias"][d]))}
+            voltam = {d for d, v in antes.items() if d not in idx["dias"] or troca(v, idx["dias"][d])}
             os.makedirs(HIST, exist_ok=True)
             for d in voltam:
-                if bom(antes[d]):
+                if situacao(antes[d]) in ("final", "parcial"):
                     with open(os.path.join(HIST, d + ".enc.json"), "wb") as f:
                         f.write(git("cat-file", "blob", de + d + ".enc.json"))
                 idx["dias"][d] = antes[d]
@@ -2412,7 +2418,20 @@ def trazer_dias_de_volta(dia):
                 salvar_indice(idx, dia, meus=voltam)
             n += len(voltam)
     gravar_json({"dias": n}, feito)
-    print("dias de volta ao histórico: %d, 0 falhas" % n)
+    print("%s: %d, 0 falhas" % (texto, n))
+
+
+def trazer_dias_de_volta(dia):
+    """Os dias que saíram em 24/12, e os que voltaram vazios. Dia que a coleta já refez fica como está."""
+    bom = lambda v: situacao(v) in ("final", "parcial")
+    voltar_dias(dia, VOLTA_DE, VOLTA_ATE, "volta.json", "dias de volta ao histórico", lambda antes, agora: bom(antes) and not bom(agora))
+
+
+def trazer_dias_antigos(dia):
+    """Os dias que saíram em 20/12, e os que tinham dados em 18/12 e depois se perderam por erro da INLOG ("re"). Dia que a
+    INLOG confirmou sem coleta fica como está."""
+    voltar_dias(dia, ANTIGOS_DE, ANTIGOS_ATE, "antigos.json", "dias antigos de volta ao histórico",
+                lambda antes, agora: situacao(antes) == "final" and isinstance(agora, dict) and bool(agora.get("re")))
 
 
 def trazer_dia_18(dia):
@@ -3165,6 +3184,10 @@ def main():
     except Exception as e:
         print("dias de volta ao histórico: falhou (%s)" % type(e).__name__)
     try:
+        trazer_dias_antigos(dia)
+    except Exception as e:
+        print("dias antigos de volta ao histórico: falhou (%s)" % type(e).__name__)
+    try:
         trazer_dia_18(dia)
     except Exception as e:
         print("18/12 de Trindade: falhou (%s)" % type(e).__name__)
@@ -3477,10 +3500,13 @@ def main_refazer():
             if time.time() >= fim:
                 break
             try:
+                fora = _CONS["f"]
                 dd, _ = montar(s, d, cad_cidade(), "final")
                 idx = indice_hist()
                 ant = idx["dias"].get(d)
                 tinha = tem_coleta(ant)
+                if tinha and _CONS["f"] > fora:   # faltou a rota ou o GPS de algum setor: o dia guardado está mais completo
+                    raise RuntimeError("a INLOG não respondeu todas as consultas do dia")
                 novos = [x for x in dd["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
                 if tinha and not novos:   # a INLOG devolveu o dia vazio agora: fica o que já estava (tenta de novo depois)
                     pulados.add((slug, d))
@@ -3580,22 +3606,25 @@ def recriptografar(limite):
         feitos = set(json.load(open(arq)))
     except Exception:
         feitos = set()
+    falhou = set()
     repo = os.environ.get("GITHUB_REPOSITORY", "torrelimpagyn/trindade-coleta")
     n = {"r": 0, "ok": 0, "f": 0, "faltam": 0}
     hoje = dt.datetime.now(TZ).date().isoformat()
-    for slug in CIDADES:
+    # primeiro os dias sem a marca da senha nova: até serem regravados, o site não abre nenhum deles
+    for sem_marca, slug in [(True, x) for x in CIDADES] + [(False, x) for x in CIDADES]:
         usar_cidade(slug)
         base = RAW_HIST.format(repo=repo).rsplit("/", 1)[0] + "/"
         try:
             idx, marcou = indice_hist(), False
         except RuntimeError:   # cidade não conferida agora: o log não pode dizer que não faltou nada
-            n["f"] += 1
+            n["f"] += not sem_marca
             continue
         for d, v in sorted(idx["dias"].items(), reverse=True):
-            if situacao(v) not in ("final", "parcial") or slug + "/" + d in feitos or (isinstance(v, dict) and v.get("k") == CRIPTO_V and not antiga):
+            marcado = isinstance(v, dict) and v.get("k") == CRIPTO_V
+            if situacao(v) not in ("final", "parcial") or slug + "/" + d in feitos or slug + "/" + d in falhou or (marcado and (sem_marca or not antiga)):
                 continue
-            if n["r"] + n["ok"] >= RECRIPTO_MIN and time.time() - _T0 >= limite:   # um mínimo por execução, mesmo sem sobra de tempo
-                n["faltam"] += 1
+            if n["r"] + n["ok"] + n["f"] >= RECRIPTO_MIN and time.time() - _T0 >= limite:   # um mínimo por execução, mesmo sem sobra de tempo
+                n["faltam"] += not sem_marca
                 continue
             local = os.path.join(HIST, d + ".enc.json")
             try:
@@ -3611,6 +3640,7 @@ def recriptografar(limite):
                     v["k"], marcou = CRIPTO_V, True
             except Exception:
                 n["f"] += 1
+                falhou.add(slug + "/" + d)
         if marcou:
             salvar_indice(idx, hoje)
     os.makedirs(CACHE, exist_ok=True)
