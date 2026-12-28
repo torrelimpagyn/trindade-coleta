@@ -48,7 +48,7 @@ function mundo(op = {}) {   // o que duas abas do mesmo navegador têm em comum:
   w.vezes = r => w.pedidos.filter(p => p.rota === r).length;
   w.aba = (o = {}) => {
     const a = { sess: o.sess || loja(), timers: [], ouvintes: [], doc: null };
-    a.doc = { visibilityState: 'visible', get hidden() { return this.visibilityState === 'hidden'; }, addEventListener: (t, f) => a.ouvintes.push([t, f]) };
+    a.doc = { visibilityState: 'visible', get hidden() { return this.visibilityState === 'hidden'; }, addEventListener: (t, f) => a.ouvintes.push([t, f]), querySelectorAll: () => w.itens || [] };
     class Relogio extends Date { constructor(...x) { x.length ? super(...x) : super(w.agora); } static now() { return w.agora; } }
     const amb = { fetch: w.fetch, localStorage: o.local || w.local, sessionStorage: a.sess, navigator: o.semTrava ? {} : { locks: w.locks }, document: a.doc, Date: Relogio,
       setInterval: (f, ms) => { a.timers.push({ f, ms, prox: w.agora + ms }); return a.timers.length; }, clearInterval() {} };
@@ -90,7 +90,7 @@ test('senha geral: usuário em branco dá acesso a tudo, sem rede', async () => 
     assert.deepEqual(g, { n: 'Senha geral', adm: 1, m: s });
     assert.deepEqual(TC.acesso(), g);
     for (const c of ['trindade', 'jatai', '_outras']) assert.equal(TC.pode(g, c), true);
-    for (const f of ['painel', 'hist', 'alertas', 'tratar', 'adm']) assert.equal(TC.podeFuncao(f), true);
+    for (const f of ['painel', 'rotas', 'cidades', 'hist', 'alertas', 'tratar', 'endereco', 'adm']) assert.equal(TC.podeFuncao(f), true);
     assert.deepEqual(TC.cidades([{ s: 'jatai' }, { s: 'jandira' }]).length, 2);
     assert.equal((lembrar ? w.local : sess).getItem('tc_acesso') !== null, true);
     assert.equal((lembrar ? sess : w.local).getItem('tc_acesso'), null);
@@ -160,11 +160,31 @@ test('login: e-mail interno, cabeçalhos e conteúdo guardado', async () => {
   assert.deepEqual(q.corpo, {}); assert.equal(q.cab.apikey, SB.chave); assert.equal(q.cab.authorization, 'Bearer a1');
   assert.deepEqual(lista(sess.getItem('tc_sb')), { a: 'a1', r: 'r1', exp: w.agora + HORA });   // relógio local, não expires_at
   assert.deepEqual(g, TC.acesso());
-  assert.deepEqual(g, { n: 'Ana', u: 'ana', adm: 0, sb: 1, c: { anapolis: 1 }, f: ['painel'], k: { anapolis: { painel: ['k1'] } }, trat: null, conf: w.agora });
+  assert.deepEqual(g, { n: 'Ana', u: 'ana', adm: 0, sb: 1, c: { anapolis: 1 }, f: ['painel'], k: { anapolis: { painel: ['k1'] } }, trat: null, conf: w.agora, t: 1 });
   assert.equal(TC.pode(g, 'anapolis'), true); assert.equal(TC.pode(g, 'jatai'), false);
   assert.deepEqual(TC.cidades([{ s: 'jatai' }, { s: 'anapolis' }]), [{ s: 'anapolis' }]);
   assert.equal(TC.podeFuncao('painel'), true); assert.equal(TC.podeFuncao('hist'), false); assert.equal(TC.podeFuncao('adm'), false);
   assert.deepEqual(await TC.senhaCidade('anapolis'), ['k1']); assert.deepEqual(await TC.senhaCidade('anapolis', 'alertas'), []); assert.deepEqual(await TC.senhaCidade('jatai'), []);
+});
+
+test('podeFuncao: cada tela sozinha; acesso guardado antes da separação continua com as telas que abria', async () => {
+  const tem = async funcoes => {
+    const w = mundo(), { TC } = w.aba(); w.perfil = { ...ANA, funcoes }; await TC.entrar('ana', sorteio(), false);
+    const itens = ['rotas', 'cidades', 'hist', 'alertas', 'endereco'].map(tela => ({ dataset: { tela }, hidden: false }));
+    w.itens = itens; TC.menu(); assert.deepEqual(itens.filter(a => !a.hidden).map(a => a.dataset.tela), itens.map(a => a.dataset.tela).filter(TC.podeFuncao));
+    TC.sair(); TC.menu(); assert.ok(itens.every(a => !a.hidden), 'sem acesso, a barra mostra tudo');
+    await TC.entrar('ana', sorteio(), false);
+    return ['painel', 'rotas', 'cidades', 'hist', 'alertas', 'tratar', 'endereco', 'adm'].filter(TC.podeFuncao);
+  };
+  assert.deepEqual(await tem(['painel', 'hist']), ['painel', 'rotas', 'cidades', 'hist', 'endereco']);
+  for (const F of [['painel', 'rotas'], ['painel', 'cidades', 'endereco'], ['hist'], ['alertas'], ['endereco']]) assert.deepEqual(await tem(F), F);
+  // guardado no aparelho pela versão anterior, sem a marca "t": a Consulta, que aparecia para todos, continua até o servidor confirmar
+  const w = mundo(), a = w.aba(), T = a.TC; w.perfil = { ...ANA, funcoes: ['alertas'] }; await T.entrar('ana', sorteio(), false);
+  assert.equal(T.podeFuncao('endereco'), false);
+  const g = JSON.parse(a.sess.getItem('tc_login')); assert.equal(g.t, 1); delete g.t; a.sess.setItem('tc_login', JSON.stringify(g));
+  assert.equal(T.podeFuncao('endereco'), true); assert.equal(T.podeFuncao('rotas'), false);
+  const b = w.aba({ sess: a.sess }); let refez = 0; b.TC.vigiar(() => refez++); await calma();
+  assert.equal(b.TC.podeFuncao('endereco'), false); assert.equal(refez, 1, 'a página aberta se refaz quando a tela sai');
 });
 
 test('login: lembrar guarda em localStorage; sem lembrar, só na sessão; administrador nunca é lembrado', async () => {

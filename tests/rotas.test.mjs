@@ -47,6 +47,12 @@ const rota = (s, mais) => ({ s, turno: 'DIURNO', sit: 'ATIVO', pct: 50, vel: 12.
 // Objetos criados dentro do vm têm outro protótipo: compara pelo conteúdo.
 const igual = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
 
+test('lista vazia: só manda procurar na tela da cidade quem tem a tela Cidades', () => {
+  const R = ler('docs/rotas.js'), i = R.indexOf('function semNada('), f = R.slice(i, R.indexOf('function contagem(', i));
+  const roda = (busca, tem) => new Function('DD', 'est', 'temFiltro', 'e', 'SIT_PLURAL', 'TC', f + 'return semNada([])')({ cidades: [], rotas: [1] }, { busca }, () => !!busca, x => x, {}, { podeFuncao: () => tem });
+  for (const b of ['', '3004']) { assert.match(roda(b, true), /tela d[ae]/); assert.doesNotMatch(roda(b, false), /tela d[ae]/); assert.match(roda(b, false), /<h2>Nenhuma rota/); }
+});
+
 test('a rota que passa do expediente pede ação e diz quanto passa', () => {
   const t = tela({ lista: ['jatai'], dados: { jatai: dia([rota('3004', { eta: '15:20' })]) } });
   const [r] = t.TelaRotas.dados().rotas;          // saída 07:00 + 440 min = 14:20

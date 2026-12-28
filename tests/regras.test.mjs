@@ -10,17 +10,18 @@ const chaves = () => [
   ...R.CIDADES.filter(c => c !== '_outras').map(c => ({cidade: c, funcao: 'painel', senha: 'p-' + c})),
   ...R.CIDADES.map(c => ({cidade: c, funcao: 'alertas', senha: 'a-' + c}))];
 const PLANILHA = {url: 'https://script.google.com/macros/s/exemplo/exec', chave: 'inventada'};
-const comum = (mais = {}) => ({usuario: 'Maria Souza', nome: ' Maria  Souza ', adm: false, cidades: ['anapolis'], funcoes: ['painel'], ...mais});
+const comum = (mais = {}) => ({usuario: 'Maria Souza', nome: ' Maria  Souza ', adm: false, cidades: ['anapolis'], funcoes: ['painel', 'rotas'], telas: 1, ...mais});
 const recusa = (r, trecho) => { assert.equal(r.ok, false); assert.equal(typeof r.erro, 'string'); assert.match(r.erro, trecho); };
 
 test('listas: iguais às do coletor e às do SQL', () => {
   const doColetor = Object.keys(JSON.parse(ler('coletor/cidades.json')));
   assert.deepEqual([...R.CIDADES], [...doColetor.sort(), '_outras'].sort((a, b) => R.CIDADES.indexOf(a) - R.CIDADES.indexOf(b)));
   assert.equal(R.CIDADES.length, 13);
-  const sql = ler('supabase/001_esquema.sql').toString('utf8');
-  const listaSql = f => sql.match(new RegExp('function privado\\.' + f + '\\(\\)[\\s\\S]*?array\\[([\\s\\S]*?)\\]'))[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
+  const sql = ler('supabase/001_esquema.sql').toString('utf8'), sql3 = ler('supabase/003_telas.sql').toString('utf8');
+  const listaSql = (f, t = sql) => t.match(new RegExp('function privado\\.' + f + '\\(\\)[\\s\\S]*?array\\[([\\s\\S]*?)\\]'))[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
   assert.deepEqual(listaSql('lista_cidades'), [...R.CIDADES]);
-  assert.deepEqual(listaSql('lista_funcoes'), [...R.FUNCOES]);
+  assert.deepEqual(listaSql('lista_funcoes', sql3), [...R.FUNCOES]);
+  assert.deepEqual(listaSql('lista_funcoes').filter(f => !R.FUNCOES.includes(f)), []);   // nada do que já está gravado deixou de valer
   const naSincronizar = ler('supabase/002_etapa2.sql').toString('utf8').match(/v_item ->> 'funcao', ''\) <> all \(array\[([^\]]*)\]/)[1].match(/'([^']+)'/g).map(x => x.slice(1, -1));
   assert.deepEqual([...R.FUNCOES_CHAVE], ['painel', 'hist', 'alertas']);
   assert.deepEqual(naSincronizar, [...R.FUNCOES_CHAVE]);
@@ -92,7 +93,7 @@ test('chaveDefault: só a entrada default, sem erro com texto ruim', () => {
 });
 
 test('validarUsuario', () => {
-  assert.deepEqual(R.validarUsuario(comum()), {ok: true, limpo: {usuario: 'maria.souza', nome: 'Maria Souza', adm: false, cidades: ['anapolis'], funcoes: ['painel']}});
+  assert.deepEqual(R.validarUsuario(comum()), {ok: true, limpo: {usuario: 'maria.souza', nome: 'Maria Souza', adm: false, cidades: ['anapolis'], funcoes: ['painel', 'rotas']}});
   for (const usuario of ['ab', ' é ', '', undefined, 'maria@x', 'maria/souza', 'a'.repeat(61), '---', '_-_', '....']) recusa(R.validarUsuario(comum({usuario})), /usuário/i);
   recusa(R.validarUsuario(comum({nome: '  '})), /nome/i);
   recusa(R.validarUsuario(comum({nome: 'a'.repeat(81)})), /nome/i);
@@ -111,15 +112,26 @@ test('validarUsuario', () => {
   recusa(R.validarUsuario(comum({cidades: ['anapolis', '_outras']})), /Veículos sem cidade/);
   assert.equal(R.validarUsuario(comum({cidades: ['_outras'], funcoes: ['alertas']})).ok, true);
   assert.deepEqual(R.validarUsuario(comum({adm: true, cidades: ['goiania'], funcoes: 'x'})).limpo, {usuario: 'maria.souza', nome: 'Maria Souza', adm: true, cidades: [], funcoes: []});
-  recusa(R.validarUsuario(comum({funcoes: ['hist']})), /Histórico/);
-  recusa(R.validarUsuario(comum({funcoes: ['painel', 'tratar']})), /Tratar/);
-  recusa(R.validarUsuario(comum({funcoes: []})), /função/i);
+  recusa(R.validarUsuario(comum({funcoes: ['painel', 'rotas', 'tratar']})), /Tratar/);
+  recusa(R.validarUsuario(comum({funcoes: []})), /tela/i);
   recusa(R.validarUsuario(comum({cidades: []})), /cidade/i);
-  recusa(R.validarUsuario(comum({cidades: ['_outras'], funcoes: ['painel', 'alertas']})), /cidade/i);
+  for (const tela of [['painel', 'rotas'], ['hist']]) recusa(R.validarUsuario(comum({cidades: ['_outras'], funcoes: [...tela, 'alertas']})), /pelo menos uma cidade/i);
+  // a Consulta não depende das cidades do login: quem só vê veículos sem cidade continua com ela
+  assert.equal(R.validarUsuario(comum({cidades: ['_outras'], funcoes: ['alertas', 'endereco']})).ok, true);
   for (const adm of [undefined, 'true', 1]) recusa(R.validarUsuario(comum({adm})), /administrador/i);
   recusa(R.validarUsuario(null), /./);
   // repetidos somem e a ordem é sempre a da lista
-  assert.deepEqual(R.validarUsuario(comum({cidades: ['jatai', 'anapolis', 'jatai'], funcoes: ['alertas', 'painel']})).limpo.cidades, ['anapolis', 'jatai']);
+  assert.deepEqual(R.validarUsuario(comum({cidades: ['jatai', 'anapolis', 'jatai'], funcoes: ['alertas', 'rotas', 'painel']})).limpo.cidades, ['anapolis', 'jatai']);
+});
+
+test('validarUsuario: cada tela é liberada sozinha', () => {
+  for (const funcoes of [['painel', 'rotas'], ['painel', 'cidades'], ['painel', 'rotas', 'cidades'], ['hist'], ['alertas'], ['endereco'], [...R.FUNCOES]])
+    assert.deepEqual(R.validarUsuario(comum({funcoes: [...funcoes].reverse()})).limpo.funcoes, funcoes);
+  // "painel" são os dados do dia: só vai com Rotas ou Cidades, e elas não abrem sem ele. Vindo sozinho, o pedido é de uma tela aberta antes desta mudança.
+  for (const funcoes of [['painel'], ['painel', 'hist', 'alertas'], ['rotas'], ['cidades', 'hist']]) recusa(R.validarUsuario(comum({funcoes})), /Atualize a página/);
+  // a tela antiga não conhece as permissões novas e as tiraria sem avisar: sem a marca da tela nova, nada é gravado
+  for (const funcoes of [['alertas'], ['alertas', 'tratar'], ['painel', 'rotas']]) recusa(R.validarUsuario(comum({funcoes, telas: undefined})), /Atualize a página/);
+  assert.equal('telas' in R.validarUsuario(comum()).limpo, false);
 });
 
 test('senhaAceita', () => {

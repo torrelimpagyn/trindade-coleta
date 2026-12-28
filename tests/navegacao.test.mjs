@@ -11,10 +11,11 @@ const P = vm.runInNewContext('const META=95,m24=m=>m,mins=()=>null,nv=v=>v,nf=St
 const igual = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
 
 const HOJE = '2026-12-24';
-const varias = { cidades: ['trindade', 'jatai', 'caldas'], hist: true, rotas: true, hoje: HOJE };
+const varias = { cidades: ['trindade', 'jatai', 'caldas'], hist: true, rotas: true, cid: true, hoje: HOJE };
 const uma = { ...varias, cidades: ['jatai'] };
 const semHist = { ...varias, hist: false };
 const semRotas = { ...varias, rotas: false };
+const soRotas = { ...varias, hist: false, cid: false }, soCidades = { ...varias, hist: false, rotas: false }, soHist = { ...varias, rotas: false, cid: false };
 const vai = (busca, ac = varias) => P.destinoDe(busca, ac);
 
 test('cada tela tem um endereço e o endereço devolve a mesma tela', () => {
@@ -48,6 +49,35 @@ test('sem tela no endereço abre a tela padrão do acesso', () => {
   igual(vai(''), { tela: 'rotas' });
   igual(vai('', semRotas), { tela: 'cidades' });   // a lista de rotas não carregou: o site abre como antes
   igual(vai('', { ...uma, rotas: false }), { tela: 'cidade', c: 'jatai' });
+});
+
+test('cada login abre só as telas que tem: o resto cai na primeira tela dele', () => {
+  const casos = [   // endereço, só Rotas, só Cidades, só Histórico
+    ['', { tela: 'rotas' }, { tela: 'cidades' }, { tela: 'historico' }],
+    ['v=rotas', { tela: 'rotas' }, { tela: 'cidades' }, { tela: 'historico' }],
+    ['c=todas', { tela: 'rotas' }, { tela: 'cidades' }, { tela: 'historico' }],
+    ['c=jatai', { tela: 'rotas' }, { tela: 'cidade', c: 'jatai' }, { tela: 'historico' }],
+    ['v=hist&c=jatai', { tela: 'rotas' }, { tela: 'cidades' }, { tela: 'historico', c: 'jatai' }],
+    ['c=jatai&r=3004', { tela: 'rota', c: 'jatai', r: '3004' }, { tela: 'rota', c: 'jatai', r: '3004' }, { tela: 'historico', c: 'jatai' }],
+    ['c=jatai&r=3004&d=' + HOJE, { tela: 'rotas' }, { tela: 'cidade', c: 'jatai' }, { tela: 'historico', c: 'jatai' }],
+    ['c=jatai&r=3004&d=2026-12-23', { tela: 'rotas' }, { tela: 'cidade', c: 'jatai' }, { tela: 'rota', c: 'jatai', r: '3004', d: '2026-12-23' }],
+  ];
+  for (const [u, r, c, h] of casos) { igual(vai(u, soRotas), r, 'rotas ' + u); igual(vai(u, soCidades), c, 'cidades ' + u); igual(vai(u, soHist), h, 'hist ' + u); }
+  igual(vai('c=todas', { ...soRotas, cidades: ['jatai'] }), { tela: 'rotas' });   // uma cidade só, sem a tela Cidades
+  igual(vai('', { ...soRotas, rotas: false }), { tela: 'rotas' });   // só Rotas, e o arquivo dela não carregou: a página diz isso
+});
+
+test('nenhum endereço abre uma tela que o login não tem, em nenhuma combinação de telas', () => {
+  const urls = ['', 'v=rotas', 'v=hist', 'v=hist&c=jatai&d=2026-12-23', 'c=todas', 'c=jatai', 'c=jatai&t=NOTURNO', 'c=jatai&r=1', 'c=jatai&r=1&d=2026-12-23', 'c=jatai&r=1&d=' + HOJE, 'c=jatai&r=1&d=x', 'c=caldas&r=1', 'c=nada'];
+  for (let n = 1; n < 8; n++) for (const cidades of [['jatai'], ['trindade', 'jatai']]) {
+    const ac = { cidades, rotas: !!(n & 1), cid: !!(n & 2), hist: !!(n & 4), hoje: HOJE };
+    const pode = d => d.tela === 'rotas' ? ac.rotas : d.tela === 'historico' ? ac.hist : d.tela === 'rota' ? (d.d ? ac.hist : ac.rotas || ac.cid) : ac.cid;
+    for (const u of urls) {
+      const d = vai(u, ac), pai = P.paiDe(d, ac);
+      assert.ok(pode(d), JSON.stringify([ac, u, d])); assert.ok(!d.c || cidades.includes(d.c)); if (pai) assert.ok(pode(pai), JSON.stringify([ac, u, pai]));
+      igual(vai(P.enderecoDe(d).split('?')[1], ac), JSON.parse(JSON.stringify(d)), u);   // o endereço que fica na barra abre a mesma tela
+    }
+  }
 });
 
 test('login de uma cidade só: Cidades é a cidade dele', () => {
@@ -121,6 +151,7 @@ test('a setinha de quem abriu direto pelo endereço: rota leva para a cidade del
   igual(P.paiDe({ tela: 'cidade', c: 'jatai' }, varias), { tela: 'cidades' });
   igual(P.paiDe({ tela: 'cidade', c: 'jatai' }, uma), null);
   for (const tela of ['rotas', 'cidades', 'historico']) assert.equal(P.paiDe({ tela }, varias), null);
+  igual(P.paiDe({ tela: 'rota', c: 'jatai', r: '3004' }, soRotas), { tela: 'rotas' });
 });
 
 test('o texto da setinha diz para onde ela vai', () => {

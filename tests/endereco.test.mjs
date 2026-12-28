@@ -127,7 +127,7 @@ test('resposta: uma rota, com dias, turno, hora medida e próxima coleta', () =>
 
 test('resposta: sem login não há situação de hoje nem última coleta, mesmo que os dados estejam na memória', () => {
   em(24, 21); E.poeDados(doDia([rota({ sit: 'ATIVO', pct: 40, uset: '20:54', zf: 'setor' })]), [0, minuto(22, 21), 0, 0, 0, 0, 0]);
-  for (const acesso of ['fora', 'outra', 'carregando', 'falhou']) {
+  for (const acesso of ['fora', 'outra', 'semDia', 'carregando', 'falhou']) {
     const o = E.resposta(K, alvo({ rua: 1 }), acesso);
     assert.equal(o.trechos[0].hoje, null, acesso);
     assert.ok(o.ultima.nada && !/\d/.test(o.ultima.valor), acesso);

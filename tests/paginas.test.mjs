@@ -10,10 +10,10 @@ const PAGINAS = ['index.html', 'alertas.html', 'consulta.html', 'config.html'];
 const regra = h => Object.fromEntries(/http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(h)[1].split(';').map(x => x.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
 
 for (const p of PAGINAS) test(p + ': scripts do acesso e endereço do serviço de login', () => {
-  const h = ler('docs/' + p), a = h.indexOf('<script src="supabase-config.js?v=1"></script>'), b = h.indexOf('<script src="acesso.js?v=3"></script>');
+  const h = ler('docs/' + p), a = h.indexOf('<script src="supabase-config.js?v=1"></script>'), b = h.indexOf('<script src="acesso.js?v=4"></script>');
   assert.ok(a > 0 && b > a, 'supabase-config.js antes de acesso.js');
   assert.ok(regra(h)['connect-src'].includes(SB.url), 'connect-src');
-  assert.ok(!/acesso\.js\?v=[12]"/.test(h));
+  assert.ok(!/acesso\.js\?v=[123]"/.test(h));
   for (const u of h.match(/https:\/\/[a-z0-9-]+\.supabase\.co/g)) assert.equal(u, SB.url);
 });
 
@@ -39,6 +39,25 @@ test('a barra tem as mesmas cinco páginas em todas as telas, com Rotas na frent
     const itens = [...ler('docs/' + p).matchAll(/<a class="q-nav-item"[^>]*href="([^"]+)"/g)].map(m => m[1]);
     assert.deepEqual(itens, ['index.html?v=rotas', 'index.html?c=todas', 'index.html?v=hist', 'alertas.html', 'consulta.html'], p);
   }
+});
+
+test('cada item da barra diz de qual tela é, com o nome da permissão, e a página esconde os que o login não tem', () => {
+  for (const p of PAGINAS) {
+    const itens = [...ler('docs/' + p).matchAll(/<a class="q-nav-item"[^>]*data-tela="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual(itens, ['rotas', 'cidades', 'hist', 'alertas', 'endereco'], p);
+    assert.match(ler('docs/' + ({ 'consulta.html': 'consulta.js', 'config.html': 'config.js' }[p] || p)), /TC\.menu\(\)/, p);
+  }
+});
+
+test('painel: login sem Rotas, Cidades e Histórico recebe só os botões das telas dele', () => {
+  const abre = F => {
+    const gi = elementos(); new Function('gi', 'TC', trecho(IX, 'function semPainel()', 'const INDISP=') + 'semPainel()')(gi, { podeFuncao: f => F.includes(f) });
+    return [gi('sempT').textContent, gi('sempAl').hidden, gi('sempEn').hidden];
+  };
+  assert.deepEqual(abre(['alertas']), ['Seu acesso é ao painel de alertas.', false, true]);
+  assert.deepEqual(abre(['endereco']), ['Seu acesso é à consulta de endereço.', true, false]);
+  assert.deepEqual(abre(['alertas', 'endereco']), ['Seu acesso é aos alertas e à consulta de endereço.', false, false]);
+  assert.deepEqual(abre([]), ['Seu login ainda não tem telas liberadas. Procure a Torre de Controle.', true, true]);
 });
 
 test('todas as telas pedem a mesma versão do base.css', () => {

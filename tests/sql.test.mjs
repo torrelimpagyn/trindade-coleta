@@ -17,7 +17,7 @@ async function comEsquema1() {
   await aplicar(b, '001_esquema.sql');
   return b;
 }
-before(async () => { db = await comEsquema1(); await aplicar(db, '002_etapa2.sql'); });
+before(async () => { db = await comEsquema1(); await aplicar(db, '002_etapa2.sql'); await aplicar(db, '003_telas.sql'); });
 beforeEach(async () => {
   await db.exec(`reset role; truncate privado.perfil, privado.chave, privado.config, privado.auditoria, auth.sessions, auth.users restart identity cascade;`);
   for (const [i, u] of [A, B, C, D].entries()) {
@@ -247,6 +247,36 @@ test('meu_acesso: entrega a chave atual e depois todas as anteriores, até a cid
   assert.deepEqual((await entra(A, S(1))).chaves, {jatai: {painel: tres('p'), hist: tres('h'), alertas: tres('a')}});
   await sincronizar(nova('-3', {prontas: ['jatai']}));
   assert.deepEqual((await entra(A, S(1))).chaves, {jatai: {painel: ['p-jatai-3'], hist: ['h-jatai-3'], alertas: ['a-jatai-3']}});
+});
+
+/* ---------- 003: uma permissão por tela ---------- */
+test('003_telas.sql: quem já usa continua com as mesmas telas; o resto não muda; de novo, é recusado inteiro', async () => {
+  const principal = db; db = await comEsquema1();
+  try {
+    await aplicar(db, '002_etapa2.sql');
+    const casos = [['ana', {adm: true}, []], ['bia', {cidades: ['jatai'], funcoes: ['painel', 'hist', 'alertas', 'tratar']}, ['painel', 'rotas', 'cidades', 'hist', 'alertas', 'tratar', 'endereco']],
+      ['caio', {cidades: ['jatai', '_outras'], funcoes: ['alertas'], ativo: false}, ['alertas', 'endereco']], ['davi', {cidades: ['jatai'], funcoes: ['painel']}, ['painel', 'rotas', 'cidades', 'endereco']]];
+    for (const [i, u] of [A, B, C, D].entries()) {
+      await db.query('insert into auth.users values ($1, $2)', [u, 'pessoa' + i + '@painel-coleta.invalid']); await db.query('insert into auth.sessions values ($1, $2)', [S(i + 1), u]);
+      await perfil(u, casos[i][0], casos[i][1]);
+    }
+    await gravar(carga()); await sincronizar(nova());
+    const foto = async () => { const r = {}; for (const t of ['perfil', 'chave', 'config', 'auditoria']) r[t] = (await db.query(`select to_jsonb(x) - 'funcoes' - 'alterado_em' as x from privado.${t} x order by x::text`)).rows; return r; };
+    const semTelas = async () => { const L = []; for (const [i, u] of [A, B, C, D].entries()) { const {funcoes, ...r} = await entra(u, S(i + 1)); L.push(r); } return L; };
+    const antes = await foto(), entrega = await semTelas();
+    await aplicar(db, '003_telas.sql');
+    assert.deepEqual(await foto(), antes); assert.deepEqual(await semTelas(), entrega);   // as mesmas cidades e as mesmas chaves
+    for (const [i, u] of [A, B, C, D].entries()) assert.deepEqual((await ler1(u)).funcoes, casos[i][2], casos[i][0]);
+    assert.deepEqual((await entra(A, S(1))).funcoes, FUNCOES);
+    // depois de aplicado, uma tela tirada não volta: rodar outra vez é recusado e nada muda
+    await salvar(A, B, {funcoes: ['hist']}); const depois = [await foto(), (await ler1(B)).funcoes];
+    await assert.rejects(aplicar(db, '003_telas.sql'), /já foi aplicado/); await db.exec('rollback; reset role;');
+    assert.deepEqual([await foto(), (await ler1(B)).funcoes], depois); assert.deepEqual(depois[1], ['hist']);
+  } finally { await db.close(); db = principal; }
+});
+test('adm_salvar: aceita as telas novas, na ordem da lista', async () => {
+  await perfil(A, 'ana', {adm: true});
+  assert.deepEqual((await salvar(A, B, {...MARIA, funcoes: ['endereco', 'cidades', 'painel']})).funcoes, ['painel', 'cidades', 'endereco']);
 });
 
 /* ---------- 002 por cima do 001 com dados ---------- */

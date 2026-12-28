@@ -270,10 +270,28 @@ test('a página não se recarrega sozinha com janela aberta, texto digitado, ale
   assert.equal(await roda({}, v => { v.fBusca = '1'; }), 0); assert.equal(await roda({}, (v, o) => { o.janela = {}; }), 0);   // começou a digitar enquanto a resposta vinha
 });
 
+test('mudança de permissão: a tela de alertas espera a tratativa que está sendo preenchida; login encerrado sai na hora', () => {
+  const roda = (r, { grav = false, janela = false, trata = true }) => {
+    const feito = [];
+    new Function('GRAV', '$', 'TC', 'location', 'setTimeout', 'r', trecho(AL, 'const refaz=', 'TC.vigiar(refaz)') + ';refaz(r)')(grav, i => ({ open: i === 'dTrat' && janela }), { podeFuncao: f => f === 'tratar' && trata }, { reload: () => feito.push('recarrega') }, () => feito.push('espera'), r);
+    return feito.join();
+  };
+  assert.equal(roda('ok', {}), 'recarrega'); assert.equal(roda('ok', { grav: true }), 'espera'); assert.equal(roda('ok', { janela: true }), 'espera');
+  assert.equal(roda('ok', { janela: true, trata: false }), 'recarrega');   // perdeu a permissão: não há o que esperar
+  assert.equal(roda('inativo', { grav: true, janela: true }), 'recarrega');
+  assert.doesNotMatch(AL, /Ir para as rotas/);   // quem não tem Alertas pode também não ter Rotas
+});
+
+test('consulta: com o acesso.js anterior ainda em cópia no navegador, a página abre sem erro e sem bloqueio', () => {
+  const bloco = trecho(CO, '  if(TC.menu){', "  $('enCid').innerHTML"), roda = TC => { const h = { innerHTML: '' }; new Function('TC', '$', 'vazio', 'location', bloco)(TC, () => h, () => 'x', {}); return h.innerHTML; };
+  const g = { acesso: () => ({}), podeFuncao: () => false, vigiar: () => {} };
+  assert.equal(roda(g), ''); assert.match(roda({ ...g, menu: () => {} }), /Consulta de endereço/); assert.equal(roda({ ...g, menu: () => {}, acesso: () => null }), '');
+});
+
 test('consulta de endereço confirma o login antes de abrir a última coleta e vigia mudanças', async () => {
   const roda = async (antes, depois, r, trava, dados = { ruas: [1], at: '10:00' }, K = null) => {
     let g = antes; const feito = [];
-    const TC = { acesso: () => g, pode: (a, c) => !!(a.adm || a.c[c]), revalidar: async () => { feito.push('confirma'); if (trava) return new Promise(() => {}); g = depois; return r; }, abrir: async () => { feito.push('abre'); return dados; } };
+    const TC = { acesso: () => g, pode: (a, c) => !!(a.adm || a.c[c]), podeFuncao: f => f === 'painel' && !g.semDia, revalidar: async () => { feito.push('confirma'); if (trava) return new Promise(() => {}); g = depois; return r; }, abrir: async () => { feito.push('abre'); return dados; } };
     const f = new Function('TC', 'CX', 'RAW', 'preDe', 'fetch', 'location', 'setTimeout', 'atualiza', 'K', 'let HVEZ=0,HQ=0,ULT=null,DD=null,ACESSO="",FALHOU=false;' + trecho(CO, 'function poeRuas', '/* ---------- dados') + trecho(CO, 'let CONF=null', '/* ---------- mapa') + 'return carregaHoje().then(()=>({ULT,ACESSO}))');
     return { ...await f(TC, { s: 'jatai' }, 'x', () => '', async () => ({ ok: true, json: async () => ({}) }), { reload: () => feito.push('recarrega') }, (f, ms) => { assert.ok(ms <= 3000); setImmediate(() => setImmediate(f)); }, () => {}, K), feito };
   };
@@ -281,6 +299,7 @@ test('consulta de endereço confirma o login antes de abrir a última coleta e v
   assert.deepEqual((await roda(null, g, 'ok')).feito.slice(0, 2), ['confirma', 'recarrega']);          // 25 horas sem confirmar: recarrega antes de a pessoa digitar
   assert.deepEqual(await roda(g, g, 'ok'), { ULT: [1], ACESSO: 'ok', feito: ['confirma', 'abre'] });
   assert.deepEqual(await roda(g, g, '', true), { ULT: [1], ACESSO: 'ok', feito: ['confirma', 'abre'] });          // serviço mudo: espera no máximo 3 segundos
+  const so = { ...g, semDia: 1 }; assert.deepEqual(await roda(so, so, 'ok'), { ULT: null, ACESSO: 'semDia', feito: ['confirma'] });   // login sem Rotas e Cidades: nem tenta abrir
   assert.deepEqual(await roda(g, null, 'inativo'), { ULT: null, ACESSO: 'fora', feito: ['confirma'] });         // bloqueado
   assert.deepEqual(await roda(g, g, 'offline'), { ULT: [1], ACESSO: 'ok', feito: ['confirma', 'abre'] });          // serviço fora do ar
   const D = { ruas: [1], lista: 'aa' };   // os dados chegaram: a data de cada rua só entra com a mesma lista
@@ -319,7 +338,7 @@ test('consulta: ao abrir a cidade, a última coleta aparece com os dados do dia 
     const f = new Function('TC', 'fetch', 'abreRuas', '$', 'document', 'preDe', 'location',
       'let K=null,CX=null,VEZ=0,CVEZ=0,HVEZ=0,HQ=0,ALVO=null,PENDE=null,DD=null,ULT=null,ACESSO="",FALHOU=false;const RUAS=new Map(),comeco=()=>{},cabecalho=()=>{},atualiza=()=>{},digitar=()=>{};'
       + trecho(CO, 'async function versaoRuas', '/* ---------- mapa') + 'return {abreCidade,ve:()=>({K,DD,ULT,ACESSO})}')(
-      { acesso: () => ({ m: 'x' }), pode: () => true, revalidar: async () => 'geral', abrir: async e => e },
+      { acesso: () => ({ m: 'x' }), pode: () => true, podeFuncao: () => true, revalidar: async () => 'geral', abrir: async e => e },
       async u => { const nome = u.includes('consulta_dados.json') ? 'ruas' : 'dia'; await espera(nome); return { ok: true, status: 200, json: async () => nome === 'ruas' ? { streets: LISTA } : { ruas: [7], lista } }; },
       d => ({ ST: d.streets }), id => (el[id] ||= {}), {}, () => '', {});
     const chegou = { ruas: () => f.ve().K, dia: () => f.ve().DD };

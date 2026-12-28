@@ -15,7 +15,7 @@ const corte = (a, b, dentro = true) => {
 const HOJE = '2026-12-24';
 
 // Página de mentira: cada elemento guarda o que foi escrito nele. Relógio parado em 24/12/2026, 14:33 de Brasília.
-function tela({ cidades = ['trindade', 'anapolis', 'luziania'], agora = '2026-12-24T14:33:00-03:00' } = {}) {
+function tela({ cidades = ['trindade', 'anapolis', 'luziania'], nega = [], agora = '2026-12-24T14:33:00-03:00', paginaAntiga = false } = {}) {
   const EL = new Map();
   const el = id => {
     if (!EL.has(id)) EL.set(id, { id, innerHTML: '', textContent: '', hidden: false, value: '', attrs: {}, ouve: {}, style: {}, offsetHeight: 0, classList: { add() {}, toggle() {} },
@@ -24,7 +24,7 @@ function tela({ cidades = ['trindade', 'anapolis', 'luziania'], agora = '2026-12
     return EL.get(id);
   };
   const ctx = vm.createContext({
-    TC: { cidades: l => l.filter(c => cidades.includes(c.s)), acesso: () => ({}), podeFuncao: () => true }, idos: [], pedidos: [], recados: [],
+    TC: { cidades: l => l.filter(c => cidades.includes(c.s)), acesso: () => ({}), podeFuncao: f => !nega.includes(f) }, idos: [], pedidos: [], recados: [],
     location: { search: '' }, localStorage: { getItem: () => null }, console, Intl, URLSearchParams, URL, innerWidth: 390, innerHeight: 760, scrollBy() {},
     matchMedia: () => ({ matches: false, addEventListener() {} }), document: { getElementById: el },
   });
@@ -33,7 +33,7 @@ function tela({ cidades = ['trindade', 'anapolis', 'luziania'], agora = '2026-12
   vm.runInContext(ler('docs/telas.js') + ';Telas.poe=(x,h)=>{x.innerHTML=h};Telas.entra=()=>{};Telas.avisar=t=>recados.push(t);', ctx);
   vm.runInContext(ler('docs/historico.js'), ctx);
   const regras = html.slice(html.search(/<script>\r?\nlet D=null/) + 8, html.indexOf('// ------------------------------------------------ telas'));
-  vm.runInContext([regras, corte('function minBRT()', 'const PARADO=20;'), corte('function turnosLista()', 'const SEMD=', false), corte('/*PURAS-INI*/', '/*PURAS-FIM*/'),
+  vm.runInContext([paginaAntiga ? regras.replaceAll('TEMC', 'TEMC_') : regras, corte('function minBRT()', 'const PARADO=20;'), corte('function turnosLista()', 'const SEMD=', false), corte('/*PURAS-INI*/', '/*PURAS-FIM*/'),
     corte('function comDia(', '// Os dados não abriram', false), corte('const st=v=>', 'const preDe=', false),
     'const numS=(a,b)=>String(a.s).localeCompare(String(b.s),"pt-BR",{numeric:true});',
     // o que o index.html faz com a rede e com o endereço, aqui na mão do teste
@@ -151,6 +151,10 @@ test('dia parcial: até que hora, e a rota que ainda rodava não "terminou" nem 
   assert.ok(!/não saiu/i.test(h));
 });
 
+test('calendário: no login sem a tela Cidades, hoje não é link', () => {
+  const t = tela({ nega: ['cidades'] }), h = t.P.calendario(t.CID('anapolis'), IDX, '2026-12', '2026-12-23', HOJE);
+  assert.doesNotMatch(h, /href="index\.html\?c=/); assert.match(h, /<span class="dia-c"><span class="dia-n">24<\/span><span class="dia-p">hoje<\/span><\/span>/);
+});
 test('calendário: semanas certas, hoje leva à cidade, dia sem coleta não abre, falha abre', () => {
   const t = tela(), h = t.P.calendario(t.CID('anapolis'), IDX, '2026-12', '2026-12-23', HOJE), n = (h.match(/<li /g) || []).length;
   assert.equal(n, 35);
@@ -303,4 +307,9 @@ test('índice estragado: média que não é número não chega à tela', () => {
 test('arquivo: fim de linha LF, sem BOM, sem endereço de fora', () => {
   const s = ler('docs/historico.js');
   assert.ok(!s.includes('\r') && s.charCodeAt(0) !== 0xfeff && !/https?:\/\//.test(s));
+});
+
+test('com o index.html anterior ainda em cópia no navegador, o mês atual abre do mesmo jeito', () => {
+  const t = tela({ paginaAntiga: true }); t.abre({ dest: { c: 'trindade' }, idx: { trindade: IDX } });
+  assert.match(t.el('hisDias').innerHTML, /Hoje, 24 de/);
 });

@@ -224,13 +224,13 @@ test('usuarios: corpo, ação, método e id inválidos', async () => {
   assert.deepEqual(nomes(), []);
 });
 
-const NOVO_USUARIO = {acao: 'criar', usuario: 'João Silva', nome: 'João', adm: false, cidades: ['jatai'], funcoes: ['painel']};
+const NOVO_USUARIO = {acao: 'criar', usuario: 'João Silva', nome: 'João', adm: false, cidades: ['jatai'], funcoes: ['painel', 'rotas'], telas: 1};
 test('criar: gera a senha, monta o e-mail e grava o perfil limpo', async () => {
   const r = await chamar({...NOVO_USUARIO, dominio: 'outro.invalid', email: 'x@outro.invalid', ativo: false});
   assert.equal(r.st, 200); assert.equal(r.j.id, NOVO); assert.match(r.j.senha, /^[A-Za-z0-9]{16}$/);
   assert.deepEqual(ordem.slice(1), [
     ['createUser', {email: 'joao.silva@' + DOMINIO, password: r.j.senha, email_confirm: true}],
-    ['adm_salvar', {p_autor: ADM, p_alvo: NOVO, p: {usuario: 'joao.silva', nome: 'João', adm: false, cidades: ['jatai'], funcoes: ['painel']}}]]);
+    ['adm_salvar', {p_autor: ADM, p_alvo: NOVO, p: {usuario: 'joao.silva', nome: 'João', adm: false, cidades: ['jatai'], funcoes: ['painel', 'rotas']}}]]);
   assert.doesNotMatch(registros.join(), new RegExp(r.j.senha));
 });
 
@@ -267,7 +267,7 @@ test('criar: e-mail repetido, falha do Auth e recusa do banco', async () => {
 });
 
 test('alterar: usa o usuário guardado e grava só os quatro campos', async () => {
-  assert.deepEqual(await chamar({acao: 'alterar', id: ALVO, usuario: 'outro', ativo: false, nome: 'Maria S', adm: false, cidades: ['jatai'], funcoes: ['alertas']}), {st: 200, j: {ok: true}});
+  assert.deepEqual(await chamar({acao: 'alterar', id: ALVO, usuario: 'outro', ativo: false, nome: 'Maria S', adm: false, cidades: ['jatai'], funcoes: ['alertas'], telas: 1}), {st: 200, j: {ok: true}});
   assert.deepEqual(ordem.at(-1), ['adm_salvar', {p_autor: ADM, p_alvo: ALVO, p: {nome: 'Maria S', adm: false, cidades: ['jatai'], funcoes: ['alertas']}}]);
   ordem = [];
   assert.equal((await chamar({acao: 'alterar', id: ALVO, nome: 'Maria', cidades: ['jatai'], funcoes: ['painel']})).st, 400);   // sem adm

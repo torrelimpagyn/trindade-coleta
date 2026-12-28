@@ -6,35 +6,63 @@ import fs from 'node:fs';
 import * as R from '../supabase/functions/usuarios/regras.js';
 
 const t = fs.readFileSync(new URL('../docs/config.js', import.meta.url), 'utf8');
-const P = new Function(/\/\*PURAS-INI\*\/([\s\S]+)\/\*PURAS-FIM\*\//.exec(t)[1] + ';return {CIDADES,FUNCOES,regraForm,corpoForm,cidadesTxt,funcoesTxt,descreve,leResposta,quandoTxt,semConfirmar,quemTxt}')();
-const todas = P.CIDADES.map(c => c[0]);
-const marcas = o => ({ adm: false, painel: false, hist: false, alertas: false, tratar: false, outras: false, cidades: [], ...o });
+const P = new Function(/\/\*PURAS-INI\*\/([\s\S]+)\/\*PURAS-FIM\*\//.exec(t)[1] + ';return {CIDADES,FUNCOES,telasDe,regraForm,corpoForm,cidadesTxt,funcoesTxt,descreve,leResposta,quandoTxt,semConfirmar,quemTxt}')();
+const todas = P.CIDADES.map(c => c[0]), CAIXAS = ['rotas', 'cidades', 'hist', 'alertas', 'tratar', 'endereco', 'outras'];
+const marcas = (tem = [], o = {}) => ({ adm: false, tem, lugares: [], ...o });
 
 test('listas iguais às do servidor', () => {
   assert.deepEqual([...todas, '_outras'], R.CIDADES);
-  assert.deepEqual(P.FUNCOES.map(f => f[0]), R.FUNCOES);
+  assert.deepEqual(['painel', ...P.FUNCOES.map(f => f[0])], R.FUNCOES);   // "painel" não tem caixa: vai junto com Rotas e Cidades
 });
 
 test('regraForm: o que depende de outra caixa fica travado e desmarcado', () => {
-  let r = P.regraForm(marcas({ hist: true, tratar: true, outras: true }));
-  assert.deepEqual([r.hist, r.tratar, r.outras], [{ v: false, trava: true }, { v: false, trava: true }, { v: false, trava: true }]);
-  r = P.regraForm(marcas({ painel: true, hist: true, alertas: true, tratar: true, outras: true }));
-  for (const k of ['painel', 'hist', 'alertas', 'tratar', 'outras']) assert.deepEqual(r[k], { v: true, trava: false }, k);
-  assert.equal(r.cidades.trava, false);
+  let r = P.regraForm(marcas(['hist', 'tratar', 'outras']));
+  assert.deepEqual([r.tratar, r.outras], [{ v: false, trava: true }, { v: false, trava: true }]);
+  assert.deepEqual(r.hist, { v: true, trava: false });   // cada tela é liberada sozinha
+  r = P.regraForm(marcas([...CAIXAS]));
+  for (const k of CAIXAS) assert.deepEqual(r[k], { v: true, trava: false }, k);
+  for (const k of ['rotas', 'cidades', 'hist', 'alertas', 'endereco']) assert.equal(P.regraForm(marcas([]))[k].trava, false, k);
 });
 
 test('regraForm: administrador trava as outras caixas sem perder o que estava marcado', () => {
-  const r = P.regraForm(marcas({ adm: true, painel: true, hist: true }));
-  for (const k of ['painel', 'hist', 'alertas', 'tratar', 'outras', 'cidades']) assert.equal(r[k].trava, true, k);
-  assert.equal(r.painel.v, true); assert.equal(r.hist.v, true);
+  const r = P.regraForm(marcas(['rotas', 'hist'], { adm: true }));
+  for (const k of CAIXAS) assert.equal(r[k].trava, true, k);
+  assert.equal(r.rotas.v, true); assert.equal(r.hist.v, true);
 });
 
 test('corpoForm: monta o pedido que o servidor aceita', () => {
-  const c = P.corpoForm(' Ana  Lima ', marcas({ painel: true, hist: true, alertas: true, outras: true, cidades: ['jatai'] }));
-  assert.deepEqual(c, { nome: 'Ana Lima', adm: false, cidades: ['jatai', '_outras'], funcoes: ['painel', 'hist', 'alertas'] });
-  assert.equal(R.validarUsuario({ ...c, usuario: 'ana' }).ok, true);
-  assert.deepEqual(P.corpoForm('Bia', marcas({ adm: true, painel: true, cidades: ['jatai'] })), { nome: 'Bia', adm: true, cidades: [], funcoes: [] });
-  assert.deepEqual(P.corpoForm('Bia', marcas({ hist: true, tratar: true, outras: true })).funcoes, []);
+  const c = P.corpoForm(' Ana  Lima ', marcas(['rotas', 'hist', 'alertas', 'outras'], { lugares: ['jatai'] }));
+  assert.deepEqual(c, { nome: 'Ana Lima', adm: false, cidades: ['jatai', '_outras'], funcoes: ['painel', 'rotas', 'hist', 'alertas'], telas: 1 });
+  // qualquer combinação de caixas com uma cidade e uma tela é aceita, e volta igual para o formulário
+  for (let n = 1; n < 2 ** CAIXAS.length; n++) {
+    const tem = CAIXAS.filter((_, i) => n >> i & 1), r = P.regraForm(marcas(tem)), c = P.corpoForm('Ana', marcas(tem, { lugares: ['jatai'] })), vale = CAIXAS.filter(k => k !== 'outras' && r[k].v);
+    assert.equal(R.validarUsuario({ ...c, usuario: 'ana' }).ok, vale.length > 0, tem.join());
+    assert.deepEqual(P.telasDe(c.funcoes), vale, tem.join());
+  }
+  assert.deepEqual(P.corpoForm('Bia', marcas(['rotas'], { adm: true, lugares: ['jatai'] })), { nome: 'Bia', adm: true, cidades: [], funcoes: [] });
+  assert.deepEqual(P.corpoForm('Bia', marcas(['tratar', 'outras'])).funcoes, []);
+});
+
+test('mudança no próprio acesso: a página espera o formulário aberto; login encerrado sai na hora', () => {
+  const linha = /  const refaz = [^\n]+/.exec(t)[0], roda = (r, { ocup = false, nova = false, form = false, adm = true }) => {
+    const feito = [];
+    new Function('OCUPADO', '$', 'TC', 'location', 'setTimeout', 'r', linha + '\nrefaz(r)')(ocup, i => ({ open: { dNova: nova, dForm: form }[i] }), { podeFuncao: () => adm }, { reload: () => feito.push('recarrega') }, () => feito.push('espera'), r);
+    return feito.join();
+  };
+  assert.equal(roda('ok', {}), 'recarrega'); for (const o of [{ ocup: true }, { nova: true }, { form: true }]) assert.equal(roda('ok', o), 'espera');
+  assert.equal(roda('ok', { form: true, adm: false }), 'recarrega'); assert.equal(roda('inativo', { form: true, adm: false }), 'recarrega'); assert.equal(roda('inativo', { nova: true }), 'espera');
+});
+
+test('com o config.html anterior ainda em cópia no navegador, a página pede para recarregar em vez de ficar em branco', () => {
+  const linha = /  if \(!\$\('fTel'\)\)[^\n]+/.exec(t)[0], sub = { textContent: '' };
+  new Function('$', linha)(i => i === 'sub' ? sub : null); assert.match(sub.textContent, /Recarregue/);
+});
+
+test('telasDe: o login gravado antes de as telas serem separadas mostra o que ele abria', () => {
+  assert.deepEqual(P.telasDe(['painel']), ['rotas', 'cidades', 'endereco']);
+  assert.deepEqual(P.telasDe(['painel', 'hist', 'alertas', 'tratar']), ['rotas', 'cidades', 'hist', 'alertas', 'tratar', 'endereco']);
+  assert.deepEqual(P.telasDe(['painel', 'cidades']), ['cidades']);
+  assert.deepEqual(P.telasDe(['hist']), ['hist']); assert.deepEqual(P.telasDe(undefined), []);
 });
 
 test('textos da lista', () => {
@@ -45,15 +73,19 @@ test('textos da lista', () => {
   assert.equal(P.cidadesTxt({ adm: false, cidades: ['_outras'] }), 'Veículos sem cidade');
   assert.equal(P.cidadesTxt({ adm: false, cidades: [] }), 'Nenhuma');
   assert.equal(P.funcoesTxt({ adm: true, funcoes: [] }), 'Administrador');
-  assert.equal(P.funcoesTxt({ adm: false, funcoes: ['alertas', 'painel'] }), 'Painel, mapa e relatórios e Ver alertas'.replace(' e Ver', ', Ver'));
+  assert.equal(P.funcoesTxt({ adm: false, funcoes: ['alertas', 'painel', 'rotas', 'tratar'] }), 'Rotas, Alertas, Tratar alertas');
+  assert.equal(P.funcoesTxt({ adm: false, funcoes: ['endereco'] }), 'Consulta de endereço');
+  assert.equal(P.funcoesTxt({ adm: false, funcoes: [] }), 'Nenhuma');
 });
 
 test('descreve: diz só o que mudou', () => {
-  const u = { nome: 'Ana', adm: false, ativo: true, cidades: ['jatai'], funcoes: ['painel'] };
-  assert.equal(P.descreve({ acao: 'criar', depois: u }), 'Criou o login. Cidades: Jataí. Funções: Painel, mapa e relatórios.');
+  const u = { nome: 'Ana', adm: false, ativo: true, cidades: ['jatai'], funcoes: ['painel', 'rotas'] };
+  assert.equal(P.descreve({ acao: 'criar', depois: u }), 'Criou o login. Cidades: Jataí. Telas: Rotas.');
   assert.equal(P.descreve({ acao: 'alterar', antes: u, depois: { ...u, cidades: ['jatai', 'anapolis'] } }), 'Alterou. Cidades: de Jataí para Anápolis, Jataí.');
   assert.equal(P.descreve({ acao: 'alterar', antes: u, depois: { ...u, nome: 'Ana Lima', adm: true, cidades: [], funcoes: [] } }),
-    'Alterou. Nome: de Ana para Ana Lima. Cidades: de Jataí para Todas. Funções: de Painel, mapa e relatórios para Administrador.');
+    'Alterou. Nome: de Ana para Ana Lima. Cidades: de Jataí para Todas. Telas: de Rotas para Administrador.');
+  // registro de antes da separação: não aparece como mudança o que a pessoa já abria
+  assert.equal(P.descreve({ acao: 'alterar', antes: { ...u, funcoes: ['painel'] }, depois: { ...u, funcoes: ['painel', 'rotas', 'cidades', 'endereco'] } }), 'Salvou sem mudar nada.');
   assert.equal(P.descreve({ acao: 'alterar', antes: u, depois: { ...u } }), 'Salvou sem mudar nada.');
   assert.equal(P.descreve({ acao: 'senha', antes: null, depois: null }), 'Gerou uma senha nova.');
   assert.equal(P.descreve({ acao: 'bloquear' }), 'Bloqueou o acesso.');
