@@ -130,7 +130,7 @@ test('a tela de alertas tenta de novo mesmo quando a primeira carga falhou', () 
   assert.equal(roda(null, null, true), 0); assert.equal(roda(null, {}, false), 0);
 });
 
-const P = new Function(trecho(AL, 'function det(', 'function decodifica') + trecho(AL, '// >>> PURAS', '// <<< PURAS') + 'return {medido,veicNome,posto,horaCurta,filtra,ordena,seguinte,quemPosto,deAntes,motivoTxt}')();
+const P = new Function(trecho(AL, 'function det(', 'function decodifica') + trecho(AL, '// >>> PURAS', '// <<< PURAS') + 'return {medido,veicNome,posto,horaCurta,filtra,ordena,seguinte,quemPosto,deAntes,motivoTxt,chegou}')();
 
 test('medido e limite saem do texto da INLOG', () => {
   const M = (t, x) => { const d = P.medido(t, x); return [d.m, d.l, d.x]; };
@@ -170,7 +170,7 @@ test('hora do alerta, nome do veículo, ordem, filtro e foco', () => {
   const ag = new Date(2026, 11, 24, 2, 0).getTime();
   assert.deepEqual([[24, 1, 5], [23, 23, 59], [22, 20, 40]].map(([d, h, m]) => P.horaCurta(new Date(2026, 11, d, h, m).getTime(), ag)), ['01:05', 'ontem 23:59', '22/12 20:40']);
   assert.deepEqual(['14', 'PIPA-01', '', null].map(P.veicNome), ['Caminhão 14', 'PIPA-01', 'Caminhão sem número', 'Caminhão sem número']);
-  const O = [{ k: 1, ini: 5, crit: false, ident: '114', placa: 'TST0A14', cid: 'jatai', tipo: 'A' }, { k: 2, ini: 9, crit: true, ident: '014', placa: '', cid: '', tipo: 'B' }, { k: 3, ini: 2, crit: true, ident: 'PIPA-01', placa: '', cid: '', tipo: 'A' }, { k: 4, ini: 1, crit: false, ident: '1', placa: '', cid: 'jatai', tipo: 'B' }];
+  const O = [{ k: 1, ini: 0, cheg: 5, crit: false, ident: '114', placa: 'TST0A14', cid: 'jatai', tipo: 'A' }, { k: 2, ini: 0, cheg: 9, crit: true, ident: '014', placa: '', cid: '', tipo: 'B' }, { k: 3, ini: 1, cheg: 2, crit: true, ident: 'PIPA-01', placa: '', cid: '', tipo: 'A' }, { k: 4, ini: 1, cheg: 1, crit: false, ident: '1', placa: '', cid: 'jatai', tipo: 'B' }];
   assert.deepEqual(P.ordena(O).map(o => o.k), [3, 2, 4, 1]); assert.equal(O[0].k, 1);
   const f = x => P.filtra(O, { busca: '', cid: '', crit: '', tipo: '', ...x }).map(o => o.k);
   assert.deepEqual([f({}), f({ busca: '14' }), f({ busca: ' 1' }), f({ busca: 'pipa' }), f({ busca: 'tst' }), f({ cid: '-' }), f({ cid: 'jatai', tipo: 'A' }), f({ crit: '1' }), f({ crit: '0' })], [[1, 2, 3, 4], [2], [1, 2, 4], [3], [1], [2, 3], [1], [2, 3], [1, 4]]);
@@ -181,6 +181,34 @@ test('repetidos do mesmo caminhão e tipo, com até 15 minutos entre um e outro,
   const m = x => x * 60000, a = (id, min, tipo, crit) => ({ id, ms: m(min), tipo, crit, ident: '7', placa: 'TST0A07', cid: 'jatai', bruto: 'b' + id });
   const O = new Function('AL', 'tratado', 'GAP', 'det', trecho(AL, 'function ocorrencias()', '// -----') + 'return ocorrencias()')([a(1, 0, 'A'), a(2, 15, 'A', true), a(3, 31, 'A'), a(4, 5, 'B'), a(5, 1, 'A')], id => id === 5, m(15), (t, b) => b);
   assert.deepEqual(O.map(o => [o.k, o.ids, o.n, !!o.crit, o.bruto]), [[1, [1, 2], 2, true, 'b2'], [4, [4], 1, false, 'b4'], [3, [3], 1, false, 'b3']]);
+});
+
+test('hora da chegada: vem dos dados, e na linha vale a do primeiro alerta que chegou', () => {
+  const dec = new Function(trecho(AL, 'function decodifica(', '\n') + '\nreturn decodifica')(), m = 60000;
+  const d = { veic: [['7', 'TST0A07', 'jatai']], tipos: ['A'], A: [[1, 10 * m, 0, 0, 0, ''], [2, 20 * m, 0, 0, 0, '']] };
+  assert.deepEqual(dec({ ...d, E: [2400, 60] }).map(a => a.cheg), [50 * m, 21 * m]);
+  assert.deepEqual(dec(d).map(a => a.cheg), [10 * m, 20 * m], 'arquivo de antes, sem a chegada');
+  const junta = L => new Function('GAP', trecho(AL, 'function agrupa(', '// tratados desde') + 'return agrupa')(15 * m)(L);
+  const [o] = junta(dec({ ...d, E: [2400, 60] }));
+  assert.deepEqual([o.n, o.ini, o.fim, o.cheg, o.chegFim], [2, 10 * m, 20 * m, 21 * m, 50 * m]);
+});
+
+test('a espera, a contagem de mais de 1 hora e o período contam a partir da chegada', () => {
+  assert.match(AL, /const espera=o=>[^\n]*Date\.now\(\)-o\.cheg/);
+  assert.match(trecho(AL, 'function render()', 'function vazio('), /agora-o\.cheg>=3600e3/);
+  assert.match(trecho(AL, 'function render()', 'function vazio('), /o\.chegFim>=i0[\s\S]*o\.chegFim<i0/);
+  assert.match(trecho(AL, 'function planilha(', '// ------'), /Math\.min\(Date\.now\(\),ate\)-o\.cheg/);
+  assert.ok(!/data-ini|dataset\.ini/.test(AL));
+  assert.match(AL, /aguardou:Math\.max\(0,Math\.round\(\(agora-o\.cheg\)/);
+});
+
+test('só mostra a chegada quando ela demorou', () => {
+  const h = (a, b) => new Date(2026, 11, 28, a, b).getTime(), ag = h(15, 0);
+  assert.equal(P.chegou({ ini: h(13, 49), cheg: h(14, 31) }, ag), '14:31');
+  assert.equal(P.chegou({ ini: h(14, 27), cheg: h(14, 31) }, ag), '', 'menos de 5 minutos é o normal');
+  assert.equal(P.chegou({ ini: new Date(2026, 11, 27, 23, 50).getTime(), cheg: h(0, 20) }, ag), '00:20');
+  assert.equal(P.chegou({ ini: h(8, 47), cheg: h(9, 29) }, new Date(2026, 11, 29, 3).getTime()), '09:29', 'no mesmo dia do alerta, só a hora');
+  assert.equal(P.chegou({ ini: h(23, 50), cheg: new Date(2026, 11, 29, 0, 20).getTime() }, new Date(2026, 11, 30, 3).getTime()), 'ontem 00:20');
 });
 
 test('tratados hoje conta como a lista: três repetições tratadas juntas são uma', () => {
@@ -209,7 +237,7 @@ test('tratativa: campos, ordem e textos que a planilha recebe', async () => {
   const roda = async (marca, obs) => {
     const env = [], el = {}, $ = id => (el[id] ||= { value: '', textContent: '', focus() {}, setAttribute() {}, close() {}, open: true });
     $('tObs').value = obs;
-    const o = { k: 5, ids: [5, 6], cid: '', ident: 'PIPA-01', placa: 'TST0A01', tipo: 'Freada brusca', crit: true, n: 2, ini: Date.now() - 600000, fim: Date.now() - 300000, det: 'd', bruto: 'b', local: '', lat: null, lon: null };
+    const o = { k: 5, ids: [5, 6], cid: '', ident: 'PIPA-01', placa: 'TST0A01', tipo: 'Freada brusca', crit: true, n: 2, ini: Date.now() - 2400000, fim: Date.now() - 2000000, cheg: Date.now() - 600000, det: 'd', bruto: 'b', local: '', lat: null, lon: null };
     new Function('$', 'TRATA', 'GRAV', 'ligada', 'alvo', 'escolhido', 'posto', 'CID', 'gs', 'janela', 'ALVO', 'LOCAL', 'SEL', 'guardaLocal', 'seguinte', 'naLista', 'render', 'foca', 'Telas', 'plural', 'document', 'OUTRO', 'VOLTA', 'ERRO', trecho(AL, "$('fTrat').onsubmit", '\nfunction guardaLocal'))(
       $, true, false, () => true, () => [o], n => marca[n], () => 'Torre, turno da noite', {}, async c => { env.push(JSON.stringify(c)); return {}; }, () => {}, [5], new Map(), new Set(), () => {}, () => null, () => [o], () => {}, () => {}, { avisar() {} }, n => n, { querySelector: () => ({ focus() {} }) }, cods[5], null, '');
     await $('fTrat').onsubmit({ preventDefault() {} }); return { env, el, o };

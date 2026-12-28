@@ -124,6 +124,130 @@ def test_alertas_grava_o_arquivo_geral_com_a_senha_geral_e_a_planilha(tmp_path, 
     assert (da_cidade["url"], da_cidade["chave"], da_cidade["A"]) == ("", "", aberto["A"])
 
 
+# ---------------------------------------------------------------- hora em que o alerta chegou
+MIN = 60000
+
+
+@pytest.fixture
+def rodada(tmp_path, monkeypatch):
+    """roda(quando, alarmes): uma rodada dos alertas nessa hora. alarmes = [(id, hora do alarme, caminhão)]. Devolve o arquivo geral."""
+    monkeypatch.setattr(coletor, "AQUI", str(tmp_path / "coletor"))
+    monkeypatch.setattr(coletor, "ALERTAS_ARQ", str(tmp_path / "docs" / "c" / "alertas.enc.json"))
+    monkeypatch.setattr(coletor, "publicado", lambda *a, **k: ("não existe", None))
+    monkeypatch.setattr(coletor, "cidade_dos_caminhoes", lambda: lambda i, p: {"AQ": "ariquemes", "JD": "jandira"}[i[:2]])
+    monkeypatch.setattr(coletor, "localizar_alarmes", lambda *a: ({}, 0))
+
+    def roda(quando, alarmes, ontem=()):
+        monkeypatch.setattr(coletor.time, "time", lambda: quando / 1000)
+        itens = {q: [{"DataHoraAlarme": "/Date(%d)/" % ms, "IdAlarme": i, "DescricaoAlarme": "Velocidade", "IdentificadorVeiculo": v}
+                     for i, ms, v in L] for q, L in (("HOJE", alarmes), ("ONTEM", ontem))}
+        monkeypatch.setattr(coletor, "buscar_alarmes", lambda s, q: itens[q])
+        coletor.alertas(None)
+        return json.loads(coletor.decifrar(json.loads((tmp_path / "docs" / "c" / "alertas.enc.json").read_text()), [SENHA])[0])
+    roda.pasta = tmp_path / "docs" / "c"
+    return roda
+
+
+def atrasos(d):
+    """id -> minutos entre o alarme e a chegada."""
+    assert len(d["E"]) == len(d["A"])
+    return {a[0]: e / 60 for a, e in zip(d["A"], d["E"])}
+
+
+T = 1798480000000   # 28/12/2026, de tarde
+
+
+OUTROS = [(1, T - 200 * MIN, "JD08"), (2, T - 199 * MIN, "JD09")]   # a conta pede dois caminhões
+
+
+def test_hora_de_ariquemes_vem_de_rondonia(rodada):
+    d = rodada(T, [(1, T - 65 * MIN, "AQ-01"), (2, T - 5 * MIN, "JD01")])
+    assert {a[0]: a[1] for a in d["A"]} == {1: T - 5 * MIN, 2: T - 5 * MIN}
+
+
+def test_alarme_que_entrou_depois_de_outros_mais_novos_chegou_atrasado(rodada):
+    d = rodada(T, [(1, T - 50 * MIN, "JD01"), (2, T - 10 * MIN, "JD02"), (3, T - 9 * MIN, "JD03"), (4, T - 40 * MIN, "JD01"), (5, T - 9 * MIN, "JD02")])
+    assert atrasos(d) == {1: 0, 2: 0, 3: 0, 4: 30, 5: 0}
+
+
+def test_a_hora_corrigida_de_ariquemes_nao_conta_como_atraso(rodada):
+    d = rodada(T, OUTROS + [(3, T - 10 * MIN, "JD01"), (4, T - 10 * MIN, "JD02"), (5, T - 69 * MIN, "AQ-01"), (6, T - 8 * MIN, "JD01")])
+    assert set(atrasos(d).values()) == {0}
+
+
+def test_alarme_novo_chegou_depois_da_consulta_anterior_mesmo_com_a_base_limpa(rodada):
+    rodada(T, [(1, T - 10 * MIN, "JD01")])
+    d = rodada(T + 5 * MIN, [(2, T - 45 * MIN, "JD02")])
+    assert atrasos(d) == {2: 45}
+
+
+def test_a_chegada_nao_muda_nas_rodadas_seguintes(rodada):
+    a = [(1, T - 11 * MIN, "JD02"), (2, T - 10 * MIN, "JD03"), (3, T - 41 * MIN, "JD01")]
+    assert atrasos(rodada(T, a)) == {1: 0, 2: 0, 3: 30}
+    assert atrasos(rodada(T + 5 * MIN, a[2:])) == {3: 30}
+
+
+def test_resposta_vazia_ou_incompleta_da_inlog_nao_vira_atraso(rodada):
+    a = [(i, T - (60 - i) * MIN, "JD%02d" % (i % 5)) for i in range(1, 26)]
+    rodada(T, a)
+    rodada(T + 5 * MIN, [])                       # a INLOG não mandou nada
+    assert set(atrasos(rodada(T + 10 * MIN, a)).values()) == {0}
+    rodada(T + 15 * MIN, a[:10] + a[11:])         # faltou um
+    assert set(atrasos(rodada(T + 20 * MIN, a)).values()) == {0}
+
+
+def test_primeira_rodada_vazia_nao_vira_atraso(rodada):
+    rodada(T, [])
+    assert set(atrasos(rodada(T + 5 * MIN, OUTROS)).values()) == {0}
+
+
+def test_chegada_de_alarme_velho_nao_fica_guardada_para_sempre(rodada):
+    rodada(T, [(1, T - MIN, "JD01")])
+    rodada(T + 40 * 60 * MIN, [(2, T + 40 * 60 * MIN - MIN, "JD01")])
+    with open(os.path.join(coletor.CACHE, "alarmes_chegada.json")) as f:
+        assert list(json.load(f)["c"]) == ["2"]
+
+
+def test_hora_adiantada_de_um_caminhao_nao_atrasa_os_outros(rodada):
+    d = rodada(T, [(1, T + 180 * MIN, "JD03"), (2, T - 5 * MIN, "JD01")])
+    assert atrasos(d) == {1: 0, 2: 0}
+    os.remove(os.path.join(coletor.CACHE, "alarmes_chegada.json"))   # a hora adiantada já passou, e não há conta anterior
+    for c in list(coletor.CIDADES) + ["_outras"]:
+        os.remove(str(rodada.pasta / c / "alertas.enc.json"))
+    d = rodada(T, [(1, T - 200 * MIN, "JD01"), (2, T - 10 * MIN, "JD03"), (3, T - 190 * MIN, "JD02"), (4, T - 188 * MIN, "JD01")])
+    assert max(atrasos(d).values()) <= 2
+
+
+def test_alarme_de_ontem_nao_usa_a_hora_da_consulta_anterior(rodada):
+    """A lista de ontem só é consultada a cada 30 minutos: não dá para dizer que ele chegou depois da última rodada."""
+    rodada(T, [(5, T - MIN, "JD01")])
+    os.remove(os.path.join(coletor.CACHE, "alarmes_ontem.json"))
+    d = rodada(T + 5 * MIN, [(5, T - MIN, "JD01")], ontem=[(6, T - 900 * MIN, "JD02")])
+    assert atrasos(d) == {5: 0, 6: 0}
+
+
+def test_execucao_nova_continua_com_a_chegada_publicada(rodada, monkeypatch):
+    a = [(1, T - 11 * MIN, "JD02"), (2, T - 10 * MIN, "JD03"), (3, T - 41 * MIN, "JD01")]
+    rodada(T, a)
+    os.remove(os.path.join(coletor.CACHE, "alarmes_chegada.json"))   # o cache não passa de uma execução para a outra
+    assert atrasos(rodada(T + 5 * MIN, a[2:])) == {3: 30}
+
+
+def test_registro_da_chegada_estragado_nao_derruba_os_alertas(rodada):
+    os.makedirs(coletor.CACHE, exist_ok=True)
+    with open(os.path.join(coletor.CACHE, "alarmes_chegada.json"), "w") as f:
+        f.write("[1")
+    assert atrasos(rodada(T, [(1, T - MIN, "JD01")])) == {1: 0}
+
+
+def test_arquivo_da_cidade_leva_a_chegada_dos_alertas_dela(rodada):
+    rodada(T, [(1, T - 10 * MIN, "JD02"), (2, T - 10 * MIN, "JD03"), (3, T - 100 * MIN, "AQ-01"), (4, T - 25 * MIN, "JD01")])
+    d = {c: ler(rodada.pasta, c, chave(c, "alertas")) for c in ("jandira", "ariquemes", "timoteo")}
+    assert atrasos(d["jandira"]) == {1: 0, 2: 0, 4: 15}
+    assert atrasos(d["ariquemes"]) == {3: 30}
+    assert (d["timoteo"]["A"], d["timoteo"]["E"]) == ([], [])
+
+
 # ---------------------------------------------------------------- envio das chaves
 class Servico:
     """requests.post de mentira: guarda os pedidos e responde o que o teste mandar."""

@@ -246,7 +246,7 @@ test('o que vem dos dados é escapado, e a rota só vira link com o painel no ac
   assert.ok(!/<(b|i|u|s|p)>/.test(h), h);
 });
 
-test('página: casca, ordem dos arquivos, regra de segurança como era e mapa só quando há resposta', () => {
+test('página: casca, ordem dos arquivos, regra de segurança como era e a biblioteca do mapa baixada só depois', () => {
   const h = ler('docs/consulta.html'), js = ler('docs/consulta.js');
   const css = [...h.matchAll(/<link rel="stylesheet" href="([\w.-]+)/g)].map(m => m[1]), scr = [...h.matchAll(/<script src="([\w.-]+)/g)].map(m => m[1]);
   igual(css, ['base.css', 'rotas.css', 'telas.css', 'fontes.css']);
@@ -258,6 +258,32 @@ test('página: casca, ordem dos arquivos, regra de segurança como era e mapa s�
   const de = u => new URL(u).origin, soltos = [...js.matchAll(/https:\/\/[^'`\s)]+/g)].map(m => de(m[0]));
   for (const o of soltos) assert.ok(csp.includes(o), o);
   for (const f of [h, js]) { assert.ok(!f.includes('\r') && !f.startsWith('\ufeff')); assert.ok(!f.includes('\u2014') || f === js); }
+});
+
+test('mapa da cidade: aparece ao abrir a página, com todas as rotas, e sai quando há resposta', () => {
+  const js = ler('docs/consulta.js'), parte = (a, b) => { const i = js.indexOf(a), j = js.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return js.slice(i, j); };
+  const abre = (K, falha) => {
+    const el = {}, $ = id => (el[id] ||= { value: '', disabled: false, innerHTML: '', textContent: '', isConnected: true }), feitos = [], soltos = [];
+    const f = new Function('$', 'K', 'CX', 'esc', 'leaflet', 'criaMapa', 'tocou', 'soltos', 'let ALVO=1,OLHO=null,MAPAS=[],MCID=null,COMECO=null;' + parte('function mostrar(', 'const vazio=') + parte('const esperando=', 'const nenhuma=') + parte('function soltaMapas(', 'function olhaMapas(')
+      + parte('function mapaCidade(', '\n}\n') + '\n}\nreturn{comeco,mostrar}')($, K, { n: 'Jataí' }, x => x, () => falha ? Promise.reject(new Error('mapa')) : Promise.resolve(), (e, cod, modo) => { const m = { on() {}, remove() { soltos.push(1); } }; feitos.push([cod, modo]); return m; }, () => {}, soltos);
+    return { f, $, feitos, soltos };
+  };
+  const pronta = { ST: [{ n: 'Rua das Flores', sec: ['1'] }] }, passa = () => new Promise(r => setTimeout(r, 5));
+  return (async () => {
+    let t = abre(null); t.f.comeco(); await passa();
+    assert.ok(!t.$('enSaida').innerHTML.includes('mapa'), 'sem as ruas da cidade não há o que desenhar');
+    t = abre(pronta); t.f.comeco(); assert.match(t.$('enSaida').innerHTML, /id="enCidMapa"[^>]*aria-label="Mapa das rotas de Jataí"/); assert.match(t.$('enSaida').innerHTML, /data-maior=""/); await passa();
+    igual(t.feitos, [[null, 'cidade']]); t.f.comeco(); await passa(); igual([t.feitos.length, t.soltos.length], [1, 0], 'digitar uma letra não refaz o mapa'); t.f.mostrar(''); igual(t.soltos, [1]);
+    t = abre(pronta); t.f.comeco(); t.f.mostrar(''); await passa(); igual(t.feitos, [], 'a pessoa já buscou: o mapa que chega depois não é montado');
+    t = abre(pronta, true); t.f.comeco(); await passa(); assert.match(t.$('enCidMapa').innerHTML, /O mapa não carregou/);
+  })();
+});
+
+test('no celular o mapa da resposta aparece sozinho; só a rua com várias rotas pede o toque', () => {
+  const js = ler('docs/consulta.js'), css = ler('docs/telas.css');
+  assert.match(js, /varios\?`<button[^`]*abre-mapa/); assert.match(js, /class="mapa\$\{varios\?'':' aberto'\}"/);
+  assert.match(js, /ver\.onclick=\(\)=>\{VEZ\+\+;/, 'a localização pedida antes não troca a resposta do ponto');
+  assert.match(css, /\.q-bo--endereco \.mapa\.aberto\{display:block\}/);
 });
 
 test('os endereços antigos continuam valendo: ?c= de cada cidade e a cidade guardada no aparelho', () => {

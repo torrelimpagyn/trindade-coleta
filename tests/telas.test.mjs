@@ -20,6 +20,7 @@ test('formatos: escape, plural, duração, velocidade e data por extenso', () =>
   igual([T.nRotas(1), T.nRotas(11)], ['1 rota', '11 rotas']);
   igual([T.dur(44), T.dur(59.6), T.dur(95), T.dur(125)], ['44 min', '1h00', '1h35', '2h05']);
   igual([T.vel(16.25), T.vel(14), T.vel(null)], ['16,3', '14,0', '']);
+  igual([T.velRota({ vel: 12.34 }), T.velRota({ vel: 3290.9 }), T.velRota({ vel: 80.4 }), T.velRota({ vel: 0 }), T.velRota({})], [12.3, null, null, null, null], 'dia já gravado com velocidade impossível: sem número');
   assert.equal(T.dataLonga('2026-12-23'), 'Quarta-feira, 23/12/2026');
   assert.equal(T.dataLonga('2026-12-27'), 'Domingo, 27/12/2026');
   igual([T.dataLonga('2026-02-30'), T.dataLonga('x'), T.dataLonga(null)], ['', '', '']);

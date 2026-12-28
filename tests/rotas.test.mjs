@@ -55,6 +55,8 @@ test('a rota que passa do expediente pede ação e diz quanto passa', () => {
   assert.equal(r.acao, true);
   assert.equal(r.previsao, '15:20');
   assert.equal(r.vel, 12.3);
+  const x = tela({ lista: ['jatai'], dados: { jatai: dia([rota('1', { vel: 3290.9 }), rota('2', { vel: 10 })]) } });
+  igual([x.TelaRotas.dados().rotas.map(y => y.vel), x.TelaRotas.puras.resumo(x.TelaRotas.dados().rotas).vel], [[null, 10], 10], 'velocidade impossível não aparece nem entra na média');
   igual(r.caminhoes, ['14']);
 });
 
