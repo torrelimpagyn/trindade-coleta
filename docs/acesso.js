@@ -5,10 +5,15 @@
 // (30 dias contados do login, quando a pessoa marca "Lembrar"). A senha geral fica em tc_acesso e tc_acesso_exp, os nomes de sempre:
 // uma página antiga ainda aberta só mexe neles e não derruba o login. O endereço do serviço vem de supabase-config.js.
 const TC = (() => {
+  // Troca da senha geral. Ao mudar um destes valores, suba o ?v= do acesso.js nas quatro páginas e a VERSAO de index.html e alertas.html.
+  const AVISO_SENHA_GERAL = '';           // texto com a data, no alto do painel e de Alertas, só para quem entrou com a senha geral; vazio, não aparece
+  const SENHA_GERAL_ENCERRADA = false;    // true: só entra quem tem usuário, e a senha geral guardada sai do aparelho
+  const EMERGENCIA_DIAS = 0;              // serviço de login fora do ar por muito tempo: por quantos dias, em vez de 24 horas, vale o último acesso confirmado. Enquanto não for 0, os 30 dias não apagam o login
   const CHAVE = 'tc_acesso', VALE = 'tc_acesso_exp', LOGIN = 'tc_login', LOGIN_VALE = 'tc_login_exp', SESSAO = 'tc_sb', AVISO = 'tc_aviso';
-  const DO_LOGIN = [LOGIN, LOGIN_VALE, SESSAO], DO_ACESSO = [CHAVE, VALE, ...DO_LOGIN, 'tc_pw', 'tc_pw_exp'], DA_PESSOA = ['tc_alertas_cfg', 'tc_operador'];
+  const DO_LOGIN = [LOGIN, LOGIN_VALE, SESSAO], DA_GERAL = [CHAVE, VALE, 'tc_pw', 'tc_pw_exp'], DO_ACESSO = [...DA_GERAL, ...DO_LOGIN], DA_PESSOA = ['tc_alertas_cfg', 'tc_operador'];
   const MIN = 60e3, DIA = 864e5, DUR = 30 * DIA, FOLGA = 5 * MIN, INTERVALO = 10 * MIN, ESPERA = 20e3;
   const FORA = 'Serviço de login fora do ar. Tente de novo em alguns minutos.', ERRADA = 'Usuário ou senha incorretos.';
+  const ENCERRADA = 'A senha geral deixou de funcionar. Entre com o seu usuário.';
   const BLOQUEADO = 'Acesso bloqueado. Procure a Torre de Controle.';
   const MSG = { invalid_credentials: ERRADA, user_banned: BLOQUEADO, email_not_confirmed: 'Cadastro incompleto. Procure a Torre de Controle.',
     email_provider_disabled: FORA, captcha_failed: FORA };
@@ -31,17 +36,19 @@ const TC = (() => {
   const tirar = (s, ks) => { for (const k of ks) try { s.removeItem(k); } catch (e) {} };
   const limpar = ks => { for (const s of lugares()) tirar(s, ks); };
   const geral = s => ({ n: 'Senha geral', adm: 1, m: s });
+  const temGeral = s => !!((lerObj(s, CHAVE) || {}).m || ler(s, 'tc_pw'));
   // Devolve {s: onde está, g: acesso, sb: sessão} ou null. Cada aba usa primeiro o que é só dela.
   function guardado() {
     const agora = Date.now(), L = local();
     for (const s of lugares()) {
-      const sb = lerObj(s, SESSAO); let g = lerObj(s, CHAVE);
+      const sb = lerObj(s, SESSAO); let g = SENHA_GERAL_ENCERRADA ? null : lerObj(s, CHAVE);
       if (!g || !g.m) { g = sb && lerObj(s, LOGIN); if (!g || !g.sb) g = null; }
       if (!g && !sb) continue;
-      if (s === L && !(agora < (+ler(s, g && g.m ? VALE : LOGIN_VALE) || 0))) { sair(); return null; }
+      const daGeral = !!(g && g.m), venceu = s === L && !(agora < (+ler(s, daGeral ? VALE : LOGIN_VALE) || 0));
+      if (venceu && (daGeral || !EMERGENCIA_DIAS)) { sair(); return null; }
       return { s, g, sb: g && g.m ? null : sb };
     }
-    for (const s of lugares()) {   // senha geral guardada antes dos logins (tc_pw)
+    if (!SENHA_GERAL_ENCERRADA) for (const s of lugares()) {   // senha geral guardada antes dos logins (tc_pw)
       const p = ler(s, 'tc_pw'), x = s === L ? +ler(s, 'tc_pw_exp') || 0 : 0;
       if (p && x && agora >= x) { sair(); return null; }
       if (p) return { s, g: geral(p), sb: null };
@@ -70,25 +77,31 @@ const TC = (() => {
     abertas.forEach(encerrar);
   }
   function terminou(onde) {   // saída decidida pelo servidor: a tela de entrada mostra o aviso. A senha geral que outra aba guardou no aparelho continua
-    for (const s of lugares()) if (s === onde || !((lerObj(s, CHAVE) || {}).m || ler(s, 'tc_pw'))) tirar(s, [...DO_ACESSO, ...DA_PESSOA]);
+    for (const s of lugares()) if (s === onde || SENHA_GERAL_ENCERRADA || !temGeral(s)) tirar(s, [...DO_ACESSO, ...DA_PESSOA]);
     KC.clear(); SC.clear();
     try { sessionStorage.setItem(AVISO, '1'); } catch (e) { memoria.setItem(AVISO, '1'); }
     return 'inativo';
   }
   function aviso() {
-    const tem = lugares().some(s => ler(s, AVISO));
+    const v = lugares().map(s => ler(s, AVISO)).filter(Boolean);   // '1': a sessão terminou; '2': a senha geral guardada saiu do aparelho
     limpar([AVISO]);
-    return tem ? 'Sua sessão terminou. Entre de novo.' : null;
+    return v.some(x => x !== '2') ? 'Sua sessão terminou. Entre de novo.' : v.length && SENHA_GERAL_ENCERRADA && !acesso() ? ENCERRADA : null;
+  }
+  function tirarGeral() {   // sem login guardado, deixa o sinal onde a senha geral estava: a próxima tela de entrada diz por que ela não abre mais, mesmo que outra página tenha aberto antes
+    const onde = lugares().filter(temGeral);
+    limpar(DA_GERAL);
+    if (!guardado()) for (const s of onde) try { s.setItem(AVISO, '2'); } catch (e) { memoria.setItem(AVISO, '2'); }
   }
 
   // ---------------------------------------------------------------- permissões
   function acesso() {
     const p = guardado(), g = p && p.g;
     if (!g) return null;
-    return g.m || Math.abs(Date.now() - g.conf) <= DIA ? g : null;   // sem confirmação do servidor, o login vale por 24 horas
+    return g.m || Math.abs(Date.now() - g.conf) <= (EMERGENCIA_DIAS || 1) * DIA ? g : null;   // sem confirmação do servidor, o login vale por 24 horas
   }
   const pode = (g, slug) => !!g && !!(g.adm || (g.c && g.c[slug]));
   const cidades = lista => { const g = acesso(); return g ? lista.filter(c => pode(g, c.s)) : lista; };
+  const avisoGeral = () => (acesso() || {}).m ? AVISO_SENHA_GERAL : '';
   function podeFuncao(f) { const g = acesso(); return !!g && !!(g.m || g.adm || (g.f || []).includes(f)); }
 
   // ---------------------------------------------------------------- conversa com o Supabase
@@ -208,11 +221,13 @@ const TC = (() => {
     })());
     return SC.get(id);
   }
-  async function senhaCidade(slug, funcao = 'painel') {   // chaves a tentar, a atual primeiro
+  // Chaves a tentar, a atual primeiro. Dia fechado (hist): as do histórico e depois as do painel, que abrem os dias ainda não regravados.
+  async function senhaCidade(slug, funcao = 'painel') {
     const g = acesso();
     if (!g) return [];
     if (g.m) return [await derivar(g.m, funcao === 'alertas' ? 'alertas|' + slug : slug)];
-    return ((g.k[slug] || {})[funcao] || []).filter(Boolean);
+    const k = g.k[slug] || {}, de = f => k[f] || [];
+    return (funcao === 'hist' ? [...de('hist'), ...de('painel')] : de(funcao)).filter(Boolean);
   }
   function chave(pw, e) {
     const it = Math.min(Math.max(+e.it || 200000, 100000), 5000000), id = e.sal + '|' + it + '|' + pw;
@@ -254,7 +269,10 @@ const TC = (() => {
 
   // ---------------------------------------------------------------- entrada
   async function entrar(usuario, senha, lembrar) {   // devolve o acesso ou lança um erro com a mensagem para a tela
-    if (!String(usuario || '').trim()) return novoAcesso(null, geral(senha), lembrar);
+    if (!String(usuario || '').trim()) {
+      if (SENHA_GERAL_ENCERRADA) throw Object.assign(new Error(ENCERRADA), { usuario: true });   // usuario: o que falta é o usuário, não a senha
+      return novoAcesso(null, geral(senha), lembrar);
+    }
     if (/@/.test(usuario)) throw new Error('Digite só o usuário, sem @ nem e-mail.');
     const u = normUsuario(usuario);
     if (!u) throw new Error(ERRADA);
@@ -266,5 +284,6 @@ const TC = (() => {
     if (!R.g) throw new Error(FORA);
     return novoAcesso(sb, R.g, lembrar && !R.g.adm);
   }
-  return { acesso, cidades, pode, podeFuncao, senhaCidade, abrir, entrar, sair, revalidar, aviso, token, vigiar, normUsuario };
+  if (SENHA_GERAL_ENCERRADA) tirarGeral();
+  return { acesso, cidades, pode, podeFuncao, senhaCidade, abrir, entrar, sair, revalidar, aviso, avisoGeral, geralEncerrada: SENHA_GERAL_ENCERRADA, token, vigiar, normUsuario };
 })();

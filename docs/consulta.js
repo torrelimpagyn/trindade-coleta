@@ -585,6 +585,16 @@ function doEndereco(){   // mostra o que o endereço diz: ao abrir a página, ao
   else if(alvo)responde(alvo);else if(q)buscar(q);else comeco();
 }
 
+// A data de cada rua vem na ordem da lista com que a coleta foi feita. A versão diz se é a mesma lista desta página: a conta é a de versao_ruas, na coleta.
+async function versaoRuas(ruas){
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ruas.map(r=>r[0]+'|'+(r[1]||'')).join('\n')));
+  return[...new Uint8Array(b)].slice(0,6).map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+function poeRuas(){   // chamada quando chegam os dados do dia e quando chegam as ruas, em qualquer ordem. Arquivo sem a versão vale como está
+  if(!DD)return;
+  ULT=DD.ruas&&(DD.lista==null||K&&K.lista===DD.lista)?DD.ruas:null;ACESSO=ULT?'ok':'semRuas';
+}
+
 /* ---------- dados ---------- */
 function abreCidade(c){
   if(c===CX&&K)return;
@@ -594,10 +604,10 @@ function abreCidade(c){
   DD=ULT=null;ACESSO='carregando';FALHOU=false;cabecalho();carregaHoje();
   if(K)return;
   comeco();
-  fetch(preDe(c)+'consulta_dados.json').then(r=>r.ok?r.json():r.status===404?0:Promise.reject(new Error(r.status))).then(d=>{
+  fetch(preDe(c)+'consulta_dados.json').then(r=>r.ok?r.json():r.status===404?0:Promise.reject(new Error(r.status))).then(async d=>{
     if(!d){if(n===CVEZ)emPreparacao();return}
-    const nova=abreRuas(d,c);RUAS.set(c.s,nova);if(n!==CVEZ)return;
-    K=nova;const p=PENDE;PENDE=null;
+    const nova=abreRuas(d,c);nova.lista=await versaoRuas(d.streets).catch(()=>null);RUAS.set(c.s,nova);if(n!==CVEZ)return;
+    K=nova;poeRuas();const p=PENDE;PENDE=null;
     if(p&&p.alvo)responde(p.alvo);else if(p)buscar(p.q,p);else digitar();
   }).catch(()=>{
     if(n!==CVEZ)return;
@@ -626,7 +636,7 @@ async function carregaHoje(){
   }catch(e){}
   if(n!==HVEZ)return;
   FALHOU=!D;
-  if(D){DD=D;ULT=D.ruas||null;ACESSO=ULT?'ok':'semRuas'}else if(!DD)ACESSO='falhou';   // sem resposta, fica o que já estava na tela
+  if(D){DD=D;poeRuas()}else if(!DD)ACESSO='falhou';   // sem resposta, fica o que já estava na tela
   atualiza();
 }
 
