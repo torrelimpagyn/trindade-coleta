@@ -13,6 +13,8 @@ jobs:
   testar:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      TZ: America/Sao_Paulo   # os testes das páginas usam a hora do aparelho
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -28,11 +30,12 @@ jobs:
         run: |
           npm ci --prefix tests --silent
           sudo systemctl start postgresql
-          sudo -u postgres psql -qc "create role teste superuser login password 'teste'" -c "create database duas owner teste" -c "create database etapa owner teste"
+          sudo -u postgres psql -qc "create role teste superuser login password 'teste'" -c "create database duas owner teste"
           PG_TESTE=postgres://teste:teste@localhost/duas node --test tests/*.test.mjs
       - name: Banco da etapa 2 num Postgres completo
         if: always()
         run: |
+          sudo -u postgres psql -qc "drop database duas" -c "drop role anon, authenticated, service_role, supabase_auth_admin, dono" -c "create database etapa owner teste"
           b=postgres://teste:teste@localhost/etapa
           for f in tests/supabase-minimo.sql supabase/001_esquema.sql supabase/002_etapa2.sql; do psql "$b" -Xq -v ON_ERROR_STOP=1 -f "$f"; done
           if psql "$b" -Xq -v ON_ERROR_STOP=1 -f supabase/002_etapa2.sql; then echo "a segunda aplicação deveria ser recusada"; exit 1; fi
