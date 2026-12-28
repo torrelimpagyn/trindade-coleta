@@ -1,11 +1,11 @@
 // Regras puras das funções "coletor" e "usuarios": nada aqui usa rede nem banco.
 // Existem duas cópias idênticas deste arquivo, uma em cada função: mudou uma, copie para a outra (um teste confere).
-// As listas são as mesmas de supabase/001_esquema.sql (o teste também confere).
+// As listas são as mesmas de supabase/001_esquema.sql e 002_etapa2.sql (o teste também confere).
 
 export const CIDADES = ['trindade', 'anapolis', 'araguari', 'ariquemes', 'cidade-ocidental', 'jandira', 'jatai', 'luziania',
   'pirenopolis', 'santa-vitoria', 'timoteo', 'valparaiso', '_outras'];   // "_outras": veículos sem cidade, só nos alertas
 export const FUNCOES = ['painel', 'hist', 'alertas', 'tratar'];
-export const FUNCOES_CHAVE = ['painel', 'alertas'];
+export const FUNCOES_CHAVE = ['painel', 'hist', 'alertas'];   // "hist" só na carga nova e só nas cidades
 
 const PLANILHA = 'https://script.google.com/macros/s/';
 const texto = v => typeof v === 'string' && v !== '';
@@ -18,19 +18,22 @@ export const normUsuario = s => semAcento(s).trim().replace(/\s+/g, '.').replace
 export const emailInterno = (usuario, dominio) => normUsuario(usuario) + '@' + dominio;
 
 /* ---------- carga enviada pela coleta ---------- */
+// A carga nova traz "prontas", a lista (que pode ser vazia) das cidades sem nada gravado com chave anterior.
+export const cargaNova = obj => objeto(obj) && 'prontas' in obj;
 // O erro nunca repete o que foi recebido.
 export function validarCarga(obj) {
   if (!objeto(obj) || !Array.isArray(obj.chaves) || !obj.chaves.length) return nao('Carga sem chaves.');
   if (obj.chaves.length > 40) return nao('Carga com mais de 40 chaves.');
-  const vistas = new Set();
+  const vistas = new Set(), nova = cargaNova(obj);
   for (const c of obj.chaves) {
     if (!objeto(c) || !CIDADES.includes(c.cidade)) return nao('Cidade fora da lista.');
-    if (!FUNCOES_CHAVE.includes(c.funcao) || (c.cidade === '_outras' && c.funcao !== 'alertas')) return nao('Função fora da lista.');
+    if (!FUNCOES_CHAVE.includes(c.funcao) || (c.funcao === 'hist' && !nova) || (c.cidade === '_outras' && c.funcao !== 'alertas')) return nao('Função fora da lista.');
     if (!texto(c.senha) || c.senha.length > 200) return nao('Senha vazia ou inválida.');
     const id = c.cidade + '|' + c.funcao;
     if (vistas.has(id)) return nao('Chave repetida.');
     vistas.add(id);
   }
+  if (nova && (!Array.isArray(obj.prontas) || obj.prontas.length > CIDADES.length || obj.prontas.some(c => !CIDADES.includes(c)))) return nao('Lista de cidades prontas inválida.');
   if (obj.tratativas !== undefined) {
     const t = obj.tratativas;
     if (!objeto(t) || !texto(t.url) || !t.url.startsWith(PLANILHA) || !texto(t.chave)) return nao('Dados da planilha inválidos.');
