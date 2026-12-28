@@ -291,3 +291,31 @@ test('os endereços antigos continuam valendo: ?c= de cada cidade e a cidade gua
   const js = ler('docs/consulta.js');
   assert.ok(js.includes("param('c')") && js.includes("'tc_cid'"));
 });
+
+test('relógio: a conta é na hora de Brasília, com o aparelho em qualquer fuso', () => {
+  const tz = process.env.TZ, ver = (zona, utc) => {
+    process.env.TZ = zona;
+    const c = vm.createContext({ Date: Relogio, Intl, URLSearchParams, console }); c.window = c;
+    vm.runInContext(ler('docs/telas.js') + '\n' + ler('docs/consulta.js'), c);
+    AGORA = utc;
+    const E2 = c.Endereco, K2 = E2.abreRuas(dados(), CX), r = [], m = (dia, h, mi) => (Date.UTC(2026, 11, dia, h, mi) - Date.UTC(2026, 0, 1)) / 60000;
+    // rota da noite: costuma passar às 21h10. Primeiro sem os dados do dia, depois com a rota encerrada e a passagem às 21h05 de Brasília
+    for (const [dd, ult] of [[null, null], [doDia([rota({ sit: 'EXECUTADO', pct: 98, pgps: 98 })], '21:50'), Object.assign([], { 1: m(24, 21, 5) })]]) {
+      E2.poeDados(dd, ult);
+      r.push(E2.resposta(K2, alvo({ rua: 1, ponto: [-10.005, -50.008], titulo: 'Rua 01' }), dd ? 'ok' : 'fora'));
+    }
+    return JSON.stringify(r);
+  };
+  try {
+    for (const utc of [Date.UTC(2026, 11, 25, 0, 55), Date.UTC(2026, 11, 25, 3, 30), Date.UTC(2026, 11, 25, 7, 30)]) {   // 21h55, 00h30 e 04h30 de Brasília
+      const certo = ver('America/Sao_Paulo', utc);
+      for (const z of ['America/Porto_Velho', 'America/Rio_Branco', 'Europe/Lisbon']) assert.equal(ver(z, utc), certo, z);
+    }
+    assert.match(ver('America/Porto_Velho', Date.UTC(2026, 11, 25, 0, 55)), /Hoje, às 21:05/);
+  } finally { if (tz == null) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
+test('só Ariquemes avisa que a hora é a de Brasília', () => {
+  igual(E.CIDADES.filter(c => E.dataDoTopo(c).includes('horário de Brasília')).map(c => c.s), ['ariquemes']);
+  assert.ok(!E.dataDoTopo(null).includes('Brasília'));
+});
