@@ -27,17 +27,6 @@ jobs:
     timeout-minutes: 350
     environment:
       name: github-pages
-    env:
-      INLOG_USUARIO: ${{ secrets.INLOG_USUARIO }}
-      INLOG_SENHA: ${{ secrets.INLOG_SENHA }}
-      SENHA_SITE: ${{ secrets.SENHA_SITE }}
-      SENHA_SITE_ANTIGA: ${{ secrets.SENHA_SITE_ANTIGA }}   # só durante a troca da senha do site (apague depois)
-      LOG_DETALHADO: ${{ vars.LOG_DETALHADO }}             # 1 = log com detalhes (o log é público: use por pouco tempo)
-      ALERTAS_URL: ${{ secrets.ALERTAS_URL }}               # painel de alertas: app (Apps Script) da planilha Google das tratativas
-      ALERTAS_CHAVE: ${{ secrets.ALERTAS_CHAVE }}           # chave desse app (vai criptografada no arquivo dos alertas)
-      SUPABASE_URL: ${{ vars.SUPABASE_URL }}                # endereço do serviço de login (sem ele, a coleta não envia as chaves)
-      TOKEN_COLETOR: ${{ secrets.TOKEN_COLETOR }}           # token da coleta nesse serviço (só grava)
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Fora do horário de coleta?
         id: hora
@@ -52,8 +41,19 @@ jobs:
           python-version: "3.12"
       - run: pip install requests==2.32.3 cryptography==43.0.3
       - name: Primeira coleta
+        id: primeira
         if: steps.hora.outputs.fora != '1'
-        run: python coletor/coletor.py || echo "primeira coleta falhou" 
+        env:   # os secrets ficam só nos passos que rodam o coletor
+          INLOG_USUARIO: ${{ secrets.INLOG_USUARIO }}
+          INLOG_SENHA: ${{ secrets.INLOG_SENHA }}
+          SENHA_SITE: ${{ secrets.SENHA_SITE }}
+          SENHA_SITE_ANTIGA: ${{ secrets.SENHA_SITE_ANTIGA }}   # só durante a troca da senha do site (apague depois)
+          LOG_DETALHADO: ${{ vars.LOG_DETALHADO }}             # 1 = log com detalhes (o log é público: use por pouco tempo)
+          ALERTAS_URL: ${{ secrets.ALERTAS_URL }}               # painel de alertas: app (Apps Script) da planilha Google das tratativas
+          ALERTAS_CHAVE: ${{ secrets.ALERTAS_CHAVE }}           # chave desse app (vai criptografada no arquivo dos alertas)
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}                # endereço do serviço de login (sem ele, a coleta não envia as chaves)
+          TOKEN_COLETOR: ${{ secrets.TOKEN_COLETOR }}           # token da coleta nesse serviço (só grava)
+        run: if python coletor/coletor.py; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "primeira coleta falhou"; fi
       - name: Páginas mais novas antes de publicar o site
         if: steps.hora.outputs.fora != '1'
         run: git pull -q --ff-only origin main || true   # a primeira coleta leva alguns minutos: uma página pode ter mudado
@@ -67,6 +67,18 @@ jobs:
         if: steps.hora.outputs.fora != '1'
         continue-on-error: true   # se a publicação do site falhar (erro passageiro do GitHub), a coleta segue mesmo assim
       - name: Coletar dados da INLOG (a cada 5 min)
+        env:   # iguais aos da primeira coleta
+          INLOG_USUARIO: ${{ secrets.INLOG_USUARIO }}
+          INLOG_SENHA: ${{ secrets.INLOG_SENHA }}
+          SENHA_SITE: ${{ secrets.SENHA_SITE }}
+          SENHA_SITE_ANTIGA: ${{ secrets.SENHA_SITE_ANTIGA }}
+          LOG_DETALHADO: ${{ vars.LOG_DETALHADO }}
+          ALERTAS_URL: ${{ secrets.ALERTAS_URL }}
+          ALERTAS_CHAVE: ${{ secrets.ALERTAS_CHAVE }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          TOKEN_COLETOR: ${{ secrets.TOKEN_COLETOR }}
+          GH_TOKEN: ${{ github.token }}
+          PRIMEIRA: ${{ steps.primeira.outputs.ok }}
         run: |
           publicar() {
             rm -rf /tmp/pub
@@ -74,14 +86,20 @@ jobs:
             rm -rf /tmp/pub/.git && mkdir -p /tmp/pub/hist
             cp docs/dados.enc.json /tmp/pub/ && cp docs/hist/* /tmp/pub/hist/ 2>/dev/null
             mkdir -p /tmp/pub/c && cp -r docs/c/. /tmp/pub/c/ 2>/dev/null
+            rm -f /tmp/pub/c/usuarios.json /tmp/pub/c/pedidos.json   # não são mais usados
+            if [ -f coletor/cache/sem_alertas_gerais ]; then rm -f /tmp/pub/c/alertas.enc.json; fi   # só com a marca do coletor: a falta do arquivo pode ser uma falha
             # tira os dias que passaram de 400 dias (DIAS_HIST do coletor). Dia mais novo que isso fora do índice é índice com problema: nenhum sai.
             python3 -c "import json,os,glob,datetime as t;lim=(t.date.today()-t.timedelta(400)).isoformat();[os.remove(f) for ix in glob.glob('/tmp/pub/hist/index.json')+glob.glob('/tmp/pub/c/*/hist/index.json') for d in [json.load(open(ix))['dias']] for sai in [[f for f in glob.glob(os.path.dirname(ix)+'/*.enc.json') if os.path.basename(f)[:10] not in d]] if all(os.path.basename(f)[:10]<lim for f in sai) or print('falha no índice do histórico de uma cidade: nenhum dia foi apagado') for f in sai]" 2>/dev/null
+            # com a mesma marca, saem os arquivos dos dias que o índice fechou como "vazio" (sem coleta): o site não os abre
+            if [ -f coletor/cache/sem_alertas_gerais ]; then
+              python3 -c "import json,os,glob;[os.remove(f) for ix in glob.glob('/tmp/pub/hist/index.json')+glob.glob('/tmp/pub/c/*/hist/index.json') for d,v in json.load(open(ix))['dias'].items() for v in [v if isinstance(v,dict) else {'s':v}] if v.get('s')=='vazio' and not v.get('e') for f in [os.path.dirname(ix)+'/'+d+'.enc.json'] if os.path.exists(f)]" 2>/dev/null || true
+            fi
             cd /tmp/pub && git init -q && git add . \
               && git -c user.name=coletor -c user.email=coletor@users.noreply.github.com commit -qm "dados $(TZ=America/Sao_Paulo date +%H:%M)" \
               && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:dados
             cd "$GITHUB_WORKSPACE"
           }
-          [ "${{ steps.hora.outputs.fora }}" = "1" ] || publicar || echo "falha ao publicar"
+          [ "$PRIMEIRA" != "1" ] || publicar || echo "falha ao publicar"   # primeira coleta que parou não publica
           fim=$((SECONDS + 19800))   # ~5h30 (folga para o limite de 350 min do job e para encadear a próxima)
           refazer() {   # refaz o histórico antigo em segundo plano (só consultas na INLOG); os dias refeitos saem na publicação do laço abaixo
             while [ $SECONDS -lt $((fim - 600)) ]; do
@@ -102,4 +120,6 @@ jobs:
           kill $fundo 2>/dev/null || true
       - name: Deixar a próxima execução na fila
         if: success() || failure()   # cancelada à mão: não continua
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh workflow run coleta.yml --ref main -R "$GITHUB_REPOSITORY" && echo "próxima execução na fila"
