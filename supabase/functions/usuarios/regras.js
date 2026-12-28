@@ -1,10 +1,10 @@
 // Regras puras das funções "coletor" e "usuarios": nada aqui usa rede nem banco.
 // Existem duas cópias idênticas deste arquivo, uma em cada função: mudou uma, copie para a outra (um teste confere).
-// As listas são as mesmas de supabase/001_esquema.sql e 002_etapa2.sql (o teste também confere).
+// As listas são as mesmas de supabase/001_esquema.sql, 002_etapa2.sql e 003_telas.sql (o teste também confere).
 
 export const CIDADES = ['trindade', 'anapolis', 'araguari', 'ariquemes', 'cidade-ocidental', 'jandira', 'jatai', 'luziania',
   'pirenopolis', 'santa-vitoria', 'timoteo', 'valparaiso', '_outras'];   // "_outras": veículos sem cidade, só nos alertas
-export const FUNCOES = ['painel', 'hist', 'alertas', 'tratar'];
+export const FUNCOES = ['painel', 'rotas', 'cidades', 'hist', 'alertas', 'tratar', 'endereco'];   // uma por tela, mais "painel" (os dados do dia, que vão com Rotas e Cidades) e "tratar"
 export const FUNCOES_CHAVE = ['painel', 'hist', 'alertas'];   // "hist" só na carga nova e só nas cidades
 
 const PLANILHA = 'https://script.google.com/macros/s/';
@@ -70,15 +70,18 @@ export function validarUsuario(obj) {
   if (!nome || nome.length > 80) return nao('Preencha o nome, com até 80 letras.');
   if (typeof obj.adm !== 'boolean') return nao('Informe se o usuário é administrador.');
   if (obj.adm) return {ok: true, limpo: {usuario, nome, adm: true, cidades: [], funcoes: []}};   // administrador usa tudo
+  // A tela de Configurações manda "telas: 1". Sem isso, o pedido veio de uma página aberta antes de as telas serem separadas, que apagaria as que não conhece.
+  if (obj.telas !== 1) return nao('As permissões mudaram. Atualize a página e tente de novo.');
   const {cidades, funcoes} = obj;
   if (!Array.isArray(cidades) || cidades.some(c => !CIDADES.includes(c))) return nao('Cidade fora da lista.');
   if (!Array.isArray(funcoes) || funcoes.some(f => !FUNCOES.includes(f))) return nao('Função fora da lista.');
-  if (!funcoes.length) return nao('Marque pelo menos uma função.');
+  if (!funcoes.length) return nao('Marque pelo menos uma tela.');
   if (!cidades.length) return nao('Marque pelo menos uma cidade.');
-  if (funcoes.includes('hist') && !funcoes.includes('painel')) return nao('"Histórico" precisa de "Painel, mapa e relatórios".');
-  if (funcoes.includes('tratar') && !funcoes.includes('alertas')) return nao('"Tratar alertas" precisa de "Ver alertas".');
-  if (cidades.includes('_outras') && !funcoes.includes('alertas')) return nao('"Veículos sem cidade" precisa de "Ver alertas".');
-  if (funcoes.includes('painel') && cidades.every(c => c === '_outras')) return nao('O painel precisa de pelo menos uma cidade.');
+  // "painel" (os dados do dia) vai junto com Rotas ou Cidades, e só com elas.
+  if (funcoes.includes('painel') !== (funcoes.includes('rotas') || funcoes.includes('cidades'))) return nao('As permissões mudaram. Atualize a página e tente de novo.');
+  if (funcoes.includes('tratar') && !funcoes.includes('alertas')) return nao('"Tratar alertas" precisa da tela Alertas.');
+  if (cidades.includes('_outras') && !funcoes.includes('alertas')) return nao('"Veículos sem cidade" precisa da tela Alertas.');
+  if (['painel', 'hist'].some(f => funcoes.includes(f)) && cidades.every(c => c === '_outras')) return nao('Rotas, Cidades e Histórico precisam de pelo menos uma cidade.');
   return {ok: true, limpo: {usuario, nome, adm: false, cidades: CIDADES.filter(c => cidades.includes(c)), funcoes: FUNCOES.filter(f => funcoes.includes(f))}};
 }
 
