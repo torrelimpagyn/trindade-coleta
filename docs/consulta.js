@@ -181,11 +181,13 @@ const QR = (() => {
 /*QR:fim*/
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dataDe = t => new Date(+t.slice(0, 4), t.slice(5, 7) - 1, +t.slice(8, 10));
+// agora, no relógio de Brasília (o dos dados), qualquer que seja o fuso do aparelho: em Rondônia é uma hora a mais que o relógio de lá
+function agoraBR(){ const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()), g = t => +p.find(x => x.type === t).value; return new Date(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')); }
 // a rota de hoje só vale se o arquivo do painel for do dia de agora (o dia da coleta vira às 04:00)
-const diaRotas = () => DD && DD.dia && Array.isArray(DD.S) && DD.dia === iso(new Date(Date.now() - 4 * 36e5)) ? DD.dia : null;
+const diaRotas = () => DD && DD.dia && Array.isArray(DD.S) && DD.dia === iso(new Date(agoraBR() - 4 * 36e5)) ? DD.dia : null;
 // dados parados: o mesmo limite do painel (20 min sem dado novo), com a hora de Brasília, como lá
 const PARADO = 20;
-function minBRT(){ const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()), g = t => +p.find(x => x.type === t).value; return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) / 60000; }
+const minBRT = () => { const d = agoraBR(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) / 60000; };
 const parado = () => diaRotas() && DD.at !== 'final' && QR.atrasoDados(DD.dia, DD.at, minBRT()) > PARADO ? DD.at : null;
 /* As regras de uma cidade, sobre o consulta_dados.json dela: C = o arquivo, CX = a cidade. Devolve o que a tela usa. */
 function abreRuas(C, CX){
@@ -198,7 +200,7 @@ const turnoTxt = s => ({ MATUTINO: 'Manhã', MANHA: 'Manhã', DIURNO: 'Diurno', 
 const jsDows = s => s.dow.map(d => (d + 1) % 7);          // 0=domingo
 function proxima(s, p80){
   // a conta é de QR.proximaDe (igual à de sempre, menos na madrugada da coleta que começou ontem); aqui só o texto. p80 = fim da faixa de sempre do ponto
-  const now = new Date(), p = QR.proximaDe(jsDows(s), s.fim, now.getHours()*60 + now.getMinutes(), now.getDay(), p80);
+  const now = agoraBR(), p = QR.proximaDe(jsDows(s), s.fim, now.getHours()*60 + now.getMinutes(), now.getDay(), p80);
   if (!p) return {txt:'—'};
   if (p.k === 0) return {txt:'Hoje', hoje:true};
   if (p.k === 1) return {txt:'Amanhã'};
@@ -225,7 +227,7 @@ function horaPonto(la, lo, s){
 }
 const relAbs = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) - Date.UTC(2026, 0, 1)) / 60000);   // minutos de relógio desde 01/01/2026
 function hojeDe(s, hp, ponto, ru){
-  const n = new Date(), agora = n.getHours() * 60 + n.getMinutes(), dia = diaRotas(), linha = dia ? DD.S.find(x => String(x.s) === s.code) : null, rota = QR.rotaHoje(linha, linha ? (DD.cm || {})[s.code] : null, DD);
+  const n = agoraBR(), agora = n.getHours() * 60 + n.getMinutes(), dia = diaRotas(), linha = dia ? DD.S.find(x => String(x.s) === s.code) : null, rota = QR.rotaHoje(linha, linha ? (DD.cm || {})[s.code] : null, DD);
   // o dia da coleta é decidido uma vez (QR.diaColeta) e vale para a placa, a próxima coleta e a marca "hoje" da faixa dos dias (menos com a rota do dia, abaixo)
   const p80 = hp ? hp.p80 : null, dc = QR.diaColeta(jsDows(s), s.fim, agora, n.getDay(), p80), px = proxima(s, p80);
   const sabe = ru != null && !!ULT, passou = ponto && sabe && ULT[ru] ? QR.passagem(relAbs(new Date(EPOCA + ULT[ru] * 60000)), relAbs(n)) : null;
@@ -345,7 +347,7 @@ const maiuscula=t=>t.charAt(0).toUpperCase()+t.slice(1);
 const doisD=n=>String(n).padStart(2,'0');
 const diaMes=d=>doisD(d.getDate())+'/'+doisD(d.getMonth()+1);
 function quando(m){
-  const d=new Date(EPOCA+m*60000),hoje=new Date();hoje.setHours(0,0,0,0);
+  const d=new Date(EPOCA+m*60000),hoje=agoraBR();hoje.setHours(0,0,0,0);
   const d0=new Date(d);d0.setHours(0,0,0,0);const dias=Math.round((hoje-d0)/864e5);
   return{txt:(dias===0?'Hoje':dias===1?'Ontem':maiuscula(NOMEDIA[d.getDay()])+', '+diaMes(d))+', às '+doisD(d.getHours())+':'+doisD(d.getMinutes()),dias};
 }
@@ -354,7 +356,7 @@ const encerrou=H=>!!H.rota&&(H.rota.k==='fi'||H.rota.k==='in');
 function proximaTxt(K,s,hp,H){
   const D=K.jsDows(s);if(!D.length)return'Sem dia de coleta no cadastro';
   if(!H.passou&&!encerrou(H))return QR.proxTxt(H.px.txt,H.rota,H.passou).replace(/ \((\d\d\/\d\d)\)$/,', $1');
-  const n=new Date(),w=n.getDay(),madrugada=H.agora<240;   // antes das 04:00 a rota que acabou é a de ontem: a de hoje ainda vem
+  const n=agoraBR(),w=n.getDay(),madrugada=H.agora<240;   // antes das 04:00 a rota que acabou é a de ontem: a de hoje ainda vem
   const p=madrugada?QR.proximaDe(D,s.fim,240,w,hp?hp.p80:null):QR.proximaDe(D,-1,H.agora,w,null);
   if(!p)return'';
   const d=new Date(n);d.setDate(n.getDate()+p.k);
@@ -478,8 +480,9 @@ function atualiza(){
   o.trechos.forEach((t,i)=>Telas.poe($('enF'+i),fatosTrecho(t,CX.s,abre)+(varios?'':fatoUltima(o.ultima,CX.s))));
   if(varios){Telas.poe($('enU'),fatoUltima(o.ultima,CX.s));$('enU').hidden=!o.ultima}
 }
+const dataDoTopo=c=>Telas.dataLonga(iso(agoraBR()))+(c&&c.uf==='RO'?', horário de Brasília':'');   // Rondônia fica uma hora atrás
 function cabecalho(){
-  $('enDia').textContent=Telas.dataLonga(iso(new Date()));
+  $('enDia').textContent=dataDoTopo(CX);
   const el=$('enHora'),p=parado();let h='',tom='';
   if(ACESSO==='ok'||ACESSO==='semRuas'){
     if(!diaRotas()){h='Sem dados de hoje';tom='atencao'}
@@ -755,5 +758,5 @@ function inicia(){
   TC.vigiar(()=>location.reload());
 }
 if(typeof document!=='undefined'&&document.getElementById('endereco'))inicia();
-return{QR,CIDADES,abreRuas,procurar,palavras,nomeDe,resposta,fatosTrecho,fatoUltima,serve,comNumero,alvoDeFora,poeDados:(d,u)=>{DD=d;ULT=u}};
+return{QR,CIDADES,dataDoTopo,abreRuas,procurar,palavras,nomeDe,resposta,fatosTrecho,fatoUltima,serve,comNumero,alvoDeFora,poeDados:(d,u)=>{DD=d;ULT=u}};
 })();
