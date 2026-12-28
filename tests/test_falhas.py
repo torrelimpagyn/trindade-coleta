@@ -721,3 +721,23 @@ def test_pedido_de_ariquemes_marca_os_16_dias_e_nao_repete_o_de_anapolis(area, p
     assert "pedido para refazer dias (Ariquemes): 16 dias marcados · 0 falhas" in capsys.readouterr().out
     coletor.pedidos_manuais("2026-12-24")
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("sem_resposta, refeito", [(1, False), (0, True)], ids=["uma consulta sem resposta", "todas responderam"])
+def test_dia_antigo_so_e_trocado_quando_a_inlog_respondeu_tudo(area, inlog, publicado, monkeypatch, sem_resposta, refeito):
+    """Sem a resposta da rota de um setor, o dia viria sem o desenho dela no mapa."""
+    for slug in coletor.CIDADES:
+        publicado[pasta(slug) + "index.json"]["dias"] = {ONTEM: marca()}
+    publicado[pasta("jatai") + "index.json"]["dias"][ha(90)] = marca(v=8, m=77)
+    inlog.resposta = setores()
+    monkeypatch.setattr(coletor, "conferir_tudo", lambda *a: 0)
+    monta = coletor.montar
+
+    def montar(*a, **k):
+        coletor._CONS["f"] += sem_resposta
+        return monta(*a, **k)
+    monkeypatch.setattr(coletor, "montar", montar)
+    coletor.main_refazer()
+    d = dias_locais(area, "jatai")[ha(90)]
+    assert (d["v"] != 8, d["m"] != 77) == (refeito, refeito)
+    assert d.get("t", 0) == (0 if refeito else 1)
