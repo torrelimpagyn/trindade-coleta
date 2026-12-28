@@ -341,7 +341,7 @@ function procurar(L,texto){
 
 /* ---------- a resposta, sem tela ----------
    alvo = {rua: índice da rua ou null, casa, semNumero: 'nada' | 'rede', ponto: [lat, lon], titulo, lugar}
-   acesso = 'fora' (sem login), 'outra' (login sem esta cidade), 'carregando', 'falhou', 'semRuas' ou 'ok' */
+   acesso = 'fora' (sem login), 'outra' (login sem esta cidade), 'semDia' (login sem as telas Rotas e Cidades), 'carregando', 'falhou', 'semRuas' ou 'ok' */
 const COLETA=s=>!/DESLOCAMENTO|DESCARTE/.test(s.code);   // cadastrados junto dos setores, mas não são rota de coleta
 const maiuscula=t=>t.charAt(0).toUpperCase()+t.slice(1);
 const doisD=n=>String(n).padStart(2,'0');
@@ -398,6 +398,7 @@ function resposta(K,alvo,acesso){
     const u=o.ultima={rotulo:st?'Última coleta nesta rua':'Última coleta na rua mais próxima',valor:'',detalhe:'',nada:true};
     if(acesso==='fora'){u.valor='Entre no painel para ver a última coleta';u.entrar=true}
     else if(acesso==='outra')u.valor='O seu acesso não inclui esta cidade';
+    else if(acesso==='semDia')u.valor='O seu acesso não inclui as rotas do dia';
     else if(acesso==='carregando')u.valor='Carregando';
     else if(acesso==='falhou')u.valor='Não foi possível carregar agora';
     else if(!ULT)u.valor='O registro das ruas não está disponível agora';
@@ -637,7 +638,7 @@ async function carregaHoje(){
   const n=++HVEZ,c=CX,pre=preDe(c);HQ=Date.now();await confere();
   if(n!==HVEZ)return;
   const g=TC.acesso();
-  if(!g||!TC.pode(g,c.s)){DD=ULT=null;ACESSO=g?'outra':'fora';atualiza();return}
+  if(!g||!TC.pode(g,c.s)||!TC.podeFuncao('painel')){DD=ULT=null;ACESSO=!g?'fora':TC.pode(g,c.s)?'semDia':'outra';atualiza();return}
   let D=null;
   try{
     let e;try{const r=await fetch(RAW+pre+'dados.enc.json?t='+Date.now(),{cache:'no-store'});if(r.ok)e=await r.json()}catch(x){}
@@ -718,6 +719,13 @@ function inicia(){
   $('bTema').onclick=()=>{const t=temaEscuro()?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('tc_tema',t)}catch(e){}temaRotulo()};
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',temaRotulo);temaRotulo();
   document.querySelector('.q-pular').onclick=e=>{e.preventDefault();const m=$('conteudo');m.focus();m.scrollIntoView()};   // sem mudar o endereço, que refaria a tela
+  if(TC.menu){   // logo depois de uma publicação, o navegador ainda pode estar com o acesso.js anterior, sem o menu e sem esta permissão
+   TC.menu();
+   if(TC.acesso()&&!TC.podeFuncao('endereco')){   // o administrador não liberou esta tela para o login
+    $('endereco').innerHTML='<header class="cab"><h1 id="enT">Consulta de endereço</h1></header>'+vazio('Seu login não inclui esta tela','Quem libera as telas é a Torre de Controle.','<a class="botao claro" href="index.html">Voltar para o painel</a>');
+    TC.vigiar(()=>location.reload());return;
+   }
+  }
   $('enCid').innerHTML=CIDADES.map(c=>`<option value="${c.s}">${esc(c.n)}</option>`).join('');
   $('enCid').onchange=e=>{
     const texto=ALVO?'':campo.value;try{localStorage.setItem('tc_cid',e.target.value)}catch(x){}   // com resposta na tela, começa de novo; só digitando, o texto fica

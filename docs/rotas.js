@@ -109,13 +109,14 @@ function pinta(){
   contagem(lista);cabecalho(car);
 }
 function semNada(car){
+  const naCidade=TC.podeFuncao('cidades');   // só indica a tela da cidade a quem pode abrir
   const den='<button type="button" class="botao-texto" data-denovo>Tentar de novo</button>';
   if(car.length&&!DD.rotas.length)return'<p>Carregando as rotas…</p>';
   if(DD.cidades.length&&DD.cidades.every(c=>c.indisponivel))return'<h2>Dados indisponíveis no momento</h2><p>As rotas de hoje não puderam ser carregadas. Confira a internet do aparelho.</p>'+den;
-  if(!temFiltro())return'<h2>Nenhuma rota no turno de agora</h2><p>As rotas dos outros turnos e dos outros dias ficam na tela de cada cidade.</p>';
+  if(!temFiltro())return'<h2>Nenhuma rota no turno de agora</h2>'+(naCidade?'<p>As rotas dos outros turnos e dos outros dias ficam na tela de cada cidade.</p>':'<p>Esta tela mostra só o turno de agora de cada cidade.</p>');
   const q=est.busca.trim(),P=[],nome=(DD.cidades.find(c=>c.id===est.cidade)||{}).nome;
   if(q)P.push('busca por "'+e(q)+'"');if(est.cidade)P.push('cidade '+e(nome));if(est.sit)P.push('situação '+SIT_PLURAL[est.sit].toLowerCase());if(est.turno)P.push('turno '+e(est.turno));
-  return`<h2>Nenhuma rota com esses filtros</h2><p>Você pediu: ${P.join(', ')}.</p><p>A lista traz só as rotas do turno de agora de cada cidade. As de outros turnos ficam na tela da cidade.</p><button type="button" class="botao-texto" data-limpar>Limpar filtros</button>`;
+  return`<h2>Nenhuma rota com esses filtros</h2><p>Você pediu: ${P.join(', ')}.</p><p>A lista traz só as rotas do turno de agora de cada cidade.${naCidade?' As de outros turnos ficam na tela da cidade.':''}</p><button type="button" class="botao-texto" data-limpar>Limpar filtros</button>`;
 }
 function contagem(lista){
   const n=Telas.conta(lista);if(temFiltro())n.de=DD.rotas.length;

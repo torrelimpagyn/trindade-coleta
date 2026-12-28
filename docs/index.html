@@ -277,7 +277,7 @@
 .q-mp-rec p{margin:0}
 </style>
 <script src="supabase-config.js?v=1"></script>
-<script src="acesso.js?v=3"></script>
+<script src="acesso.js?v=4"></script>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo" id="topo">
@@ -290,11 +290,11 @@
 </header>
 <div class="q-barra" id="barra">
 <nav class="q-nav" aria-label="Páginas">
-<a class="q-nav-item" id="rotB" href="index.html?v=rotas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/></svg>Rotas</a>
-<a class="q-nav-item" id="homeB" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
-<a class="q-nav-item" id="histB" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
-<a class="q-nav-item" id="alB" href="alertas.html" title="Alertas da frota (INLOG): tratar e gerar a planilha do turno"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas</a>
-<a class="q-nav-item" id="cons" href="consulta.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span class="q-nav-longo">Consulta de endereço</span><span class="q-nav-curto" aria-hidden="true">Endereço</span></a>
+<a class="q-nav-item" data-tela="rotas" id="rotB" href="index.html?v=rotas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/></svg>Rotas</a>
+<a class="q-nav-item" data-tela="cidades" id="homeB" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
+<a class="q-nav-item" data-tela="hist" id="histB" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
+<a class="q-nav-item" data-tela="alertas" id="alB" href="alertas.html" title="Alertas da frota (INLOG): tratar e gerar a planilha do turno"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas</a>
+<a class="q-nav-item" data-tela="endereco" id="cons" href="consulta.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span class="q-nav-longo">Consulta de endereço</span><span class="q-nav-curto" aria-hidden="true">Endereço</span></a>
 </nav>
 <div class="q-nav-sit" id="sub" role="status"></div>
 </div>
@@ -313,7 +313,7 @@
 <p class="q-sub q-ent-fora">Outras páginas: <a class="q-link q-link--alvo" id="consL" href="consulta.html">Consulta de endereço</a> <a class="q-link q-link--alvo" href="alertas.html">Alertas</a></p>
 </div>
 </div>
-<section class="q-quadro" id="semp" hidden><div class="q-vazio"><h1 class="q-h2">Seu acesso é ao painel de alertas.</h1><p><a class="q-bt q-bt--pri q-bt--m" href="alertas.html">Abrir os alertas</a></p></div></section>
+<section class="q-quadro" id="semp" hidden><div class="q-vazio"><h1 class="q-h2" id="sempT"></h1><p><a class="q-bt q-bt--pri q-bt--m" id="sempAl" href="alertas.html">Abrir os alertas</a> <a class="q-bt q-bt--pri q-bt--m" id="sempEn" href="consulta.html">Consultar endereço</a></p></div></section>
 <section class="q-bo" id="rotas" aria-labelledby="boT" hidden></section>
 <section class="q-bo" id="home" aria-labelledby="cdsT" hidden></section>
 <section class="q-bo" id="app" aria-labelledby="cidT" hidden></section>
@@ -347,16 +347,16 @@
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script src="telas.js?v=2"></script>
-<script src="rotas.js?v=2"></script>
+<script src="rotas.js?v=3"></script>
 <script src="cidades.js?v=1"></script>
 <script src="cidade.js?v=1"></script>
-<script src="historico.js?v=1"></script>
+<script src="historico.js?v=2"></script>
 <script src="rota.js?v=2"></script>
 <script>
 let D=null,DIA=null,TURNO=null;   // os dados na tela: D = o dia da cidade CX; DIA = dia fechado (null: hoje); TURNO = o turno que está na tela
 const CIDADES_TODAS=[{s:'trindade',n:'Trindade',p:'',c:1},{s:'anapolis',n:'Anápolis'},{s:'araguari',n:'Araguari'},{s:'ariquemes',n:'Ariquemes'},{s:'cidade-ocidental',n:'Cidade Ocidental'},{s:'jandira',n:'Jandira'},{s:'jatai',n:'Jataí'},{s:'luziania',n:'Luziânia'},{s:'pirenopolis',n:'Pirenópolis'},{s:'santa-vitoria',n:'Santa Vitória'},{s:'timoteo',n:'Timóteo'},{s:'valparaiso',n:'Valparaíso'}],CIDADES=TC.cidades(CIDADES_TODAS);   // só as cidades liberadas para o login
-// O que o acesso inclui. Sem acesso nenhum (tela de entrada) nada é escondido aqui. SOAL: o login não tem painel, só alertas; aí CIDADES pode vir vazia e CX fica sem cidade.
-const SOAL=!!TC.acesso()&&(!TC.podeFuncao('painel')||!CIDADES.length),TEMH=!TC.acesso()||TC.podeFuncao('hist');
+// O que o acesso inclui: TEMR a tela Rotas, TEMC a Cidades, TEMH o Histórico. Sem acesso nenhum (tela de entrada) nada é escondido aqui. SOAL: o login não tem nenhuma das três, só Alertas ou a Consulta de endereço; aí CIDADES pode vir vazia e CX fica sem cidade.
+const [TEMR,TEMC,TEMH]=['rotas','cidades','hist'].map(f=>!TC.acesso()||TC.podeFuncao(f)),SOAL=!!TC.acesso()&&(!(TEMR||TEMC||TEMH)||!CIDADES.length);
 let CX=CIDADES[0];{let m=null;try{m=localStorage.getItem('tc_cid')}catch(e){}CX=CIDADES.find(c=>c.s===m)||CIDADES[0]}   // sem cidade no endereço: a última aberta neste aparelho
 const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const nf=(v,d=0)=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -673,20 +673,22 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(gi('rel'))
 /*PURAS-INI*/
 // Funções puras da casca e das telas: só contas e textos, sem tela e sem rede. Cada uma tem teste.
 // Endereços. Destino: {tela:'rotas'}, {tela:'cidades'}, {tela:'cidade',c,t}, {tela:'rota',c,r,d} ou {tela:'historico',c,d}. c = cidade; t = turno; r = rota; d = dia fechado (AAAA-MM-DD).
-// ac = o que o acesso inclui: {cidades:[ids], hist, rotas, hoje}. Endereço que pede o que o acesso não inclui, ou que não existe, vira a tela padrão, sem dizer por quê; só o Histórico tem recado (semHistorico).
+// ac = o que o acesso inclui: {cidades:[ids], hoje} e as telas rotas, cid (Cidades) e hist. A rota de hoje abre com Rotas ou Cidades; a de um dia fechado, com o Histórico. Endereço que pede o que o acesso não inclui, ou que não existe, vira a tela padrão, sem dizer por quê; só o Histórico tem recado (semHistorico).
 function enderecoDe(d){const q=new URLSearchParams(),poe=(k,v)=>{if(v)q.set(k,v)};if(d.tela==='rotas')poe('v','rotas');else if(d.tela==='cidades')poe('c','todas');else{if(d.tela==='historico')poe('v','hist');poe('c',d.c);if(d.tela==='cidade')poe('t',d.t);if(d.tela==='rota')poe('r',d.r);if(d.tela!=='cidade')poe('d',d.d)}return 'index.html?'+q}
-const telaPadrao=ac=>ac.rotas?{tela:'rotas'}:ac.cidades.length>1?{tela:'cidades'}:{tela:'cidade',c:ac.cidades[0]};
+const telaPadrao=ac=>ac.rotas||!ac.cid&&!ac.hist?{tela:'rotas'}:!ac.cid?{tela:'historico'}:ac.cidades.length>1?{tela:'cidades'}:{tela:'cidade',c:ac.cidades[0]};   // a primeira tela que o login tem
 function destinoDe(busca,ac){const q=new URLSearchParams(busca),v=q.get('v'),c=q.get('c')||'',r=(q.get('r')||'').trim(),t=q.get('t')||'',pediuD=!!q.get('d'),tem=ac.cidades.includes(c);let d=q.get('d')||'';
  const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d),x=m&&new Date(Date.UTC(+m[1],m[2]-1,+m[3]));if(!x||x.toISOString().slice(0,10)!==d||d>ac.hoje||!ac.hist)d='';
  if(v==='hist')return !ac.hist||c&&!tem?telaPadrao(ac):{tela:'historico',...(c?{c}:{}),...(d?{d}:{})};
  if(v==='rotas'||!c)return telaPadrao(ac);
- if(c==='todas')return ac.cidades.length>1?{tela:'cidades'}:ac.cidades.length?{tela:'cidade',c:ac.cidades[0]}:telaPadrao(ac);   // uma cidade só: "Cidades" é a cidade dela
+ if(c==='todas')return !ac.cid?telaPadrao(ac):ac.cidades.length>1?{tela:'cidades'}:ac.cidades.length?{tela:'cidade',c:ac.cidades[0]}:telaPadrao(ac);   // uma cidade só: "Cidades" é a cidade dela
  if(!tem)return telaPadrao(ac);
  if(r&&pediuD&&!d&&ac.hist)return {tela:'historico',c};   // rota de um dia que não existe ou ainda não chegou: o Histórico da cidade, e não a rota de hoje no lugar dela
+ if(r&&(!d||d===ac.hoje)&&!ac.rotas&&!ac.cid)return {tela:'historico',c};   // só o Histórico: a rota de hoje não abre
  if(r&&!(pediuD&&!ac.hist))return {tela:'rota',c,r,...(d&&d!==ac.hoje?{d}:{})};   // rota de dia fechado sem o histórico no acesso: fica na cidade
+ if(!ac.cid)return telaPadrao(ac);
  return {tela:'cidade',c,...(/^[A-Z]{1,12}$/.test(t)?{t}:{})}}
 const semHistorico=(busca,ac)=>{const q=new URLSearchParams(busca);return !ac.hist&&(q.get('v')==='hist'||!!q.get('r')&&!!q.get('d'))};   // o endereço pedia um dia fechado e o acesso não inclui o Histórico
-const paiDe=(d,ac,t)=>d.tela==='rota'?(d.d?{tela:'historico',c:d.c,d:d.d}:{tela:'cidade',c:d.c,...(t?{t}:{})}):d.tela==='cidade'&&ac.cidades.length>1?{tela:'cidades'}:null;   // para onde a setinha leva quando a tela foi aberta direto pelo endereço (null: não há setinha)
+const paiDe=(d,ac,t)=>d.tela==='rota'?(d.d?{tela:'historico',c:d.c,d:d.d}:ac.cid?{tela:'cidade',c:d.c,...(t?{t}:{})}:{tela:'rotas'}):d.tela==='cidade'&&ac.cidades.length>1?{tela:'cidades'}:null;   // para onde a setinha leva quando a tela foi aberta direto pelo endereço (null: não há setinha)
 const nomeDestino=(d,cidade)=>d.tela==='rotas'?'Todas as rotas':d.tela==='cidades'?'Todas as cidades':d.tela==='historico'?'Histórico':d.tela==='rota'?'Rota '+d.r:cidade||'Cidade';
 const passosAte=(pilha,d,ac)=>{for(let i=pilha.length-1;i>=0;i--){const x=destinoDe(pilha[i].slice(pilha[i].indexOf('?')+1),ac);if(x.tela===d.tela&&(x.tela!=='cidade'||x.c===d.c))return pilha.length-i}return 0};   // quantas entradas voltar até a tela pedida; 0 = ela não está no caminho
 const deveAtualizar=o=>!!o.acesso&&!o.dia&&!o.hist&&!o.rel;   // relógio de 2 min: roda mesmo sem nenhuma carga ter dado certo, e também com a rota de hoje aberta
@@ -800,8 +802,10 @@ function comDia(c,d,dia,f){const G=[D,CX,DIA];D=d;CX=c;DIA=dia||null;try{return 
 // Os dados não abriram com as chaves do acesso: confirma com o serviço de login. Devolve true quando a tela vai para a entrada
 // (senha geral que não abre mais, como sempre foi, ou login que terminou); com o login valendo, ou sem resposta do serviço, a pessoa continua dentro.
 async function semAcesso(){const r=await TC.revalidar();if(r==='geral')trancar('Usuário ou senha incorretos, ou dados indisponíveis.');else if(r==='inativo')location.reload();return r==='geral'||r==='inativo'}
+// O login não tem Rotas, Cidades nem Histórico: só os botões das telas dele.
+function semPainel(){const a=TC.podeFuncao('alertas'),n=TC.podeFuncao('endereco');gi('sempAl').hidden=!a;gi('sempEn').hidden=!n;gi('sempT').textContent=a&&n?'Seu acesso é aos alertas e à consulta de endereço.':a?'Seu acesso é ao painel de alertas.':n?'Seu acesso é à consulta de endereço.':'Seu login ainda não tem telas liberadas. Procure a Torre de Controle.'}
 const INDISP='Dados indisponíveis no momento.',folhaAberta=()=>gi('sheet').classList.contains('open');
-async function carregar(){if(SOAL&&senha()){gi('sair').hidden=false;tela('semp');return}   // baixa de novo o que a tela de agora mostra
+async function carregar(){if(SOAL&&senha()){gi('sair').hidden=false;semPainel();tela('semp');return}   // baixa de novo o que a tela de agora mostra
  const pw=!!senha()&&CIDADES.length>0;gi('sair').hidden=!pw;
  if(!pw){if(folhaAberta()||Object.values(SECAO).some(i=>!gi(i).hidden)){location.reload();return}D=null;tela('lock');return}   // o acesso venceu com a tela aberta: a abertura confirma de novo e mostra a mensagem certa
  return DEST.tela==='rota'?baixaRota():DEST.tela==='historico'?carregarHist():DEST.tela==='cidade'?carregarCid():carregarTodas()}
@@ -838,7 +842,7 @@ function baixarHist(n){HIQ=Date.now();
 // O estado guardado em cada entrada do navegador: pilha = os endereços das telas de antes, abertas aqui dentro; y = a rolagem; cam = percurso do caminhão por cima da rota; rel = relatório aberto.
 const LARGO=matchMedia('(min-width:1100px)');
 const SECAO={rotas:'rotas',cidades:'home',historico:'hist',cidade:'app'};
-const inclui=()=>({cidades:CIDADES.map(c=>c.s),hist:TEMH,rotas:!!window.TelaRotas,hoje:hojeOp()}),leDestino=u=>destinoDe(u.slice(u.indexOf('?')+1),inclui());
+const inclui=()=>({cidades:CIDADES.map(c=>c.s),hist:TEMH,cid:TEMC,rotas:TEMR&&!!window.TelaRotas,hoje:hojeOp()}),leDestino=u=>destinoDe(u.slice(u.indexOf('?')+1),inclui());
 const leEstado=()=>{const s=history.state;return s&&Array.isArray(s.pilha)?s:{pilha:[]}};
 let DEST=CIDADES.length?leDestino(location.search||'?'):{tela:'rotas'},EST=leEstado(),INDO=null;   // INDO: o destino de um voltar que o navegador ainda não atendeu (clique duplo não volta duas vezes)
 if(DEST.c)CX=CIDADES.find(c=>c.s===DEST.c);
@@ -924,7 +928,7 @@ async function abreRelatorio(d,c){if(!d||!c||gi('rel'))return false;const url=en
 function avisa(t){gi('avisoGT').textContent=t;gi('avisoG').hidden=!t}   // a faixa no alto da página; sem texto, some
 function tela(t){['lock','semp',...Object.values(SECAO)].forEach(i=>{gi(i).hidden=i!==t});   // uma tela por vez; na entrada a barra de páginas some
  gi('barra').hidden=t==='lock';gi('topo').classList.toggle('q-topo--ent',t==='lock');gi('topo').classList.toggle('q-topo--rot',t!=='lock');gi('sub').textContent='';gi('cfgL').hidden=!ADM||t!=='home';navega()}
-function navega(){if(SOAL)return;const uma=CIDADES.length<2,rotas=window.TelaRotas?'rotB':'homeB',aqui=DEST.tela==='historico'||DEST.d?'histB':DEST.tela==='rotas'||DEST.tela==='rota'?rotas:'homeB';
+function navega(){if(SOAL)return;const uma=CIDADES.length<2,rotas=inclui().rotas?'rotB':'homeB',aqui=DEST.tela==='historico'||DEST.d?'histB':DEST.tela==='rotas'||DEST.tela==='rota'?rotas:'homeB';
  gi('homeB').href=uma?'index.html?c='+CX.s:'index.html?c=todas';   // login de uma cidade só: "Cidades" abre a cidade dele
  gi('cons').href=gi('consL').href=DEST.c&&DEST.tela!=='historico'?'consulta.html?c='+CX.s:'consulta.html';['rotB','homeB','histB'].forEach(i=>{if(i===aqui)gi(i).setAttribute('aria-current','page');else gi(i).removeAttribute('aria-current')})}
 function erroEnt(i='pw'){const p=document.getElementById(i);p.setAttribute('aria-invalid','true');try{p.focus()}catch(e){}}   // erro na entrada: o foco volta ao campo da senha, que fica marcado até a pessoa digitar de novo
@@ -936,12 +940,12 @@ document.getElementById('sair').onclick=()=>{esquecer();location.reload()};
 document.getElementById('tema').onclick=()=>{const r=document.documentElement,esc0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=esc0?'light':'dark';try{localStorage.setItem('tc_tema',r.dataset.theme)}catch(e){}temaTxt();reabre()};
 function temaTxt(){const r=document.documentElement,e0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.getElementById('temaT').textContent=e0?'Tema claro':'Tema escuro'}temaTxt();   // tema claro/escuro (sem escolha: o do aparelho)
 document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};['pw','usr'].forEach(i=>{gi(i).oninput=e=>e.target.removeAttribute('aria-invalid')});if(TC.geralEncerrada)gi('usrA').textContent='Não tem usuário? Peça à Torre de Controle.';document.getElementById('usr').onkeydown=e=>{if(e.key==='Enter')document.getElementById('pw').focus()};
-const VERSAO='2026-12-29.2';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-29.3';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(document.getElementById('rel')||folhaAberta())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO)location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
 const ADM=!!(TC.acesso()||{}).sb&&TC.podeFuncao('adm');
-{const g=TC.acesso(),some=(i,s)=>{gi(i).hidden=s};some('rotB',SOAL||!window.TelaRotas);some('homeB',SOAL);some('histB',SOAL||!TEMH);some('alB',!!g&&!TC.podeFuncao('alertas'));some('cfgB',!ADM)}
+TC.menu();gi('cfgB').hidden=!ADM;if(SOAL)['rotB','homeB','histB'].forEach(i=>{gi(i).hidden=true});else if(!window.TelaRotas)gi('rotB').hidden=true;
 async function inicia(){let msg='';
  if(!senha()){gi('sub').textContent='Conferindo o acesso…';const r=await TC.revalidar();if(r==='ok'){location.reload();return}   // recarrega: a lista de cidades é montada na abertura
   msg=r==='offline'?'Serviço de login fora do ar. Tente de novo em alguns minutos.':TC.aviso()||''}

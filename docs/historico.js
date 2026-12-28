@@ -66,6 +66,7 @@ function casa(c,I,dia,atual,hoje){
   const n=+dia.slice(8),nome=n+' de '+MES[dia.slice(5,7)-1],v=I&&I[dia],t=I?tipoDia(v,dia,hoje):'espera';
   const solto=x=>`<li class="dia"><span class="dia-c"><span class="dia-n">${n}</span>${x?`<span class="so-leitor">, ${x}</span>`:''}</span></li>`;
   if(t==='espera')return solto('');
+  if(t==='hoje'&&typeof TEMC!=='undefined'&&!TEMC)return`<li class="dia"><span class="dia-c"><span class="dia-n">${n}</span><span class="dia-p">hoje</span></span></li>`;   // o login não tem a tela Cidades
   if(t==='hoje')return`<li class="dia"><a class="dia-c" data-foco="${dia}" href="${e(enderecoDe({tela:'cidade',c:c.s}))}" aria-label="Hoje, ${nome}. Abre a tela da cidade"><span class="dia-n">${n}</span><span class="dia-p">hoje</span></a></li>`;
   if(t==='futuro')return solto('ainda não chegou');
   if(t==='sem'||t==='nada')return solto('sem coleta registrada');

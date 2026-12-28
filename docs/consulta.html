@@ -7,7 +7,7 @@
 <title>Consulta de endereço</title>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
 <script src="supabase-config.js?v=1"></script>
-<script src="acesso.js?v=3"></script>
+<script src="acesso.js?v=4"></script>
 <link rel="stylesheet" href="base.css?v=3">
 <link rel="stylesheet" href="rotas.css?v=2">
 <link rel="stylesheet" href="telas.css?v=2">
@@ -23,11 +23,11 @@
 </header>
 <div class="q-barra">
 <nav class="q-nav" aria-label="Páginas">
-<a class="q-nav-item" href="index.html?v=rotas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/></svg>Rotas</a>
-<a class="q-nav-item" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
-<a class="q-nav-item" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
-<a class="q-nav-item" href="alertas.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas</a>
-<a class="q-nav-item" id="navCons" href="consulta.html" aria-current="page"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span class="q-nav-longo">Consulta de endereço</span><span class="q-nav-curto" aria-hidden="true">Endereço</span></a>
+<a class="q-nav-item" data-tela="rotas" href="index.html?v=rotas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/></svg>Rotas</a>
+<a class="q-nav-item" data-tela="cidades" href="index.html?c=todas"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l6-4v16M10 21V11l10-3v13M14 13h2M14 17h2M3 21h18"/></svg>Cidades</a>
+<a class="q-nav-item" data-tela="hist" href="index.html?v=hist"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Histórico</a>
+<a class="q-nav-item" data-tela="alertas" href="alertas.html"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></svg>Alertas</a>
+<a class="q-nav-item" data-tela="endereco" id="navCons" href="consulta.html" aria-current="page"><svg class="q-nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span class="q-nav-longo">Consulta de endereço</span><span class="q-nav-curto" aria-hidden="true">Endereço</span></a>
 </nav>
 </div>
 <main class="q-main" id="conteudo" tabindex="-1">
@@ -50,6 +50,6 @@
 </section>
 </main>
 <script src="telas.js?v=2"></script>
-<script src="consulta.js?v=4"></script>
+<script src="consulta.js?v=5"></script>
 </body>
 </html>

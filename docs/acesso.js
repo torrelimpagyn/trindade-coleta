@@ -102,7 +102,16 @@ const TC = (() => {
   const pode = (g, slug) => !!g && !!(g.adm || (g.c && g.c[slug]));
   const cidades = lista => { const g = acesso(); return g ? lista.filter(c => pode(g, c.s)) : lista; };
   const avisoGeral = () => (acesso() || {}).m ? AVISO_SENHA_GERAL : '';
-  function podeFuncao(f) { const g = acesso(); return !!g && !!(g.m || g.adm || (g.f || []).includes(f)); }
+  // Cada tela é uma permissão: rotas, cidades, hist, alertas e endereco. "painel" são os dados do dia, que vão com Rotas e Cidades; sem nenhuma das duas,
+  // o acesso foi gravado antes de as telas serem separadas e continua com as que abria. Sem a marca "t", quem o guardou no aparelho foi a versão anterior.
+  function podeFuncao(f) {
+    const g = acesso(), L = g && g.f || [];
+    return !!g && !!(g.m || g.adm || L.includes(f) || (f === 'endereco' && !g.t) || (['rotas', 'cidades', 'endereco'].includes(f) && L.includes('painel') && !L.includes('rotas') && !L.includes('cidades')));
+  }
+  function menu() {   // esconde da barra as telas que o login não tem; sem acesso, a barra mostra tudo
+    const g = acesso();
+    document.querySelectorAll('.q-nav-item[data-tela]').forEach(a => { a.hidden = !!g && !podeFuncao(a.dataset.tela); });
+  }
 
   // ---------------------------------------------------------------- conversa com o Supabase
   const temSB = () => typeof SB !== 'undefined' && !!SB && !!SB.url;
@@ -132,7 +141,7 @@ const TC = (() => {
     if (j.ok === false) return { st: 200, nao: true };
     if (j.ok !== true || !Array.isArray(j.cidades) || !Array.isArray(j.funcoes)) return { st: 200 };
     return { st: 200, g: { n: j.nome || j.usuario, u: j.usuario, adm: j.adm ? 1 : 0, sb: 1, c: Object.fromEntries(j.cidades.map(c => [c, 1])), f: j.funcoes,
-      k: j.chaves || {}, trat: j.tratativas || null, conf: Date.now() } };
+      k: j.chaves || {}, trat: j.tratativas || null, conf: Date.now(), t: 1 } };   // t: guardado com uma permissão por tela
   }
 
   // Token com pelo menos 5 minutos de vida: {a: token} ou {r: 'geral' | 'inativo' | 'offline'}. velho: token que o servidor acabou de recusar.
@@ -196,7 +205,7 @@ const TC = (() => {
   async function token() { return (await tokenVivo()).a || null; }
 
   // Chama aoMudar(resultado) quando o acesso termina ou quando a pessoa, as cidades ou as funções mudam em relação ao que esta página tinha.
-  const marca = () => { const g = acesso(); return !g ? '' : g.m ? 'geral' : JSON.stringify([g.u, g.adm, Object.keys(g.c).sort(), [...g.f].sort()]); };
+  const marca = () => { const g = acesso(); return !g ? '' : g.m ? 'geral' : JSON.stringify([g.u, g.adm, Object.keys(g.c).sort(), [...g.f].sort(), podeFuncao('endereco')]); };
   let ANTES = marca();   // o que a página tinha ao abrir
   function vigiar(aoMudar) {
     let ult = null;
@@ -285,5 +294,5 @@ const TC = (() => {
     return novoAcesso(sb, R.g, lembrar && !R.g.adm);
   }
   if (SENHA_GERAL_ENCERRADA) tirarGeral();
-  return { acesso, cidades, pode, podeFuncao, senhaCidade, abrir, entrar, sair, revalidar, aviso, avisoGeral, geralEncerrada: SENHA_GERAL_ENCERRADA, token, vigiar, normUsuario };
+  return { acesso, cidades, pode, podeFuncao, menu, senhaCidade, abrir, entrar, sair, revalidar, aviso, avisoGeral, geralEncerrada: SENHA_GERAL_ENCERRADA, token, vigiar, normUsuario };
 })();

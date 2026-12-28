@@ -7,18 +7,23 @@ try { const t = localStorage.getItem('tc_tema'); if (t === 'dark' || t === 'ligh
 // Funções puras: só contas e textos, sem tela e sem rede. Cada uma tem teste em tests/config.test.mjs. As listas são as mesmas do servidor.
 const CIDADES = [['trindade', 'Trindade'], ['anapolis', 'Anápolis'], ['araguari', 'Araguari'], ['ariquemes', 'Ariquemes'], ['cidade-ocidental', 'Cidade Ocidental'], ['jandira', 'Jandira'],
   ['jatai', 'Jataí'], ['luziania', 'Luziânia'], ['pirenopolis', 'Pirenópolis'], ['santa-vitoria', 'Santa Vitória'], ['timoteo', 'Timóteo'], ['valparaiso', 'Valparaíso']];
-const FUNCOES = [['painel', 'Painel, mapa e relatórios'], ['hist', 'Histórico'], ['alertas', 'Ver alertas'], ['tratar', 'Tratar alertas']];
+// Cada tela é uma permissão. "painel" (os dados do dia) não tem caixa: vai junto com Rotas e Cidades.
+const FUNCOES = [['rotas', 'Rotas'], ['cidades', 'Cidades'], ['hist', 'Histórico'], ['alertas', 'Alertas'], ['tratar', 'Tratar alertas'], ['endereco', 'Consulta de endereço']];
+const DIA = ['rotas', 'cidades'], antiga = L => L.includes('painel') && !DIA.some(f => L.includes(f));   // antiga: gravada quando "painel" abria Rotas e Cidades, e a consulta aparecia para todos
+const telasDe = (L = []) => FUNCOES.map(f => f[0]).filter(f => L.includes(f) || antiga(L) && [...DIA, 'endereco'].includes(f));
 const FORA = 'Serviço de login fora do ar. Tente de novo em alguns minutos.';
 
-// Caixas do formulário: "Histórico" depende de "Painel"; "Tratar alertas" e "Veículos sem cidade" dependem de "Ver alertas"; administrador usa tudo e trava as outras.
+// Caixas do formulário (m.tem: as marcadas; m.lugares: as cidades). "Tratar alertas" e "Veículos sem cidade" dependem da tela Alertas; administrador usa tudo e trava as outras.
+const NOS_ALERTAS = ['tratar', 'outras'], CAIXAS = [...FUNCOES.map(f => f[0]), 'outras'];
 function regraForm(m) {
-  const cx = (v, livre) => ({ v: !!(v && livre), trava: m.adm || !livre });
-  return { cidades: { trava: !!m.adm }, painel: cx(m.painel, true), hist: cx(m.hist, !!m.painel), alertas: cx(m.alertas, true), tratar: cx(m.tratar, !!m.alertas), outras: cx(m.outras, !!m.alertas) };
+  const livre = k => !NOS_ALERTAS.includes(k) || m.tem.includes('alertas');
+  return Object.fromEntries(CAIXAS.map(k => [k, { v: m.tem.includes(k) && livre(k), trava: m.adm || !livre(k) }]));
 }
-function corpoForm(nome, m) {   // o que vai para o servidor
+function corpoForm(nome, m) {   // o que vai para o servidor; telas: 1 diz que esta página conhece todas as permissões
   const r = regraForm(m), n = String(nome || '').trim().replace(/\s+/g, ' ');
   if (m.adm) return { nome: n, adm: true, cidades: [], funcoes: [] };
-  return { nome: n, adm: false, cidades: [...m.cidades, ...(r.outras.v ? ['_outras'] : [])], funcoes: FUNCOES.map(f => f[0]).filter(f => r[f].v) };
+  const F = FUNCOES.map(f => f[0]).filter(f => r[f].v);
+  return { nome: n, adm: false, cidades: [...m.lugares, ...(r.outras.v ? ['_outras'] : [])], funcoes: [...(DIA.some(f => F.includes(f)) ? ['painel'] : []), ...F], telas: 1 };
 }
 const juntaE = L => L.length > 1 ? L.slice(0, -1).join(', ') + ' e ' + L[L.length - 1] : L[0] || '';
 function cidadesTxt(u) {
@@ -28,13 +33,13 @@ function cidadesTxt(u) {
   if (!sem) return p.join(', ') || 'Nenhuma';
   return p.length ? juntaE([...p, 'veículos sem cidade']) : 'Veículos sem cidade';
 }
-const funcoesTxt = u => u.adm ? 'Administrador' : FUNCOES.filter(f => (u.funcoes || []).includes(f[0])).map(f => f[1]).join(', ') || 'Nenhuma';
+const funcoesTxt = u => { const T = telasDe(u.funcoes); return u.adm ? 'Administrador' : FUNCOES.filter(f => T.includes(f[0])).map(f => f[1]).join(', ') || 'Nenhuma'; };
 function descreve(r) {   // registro de alterações: uma linha em português, só com o que mudou
   const a = r.antes, d = r.depois;
-  if (r.acao === 'criar') return 'Criou o login.' + (d ? ` Cidades: ${cidadesTxt(d)}. Funções: ${funcoesTxt(d)}.` : '');
+  if (r.acao === 'criar') return 'Criou o login.' + (d ? ` Cidades: ${cidadesTxt(d)}. Telas: ${funcoesTxt(d)}.` : '');
   if (r.acao === 'alterar') {
     if (!a || !d) return 'Alterou o login.';
-    const M = [['Nome', a.nome, d.nome], ['Cidades', cidadesTxt(a), cidadesTxt(d)], ['Funções', funcoesTxt(a), funcoesTxt(d)]].filter(x => x[1] !== x[2]);
+    const M = [['Nome', a.nome, d.nome], ['Cidades', cidadesTxt(a), cidadesTxt(d)], ['Telas', funcoesTxt(a), funcoesTxt(d)]].filter(x => x[1] !== x[2]);
     return M.length ? 'Alterou. ' + M.map(x => `${x[0]}: de ${x[1]} para ${x[2]}.`).join(' ') : 'Salvou sem mudar nada.';
   }
   return { senha: 'Gerou uma senha nova.', bloquear: 'Bloqueou o acesso.', desbloquear: 'Desbloqueou o acesso.', excluir: 'Excluiu o login.', resgate: 'Resgate feito direto no banco.' }[r.acao] || String(r.acao || '');
@@ -60,6 +65,7 @@ function quandoTxt(s) {
 
 document.addEventListener('DOMContentLoaded', () => {
   const $ = i => document.getElementById(i), eu = () => (TC.acesso() || {}).u;
+  if (!$('fTel')) { $('sub').textContent = 'Esta página foi atualizada. Recarregue para continuar.'; return; }   // logo depois de uma publicação, o navegador pode ainda estar com o config.html anterior
   const el = (tag, o = {}, ...filhos) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) if (v != null) e.setAttribute(k, v); e.append(...filhos); return e; };
   const NUNCA = new Promise(() => {});   // a página está recarregando: ninguém continua daqui
   let USU = [], ATUAL = null, OCUPADO = 0;
@@ -150,9 +156,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const foco = $('lista').contains(document.activeElement) && document.activeElement.closest('[data-id]');
     USU = [...(j.usuarios || [])].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
     if (!USU.length) return vazio($('lista'), 'Nenhum usuário cadastrado.');
-    $('lista').replaceChildren(tabela(['Nome', 'Usuário', 'Cidades', 'Funções', 'Situação', ''], USU.map(u => {
+    $('lista').replaceChildren(tabela(['Nome', 'Usuário', 'Cidades', 'Telas', 'Situação', ''], USU.map(u => {
       const b = el('button', { type: 'button', class: 'q-bt', 'aria-label': 'Editar ' + u.nome }, 'Editar'); b.onclick = () => abreForm(u);
-      return el('tr', { role: 'row', 'data-id': u.id }, td({ class: 'q-cf-c1' }, u.nome), td({ class: 'q-cf-n', 'data-r': 'Usuário' }, u.usuario), td({ 'data-r': 'Cidades' }, cidadesTxt(u)), td({ 'data-r': 'Funções' }, funcoesTxt(u)),
+      return el('tr', { role: 'row', 'data-id': u.id }, td({ class: 'q-cf-c1' }, u.nome), td({ class: 'q-cf-n', 'data-r': 'Usuário' }, u.usuario), td({ 'data-r': 'Cidades' }, cidadesTxt(u)), td({ 'data-r': 'Telas' }, funcoesTxt(u)),
         td({}, el('span', { class: 'q-st ' + (u.ativo ? 'q-st--fi' : 'q-st--r') }, u.ativo ? 'Ativo' : 'Bloqueado')), td({ class: 'q-cf-ed' }, b));
     }), 'Usuários do painel'));
     if (foco) focaLinha(foco.dataset.id);
@@ -178,17 +184,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---------------------------------------------------------------- formulário: novo e editar
   const caixa = (id, txt) => el('label', { class: 'q-marcar' }, el('input', { class: 'q-caixa', type: 'checkbox', id }), txt);
-  $('fFun').append(...FUNCOES.map(f => caixa('f_' + f[0], f[1])), caixa('f_outras', 'Veículos sem cidade'));
+  $('fTel').append(...FUNCOES.filter(f => f[0] !== 'tratar').map(f => caixa('f_' + f[0], f[1])));
+  $('fAle').append(caixa('f_tratar', 'Tratar alertas'), caixa('f_outras', 'Veículos sem cidade'));
   $('fCid').append(...CIDADES.map(c => caixa('c_' + c[0], c[1])));
-  const CX = ['painel', 'hist', 'alertas', 'tratar', 'outras'];
-  const marcas = () => ({ adm: $('fAdm').checked, cidades: CIDADES.map(c => c[0]).filter(c => $('c_' + c).checked), ...Object.fromEntries(CX.map(k => [k, $('f_' + k).checked])) });
+  const marcas = () => ({ adm: $('fAdm').checked, tem: CAIXAS.filter(k => $('f_' + k).checked), lugares: CIDADES.map(c => c[0]).filter(c => $('c_' + c).checked) });
   function arruma() {
     const m = marcas(), r = regraForm(m);
-    CX.forEach(k => { $('f_' + k).checked = r[k].v; $('f_' + k).disabled = r[k].trava; });
-    CIDADES.forEach(c => { $('c_' + c[0]).disabled = r.cidades.trava; });
-    $('fTodas').disabled = r.cidades.trava; $('fTodas').textContent = m.cidades.length === CIDADES.length ? 'Desmarcar todas' : 'Marcar todas';
-    $('fAdmF').hidden = !m.adm;
-    $('fAdmA').textContent = m.adm ? 'Vê todas as cidades, usa todas as funções e abre esta tela. As outras caixas não se aplicam.' : 'Marque só para quem também vai cuidar dos logins.';
+    CAIXAS.forEach(k => { $('f_' + k).checked = r[k].v; $('f_' + k).disabled = r[k].trava; });
+    CIDADES.forEach(c => { $('c_' + c[0]).disabled = m.adm; });
+    $('fTodas').disabled = m.adm; $('fTodas').textContent = m.lugares.length === CIDADES.length ? 'Desmarcar todas' : 'Marcar todas';
+    $('fAdmF').hidden = !m.adm; $('fTelA').hidden = m.adm;
+    $('fAdmA').textContent = m.adm ? 'Vê todas as cidades, abre todas as telas e cuida dos logins. As outras caixas não se aplicam.' : 'Marque só para quem também vai cuidar dos logins.';
   }
   // "Nova senha", "Bloquear" e "Excluir" fecham o formulário: com mudança não salva, esperam.
   let ABRIU = ''; const estado = () => JSON.stringify(corpoForm($('fNome').value, marcas()));
@@ -199,7 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   $('fForm').addEventListener('change', e => { if (e.target.type === 'checkbox') { arruma(); conta(); } });
   $('fNome').addEventListener('input', conta);
-  $('fTodas').onclick = () => { const v = marcas().cidades.length < CIDADES.length; CIDADES.forEach(c => { $('c_' + c[0]).checked = v; }); arruma(); conta(); };
+  $('fTodas').onclick = () => { const v = marcas().lugares.length < CIDADES.length; CIDADES.forEach(c => { $('c_' + c[0]).checked = v; }); arruma(); conta(); };
   const loginTxt = () => { const n = TC.normUsuario($('fUsu').value); $('fUsuA').textContent = ATUAL ? 'Não muda depois de criado.' : n ? 'Vai entrar como: ' + n : 'Letras, números, ponto e traço. Não muda depois de criado.'; };
   $('fUsu').oninput = loginTxt;
   function abreForm(u) {   // sem u: novo usuário
@@ -209,7 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('fAdm').checked = !!u && u.adm; $('fAdm').disabled = meu;
     CIDADES.forEach(c => { $('c_' + c[0]).checked = !!u && (u.cidades || []).includes(c[0]); });
     // sem as dependências, a caixa perderia a marca: por isso todas entram antes de arruma()
-    FUNCOES.forEach(f => { $('f_' + f[0]).checked = !!u && (u.funcoes || []).includes(f[0]); }); $('f_outras').checked = !!u && (u.cidades || []).includes('_outras');
+    const T = telasDe(u ? u.funcoes : []); FUNCOES.forEach(f => { $('f_' + f[0]).checked = T.includes(f[0]); }); $('f_outras').checked = !!u && (u.cidades || []).includes('_outras');
     arruma(); loginTxt(); ABRIU = estado(); conta(); $('dForm').showModal(); $('dForm').scrollTop = 0; $('fNome').focus();
   }
   $('bNovo').onclick = () => abreForm();
@@ -264,7 +270,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!u.ativo) { ocupa($('dForm'), $('fErr'), async () => { await muda({ acao: 'desbloquear', id: u.id }); $('dForm').close(); await depois(`Login de ${u.nome} desbloqueado. A senha continua a mesma.`); }); return; }
     confirma(`Bloquear ${u.nome}?`, `O login "${u.usuario}" deixa de entrar e as telas abertas saem em até 10 minutos. Dá para desbloquear depois.`, 'Bloquear', async () => { await muda({ acao: 'bloquear', id: u.id }); await depois(`Login de ${u.nome} bloqueado.`); });
   };
-  $('bExc').onclick = () => { const u = ATUAL; confirma(`Excluir ${u.nome}?`, `O login "${u.usuario}" é apagado, com as cidades e as funções dele. Não dá para desfazer.`, 'Excluir', async () => { await muda({ acao: 'excluir', id: u.id }); await depois(`Login de ${u.nome} excluído.`); }); };
+  $('bExc').onclick = () => { const u = ATUAL; confirma(`Excluir ${u.nome}?`, `O login "${u.usuario}" é apagado, com as cidades e as telas dele. Não dá para desfazer.`, 'Excluir', async () => { await muda({ acao: 'excluir', id: u.id }); await depois(`Login de ${u.nome} excluído.`); }); };
 
   // ---------------------------------------------------------------- exportar
   $('bExp').onclick = async () => {
@@ -278,13 +284,13 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // ---------------------------------------------------------------- abertura
-  const refaz = () => { if (OCUPADO || $('dNova').open) setTimeout(refaz, 1000); else location.reload(); };   // o acesso terminou ou mudou: espera a senha nova ser anotada e recarrega
+  const refaz = () => { if (OCUPADO || $('dNova').open || ($('dForm').open && TC.podeFuncao('adm'))) setTimeout(refaz, 1000); else location.reload(); };   // o acesso terminou ou mudou: espera a senha nova ser anotada (e, se ainda é administrador, o formulário aberto) e recarrega
   (async () => {
     let r = '';
     if (!TC.acesso()) { r = await TC.revalidar(); if (r === 'ok') { location.reload(); return; } }
     const g = TC.acesso(), adm = !!g && !!g.sb && TC.podeFuncao('adm');
     $('sair').hidden = !g; $('sub').textContent = g && g.sb ? 'Você entrou como ' + g.n : '';
-    $('restrita').hidden = adm; $('cf').hidden = !adm; TC.vigiar(refaz);
+    $('restrita').hidden = adm; TC.menu(); $('cf').hidden = !adm; TC.vigiar(refaz);
     if (adm) { aba(false); carregaLista(); return; }
     if (r === 'offline') { $('restT').hidden = false; $('restT').textContent = FORA; }
   })();
