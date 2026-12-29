@@ -449,6 +449,25 @@ def andou(trilhas, km_pt):
     return km, h
 
 
+def coleta_no_setor(trilhas, no_setor):
+    """Quilômetros e horas coletando dentro do setor, somados caminhão por caminhão. trilhas: veículo -> [(hora, (lat, lon), ...)];
+    no_setor(ponto) diz se o ponto é do setor. Só soma o trecho com as duas pontas no setor e até VEL_COLETA: o caminho até o
+    setor, a ida ao aterro, a passagem rápida e o buraco de sinal (mais de 10 min) ficam fora dos quilômetros e das horas."""
+    km = h = 0
+    for tr in trilhas.values():
+        u = sorted({p[0]: p[1] for p in tr}.items())
+        dentro_ = [no_setor(q) for _, q in u]
+        for i in range(1, len(u)):
+            seg_ = (u[i][0] - u[i - 1][0]).total_seconds()
+            if not (dentro_[i - 1] and dentro_[i]) or seg_ > 600:
+                continue
+            d = dist_m(u[i - 1][1], u[i][1]) / 1000
+            if d <= seg_ / 3600 * VEL_COLETA:
+                km += d
+                h += seg_ / 3600
+    return km, h
+
+
 def vel_media(km, h):
     """Velocidade média (km/h) de um caminhão da rota: km e horas são a soma de todos eles."""
     v = round(km / h, 1) if h > 0 else None
@@ -527,7 +546,7 @@ def simplificar_idx(pts, tol=6):
     return sorted(manter)
 
 
-VEL_COLETA = 40   # km/h: só para reconhecer apoio e setor sem controle (acima disso o caminhão está só passando)
+VEL_COLETA = 40   # km/h: para reconhecer apoio e setor sem controle e para a velocidade de coleta (acima disso o caminhão está só passando)
 RAIO_GPS = 35     # metros entre o GPS e a rua da rota (erro do GPS + largura de avenidas com canteiro)
 
 
@@ -916,18 +935,18 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
     p0 = min((dl[0] for _, dl in escolhidos.values()), key=lambda x: x[0])
     o["entrada"] = p0[0].strftime("%H:%M")
     o["ini"] = [round(p0[1][0], 5), round(p0[1][1], 5), o["entrada"]]
-    o["gps"], km, horas, t_fim, ult = [], 0, 0, None, None
+    o["gps"], km, t_fim, ult, coleta = [], 0, None, None, {}
     for v, (tr, dl) in escolhidos.items():
         a, b = dl[0][0], dl[-1][0]
         seg = [x for x in tr if a <= x[0] <= b]
         km += sum(dist_m(p[1], q[1]) for p, q in zip(seg, seg[1:]) if (q[0] - p[0]).total_seconds() <= 180 and no_setor(p[1]) and no_setor(q[1])) / 1000
-        horas += (b - a).total_seconds() / 3600
+        coleta[v] = seg
         t_fim = b if t_fim is None or b > t_fim else t_fim
         if ult is None or tr[-1][0] > ult[0]:
             ult = tr[-1]
         o["gps"].append([v, a.strftime("%H:%M"), b.strftime("%H:%M"), *rastro_com_hora([(x[0], x[1]) for x in seg], dia)])
     o["dist"] = round(km, 1)
-    o["vel"] = vel_media(km, horas)
+    o["vel"] = vel_media(*coleta_no_setor(coleta, no_setor))
     o["fim_gps"] = t_fim.strftime("%H:%M")
     o["pos"], o["ult"] = [ult[1][0], ult[1][1]], ult[0].strftime("%d/%m %H:%M")
     if hoje:
@@ -1913,7 +1932,7 @@ def montar(s, dia, cad, at):
         p = (fora_g or noset or (cand if te else []) or [None])[0]
         if p:
             o["ini"] = [round(p[1][0], 5), round(p[1][1], 5), p[0].strftime("%H:%M")]
-        o["dist"], horas = andou(trilhas, km_pt)
+        o["dist"] = andou(trilhas, km_pt)[0]
         # Rastreio do GPS (o mesmo que a INLOG desenha), um por veículo, sem pontos repetidos
         o["gps"] = []
         for v, tr in trilhas.items():
@@ -1951,7 +1970,7 @@ def montar(s, dia, cad, at):
             o["saida"], o["volta"] = sd, vt
         elif r0:
             o["rast0"] = r0   # GPS já começou fora da garagem: a saída vem do histórico completo do caminhão (garagem_hist)
-        o["vel"] = vel_media(o["dist"], horas)
+        o["vel"] = vel_media(*coleta_no_setor(trilhas, lambda q: not (gar and dist_m(q, gar) <= RAIO_GARAGEM) and any(dentro(q, r) for r in o["ring"])))
         o["dist"] = round(o["dist"], 1)
         if x.get("CodigoSetor"):
             try:
@@ -2123,6 +2142,7 @@ def montar(s, dia, cad, at):
             except Exception as e:
                 print("  apontamentos falharam:", type(e).__name__)
     return {"dia": dia, "at": at, "cidade": CID["nome"], "garagem": cad.get("garagem"), "S": setores, "jornada": CID.get("jornada", 440),
+            "vc": 1,   # "vel" é a velocidade de coleta (dentro do setor); nos dias gravados sem esta marca, é a média do controle inteiro
             "aterro": A, "ph": assinatura(pesos), "ap": AP_V if at == "final" and apt is not None else 0}, gps_dia
 
 
