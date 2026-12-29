@@ -170,16 +170,17 @@ DIA = "2026-12-28"
 CADASTRO = {"garagem": [-16.38247, -48.96459], "aterro": None, "setores": None}
 
 
-def monta(monkeypatch, H, aneis, situacao="ATIVO"):
-    """montar() com um setor só. H: pontos do controle da INLOG; aneis: polígono do setor."""
+def monta(monkeypatch, H, aneis, situacao="ATIVO", controles=None):
+    """montar() com um setor só. H: pontos do controle da INLOG; aneis: polígono do setor; controles: [(caminhão, paradas)], um por controle."""
     linha = {"MacroSetor": "ANAPOLIS - DOMICILIAR", "Setor": "1004 - SEG/QUI - DIURNO", "Turno": "DIURNO", "Situacao": situacao, "Controle": 77, "CodigoSetor": 1,
              "Veiculo": "AN-06", "PorcentagemRound": 30, "DisplayDataInicioAtividade": "28/12 07:50", "DisplayUltimoPeriodico": "28/12 08:10"}
     ctrl = {"DataHoraInicio": "2026-12-28T07:50:00", "Veiculo": {"Identificador": "AN-06"}, "CodigoVeiculo": 9, "SetoresColeta": [{"DataHoraInicio": "2026-12-28T07:50:00"}],
             "RastreamentoHistorico": H}
+    ctrls = [dict(ctrl, Veiculo={"Identificador": v}, PontosParada=P) for v, P in controles or [("AN-06", [])]]
 
     class S:
         def get(self, url, **k):
-            j = {"Data": {"Data": [dict(linha)] if DIA in url else []}} if "CarregarGridPorData" in url else [ctrl] if "CarregarRotaCompleta" in url else []
+            j = {"Data": {"Data": [dict(linha)] if DIA in url else []}} if "CarregarGridPorData" in url else ctrls if "CarregarRotaCompleta" in url else []
             return type("R", (), {"status_code": 200, "text": "", "json": staticmethod(lambda: j)})
     monkeypatch.setattr(coletor, "CID", dict(coletor.CIDADES["anapolis"], slug="anapolis"))
     monkeypatch.setattr(coletor, "_RESP", {})
@@ -219,3 +220,44 @@ def test_setor_sem_controle_usa_a_mesma_conta(monkeypatch):
     o = {"s": "1004", "ring": [ANEL], "lin": [["A", [[-16.3, -48.9], [-16.2815, -48.9]]]], "sit": "AGUARDANDO", "veic": []}
     coletor.gps_sem_controle(None, DIA, o, gar=tuple(CADASTRO["garagem"]))
     assert o["sit"] == "GPS" and o["vel"] == 10.0
+
+
+# ---- paradas longas: a INLOG repete a mesma parada em cada controle do caminhão
+def parada(ini, fim, dur, la=-16.295):
+    return {"DataHoraInicio": DIA + "T" + ini, "DataHoraFim": DIA + "T" + fim if fim else None, "TempoParado": dur, "Latitude": la * 1e6, "Longitude": -48.9e6}
+
+
+P1, P2 = parada("08:35:10", "08:42:34", "00:07:24"), parada("08:45:00", "08:54:41", "00:09:41")
+
+
+def paradas_de(monkeypatch, *controles):
+    o = monta(monkeypatch, reta(30), [ANEL], controles=controles)["S"][0]
+    return [x[:3] for x in o["par"]], o["stop"]
+
+
+def test_parada_repetida_em_dois_controles_do_mesmo_caminhao_conta_uma_vez(monkeypatch):
+    """Cidade Ocidental 1004, 29/12/2026: 17 min parados apareciam como 34."""
+    assert paradas_de(monkeypatch, ("AN-06", [P1, P2]), ("AN-06", [P1, P2])) == ([["08:35", "08:42", 444], ["08:45", "08:54", 581]], 1025)
+
+
+def test_parada_que_so_um_dos_controles_tem_continua_e_a_lista_fica_na_ordem_da_hora(monkeypatch):
+    assert paradas_de(monkeypatch, ("AN-06", [P2]), ("AN-06", [P1, P2])) == ([["08:35", "08:42", 444], ["08:45", "08:54", 581]], 1025)
+
+
+def test_dois_caminhoes_parados_na_mesma_hora_sao_duas_paradas(monkeypatch):
+    assert paradas_de(monkeypatch, ("AN-06", [P1]), ("AN-07", [P1])) == ([["08:35", "08:42", 444]] * 2, 888)
+
+
+def test_da_mesma_parada_vale_a_medida_mais_longa(monkeypatch):
+    """O segundo controle abriu com o caminhão já parado: a parada dele começa depois, mas é a mesma."""
+    assert paradas_de(monkeypatch, ("AN-06", [parada("08:37:00", "08:42:34", "00:05:34")]), ("AN-06", [P1])) == ([["08:35", "08:42", 444]], 444)
+
+
+def test_paradas_seguidas_do_mesmo_caminhao_continuam_separadas(monkeypatch):
+    a, b = parada("08:00:00", "08:10:05", "00:10:05"), parada("08:10:00", "08:16:00", "00:06:00")   # uma termina segundos depois de a outra começar
+    assert paradas_de(monkeypatch, ("AN-06", [a, b])) == ([["08:00", "08:10", 605], ["08:10", "08:16", 360]], 965)
+
+
+def test_parada_ainda_aberta_sem_hora_de_fim_nao_se_repete(monkeypatch):
+    a = parada("08:35:10", None, "00:07:24")
+    assert paradas_de(monkeypatch, ("AN-06", [a]), ("AN-06", [a])) == ([["08:35", "", 444]], 444)
