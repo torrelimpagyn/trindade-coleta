@@ -7,7 +7,7 @@
    plural(n,um,muitos)    a palavra certa para a quantidade; nRotas(11) = "11 rotas"
    dur(min)               44 = "44 min"; 95 = "1h35"
    vel(v)                 16.25 = "16,3"; sem dado, vazio
-   velRota(s)             velocidade média da rota; nulo se não há ou se é impossível
+   velRota(s)             velocidade da rota; nulo se não há ou se é impossível
    dataLonga('2026-12-23')  "Quarta-feira, 23/12/2026"; data que não existe, vazio
    diaDosDados()          a data por extenso do dado mais novo que chegou (só no index.html)
    distancia(metros)      811 = "811 m"; 997 = "1,0 km"
@@ -28,7 +28,8 @@
                           botao={texto,acao:'limpar'} vira <button data-limpar>; botao={texto,href} vira link
 
    LISTA DE ROTAS (a mesma da tela Rotas; a tabela não leva classe própria)
-   cabecaLista({ordena,prev,prevCurta,obs})   colunas e cabeçalho; ordena:false = sem botões; prev e obs = títulos das colunas de previsão e de observação
+   cabecaLista({ordena,vel,prev,prevCurta,obs})   colunas e cabeçalho; ordena:false = sem botões; vel, prev e obs = títulos das colunas de velocidade, de previsão e de observação
+   nomeVel(d)             o nome da velocidade no dia d: de coleta (dentro do setor); nos dias gravados com a conta antiga, média
    rotasDoTurno(cidade,{t,tn},fatos,ordem)  as rotas do turno no formato que linhaRota usa, com os fatos de fatosTurno (só no index.html)
    linhaRota(r,op)        a linha; op={agrupada:true} tira o nome da cidade, {dia} leva ao dia fechado, {href} troca o endereço,
                           {termino:true} põe a hora do fim na coluna de previsão, {nomes} troca a palavra da situação, {obs:{tom,txt,curto}} troca o aviso (curto = o texto da coluna)
@@ -128,15 +129,16 @@ const linhaVazio=(titulo,texto,botao,colunas)=>`<tr class="vazio"><td colspan="$
 const aviso=(texto,botao)=>`<p class="aviso">${esc(texto)}${botao?' '+botaoTxt(botao):''}</p>`;
 
 /* ---------- lista de rotas ---------- */
+const nomeVel=d=>d&&d.vc?'Velocidade de coleta':'Velocidade média';   // vc: o coletor já fez a conta só dentro do setor
 function cabecaLista(op){
-  const o={ordena:true,prev:'Previsão de término',prevCurta:'Previsão',obs:'Observação',...op},P=esc(o.prev);
+  const o={ordena:true,vel:'Velocidade de coleta',prev:'Previsão de término',prevCurta:'Previsão',obs:'Observação',...op},P=esc(o.prev),V=esc(o.vel);
   const th=(c,k,t)=>`<th scope="col" class="${c}"${o.ordena?` data-ordem="${k}"`:''}>${t}</th>`,bt=t=>o.ordena?`<button type="button">${t}${SETA}</button>`:t.startsWith('<')?t:`<span>${t}</span>`;
   return`<colgroup><col class="c-rota"><col class="c-sit"><col class="c-col"><col class="c-vel"><col class="c-prev"><col class="c-obs"><col class="c-cam"></colgroup>
 <thead><tr>
 ${th('c-rota','rota',bt('<span>Rota<span class="so-plana"> e cidade</span></span>'))}
 ${th('c-sit','acao',bt('Situação'))}
 ${th('c-col','pct',`<div class="col"><span class="escala">${bt('Coletado')}<span class="meta">meta 95%</span></span><span></span></div>`)}
-${th('c-vel','vel',bt('<span><span class="w-l">Velocidade média (km/h)</span><span class="w-m">Velocidade média (km/h)</span><span class="w-s">km/h</span></span>'))}
+${th('c-vel','vel',bt('<span><span class="w-l">'+V+' (km/h)</span><span class="w-m">'+V+' (km/h)</span><span class="w-s">km/h</span></span>'))}
 ${th('c-prev','prev',bt(`<span><span class="w-l">${P}</span><span class="w-m">${P}</span><span class="w-s">${esc(o.prevCurta)}</span></span>`))}
 <th scope="col" class="c-obs">${esc(o.obs)}</th><th scope="col" class="c-cam">Caminhão</th>
 </tr></thead>`;
@@ -233,7 +235,7 @@ function avisar(texto){
   if(nova){caixa.textContent='';relogio=setTimeout(mostra,60)}else mostra();   // a caixa já está na página quando o texto entra: o leitor de tela anuncia
 }
 
-return{SIT,SIT_PLURAL,SITU,esc,plural,nRotas,dur,vel,velRota,dataLonga,distancia,nomeRua,diaDosDados,faixa,link,
+return{SIT,SIT_PLURAL,SITU,esc,plural,nRotas,dur,vel,velRota,nomeVel,dataLonga,distancia,nomeRua,diaDosDados,faixa,link,
   corBarra,barra,celBarra,PULSO,TRI,SETA,sit,contagem,conta,vazio,linhaVazio,aviso,
   cabecaLista,rotasDoTurno,linhaRota,observacao,linhaMedia,linhaResumo,avisoCidade,linhaAviso,ordena,porAcao,resumo,
   poe,corpos,entra,medeCab,avisar};

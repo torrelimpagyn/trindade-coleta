@@ -33,7 +33,7 @@
 </style>
 <script src="supabase-config.js?v=1"></script>
 <script src="acesso.js?v=4"></script>
-<script src="telas.js?v=2"></script>
+<script src="telas.js?v=3"></script>
 <script>try{const t=localStorage.getItem('tc_tema');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script></head><body class="q-corpo">
 <a class="q-pular" href="#conteudo">Pular para o conteúdo</a>
 <header class="q-topo" id="topo">
@@ -519,7 +519,7 @@ const aberto=()=>GRAV||!!aberta();
 const ocupado=()=>aberto()||SEL.size>0||['fBusca','usr','pw'].some(i=>$(i).value);
 setInterval(()=>{if(!aberto()&&!document.hidden&&(DADOS||(senha()&&VE)))carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
 setInterval(()=>{if(!document.hidden&&DADOS)conferePlanilha()},45000);            // tratativas feitas em outros aparelhos
-const VERSAO='2026-12-29.3';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-29.4';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(ocupado())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO&&!ocupado())location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada

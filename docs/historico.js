@@ -48,7 +48,7 @@ function fatosDia(c,d,dia){return comDia(c,d,dia,()=>{
     return{k:t,nome,rotas:rotas.sort(ordem)};
   });
   const prog=turnos.filter(t=>t.k!=='FP').flatMap(t=>t.rotas),n=s=>prog.filter(r=>r.situacao===s).length;   // fora da programação não entra na média nem na contagem do dia
-  return{parcial,turnos,ruas,rotas:prog.length,...(({media,meta})=>({media,meta}))(resumo(prog)),incompletas:n('incompleta'),naoSairam:n('aguardando'),
+  return{parcial,nomeVel:Telas.nomeVel(d),turnos,ruas,rotas:prog.length,...(({media,meta})=>({media,meta}))(resumo(prog)),incompletas:n('incompleta'),naoSairam:n('aguardando'),
     peso:PESA()?d.S.reduce((a,s)=>a+(s.peso||0),0):0};
 })}
 
@@ -78,7 +78,7 @@ function calendario(c,I,mes,atual,hoje){
   const[a,m]=mes.split('-').map(Number),um=new Date(Date.UTC(a,m-1,1)).getUTCDay(),total=new Date(Date.UTC(a,m,0)).getUTCDate(),fora='<li class="dia" aria-hidden="true"></li>';
   return fora.repeat(um)+Array.from({length:total},(_,i)=>casa(c,I,mes+'-'+dois(i+1),atual,hoje)).join('')+fora.repeat((7-(um+total)%7)%7);
 }
-const CABECA=()=>'<caption class="so-leitor">Rotas do dia, com situação, coletado, velocidade média e hora em que terminou</caption>'+Telas.cabecaLista({ordena:false,prev:'Término',prevCurta:'Término',obs:'Expediente'});
+const CABECA=vel=>`<caption class="so-leitor">Rotas do dia, com situação, coletado, ${vel.toLowerCase()} e hora em que terminou</caption>`+Telas.cabecaLista({ordena:false,vel,prev:'Término',prevCurta:'Término',obs:'Expediente'});
 function linha(r,dia,parcial){
   return Telas.linhaRota(r,{agrupada:true,dia,termino:true,...(parcial?{}:{nomes:{aguardando:'Não saiu'}}),obs:r.passou?{tom:'ruim',txt:'passou '+dur(r.passou)+' do expediente',curto:'passou '+dur(r.passou)}:{}});   // a coluna já se chama Expediente
 }
@@ -111,7 +111,7 @@ function fechamento(F,dia,mediaIdx){
       :'<div id="hisRes">'+(media==null?'':`<div class="media-dia"><span class="rot">média</span>${barra(media)}</div>`)
       +'<p class="contagem">'+(F.rotas?`<span class="total">${F.meta} de ${F.rotas} na meta</span>`:'')+conta(F.incompletas,'incompleta','incompletas')
       +(F.parcial?(F.naoSairam?`<span data-r="aguardando"><b>${F.naoSairam}</b> aguardando</span>`:''):conta(F.naoSairam,'não saiu','não saíram'))+(F.peso?`<span class="peso"><b>${tn(F.peso)}</b></span>`:'')+'</p></div>'
-      +`<table class="sem-pe" id="hisTab"${F.parcial?' data-parcial':''}>${CABECA()}${T.map(t=>'<tbody>'+(T.length>1?grupo(t):'')+t.rotas.map(r=>linha(r,dia,F.parcial)).join('')+'</tbody>').join('')}</table>`   // com um turno só, a média dele já é a do dia, logo acima
+      +`<table class="sem-pe" id="hisTab"${F.parcial?' data-parcial':''}>${CABECA(F.nomeVel)}${T.map(t=>'<tbody>'+(T.length>1?grupo(t):'')+t.rotas.map(r=>linha(r,dia,F.parcial)).join('')+'</tbody>').join('')}</table>`   // com um turno só, a média dele já é a do dia, logo acima
       +`<ul class="lista depois">${listaRuas(F,dia)}<li><button type="button" class="item" id="hisRel"><span class="item-txt"><span class="item-nome">Relatório do fechamento</span></span></button></li></ul>`);
 }
 
