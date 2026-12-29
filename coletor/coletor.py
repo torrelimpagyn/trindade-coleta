@@ -468,6 +468,20 @@ def coleta_no_setor(trilhas, no_setor):
     return km, h
 
 
+def paradas_unicas(P):
+    """Paradas longas sem as repetidas, na ordem da hora. P: [(caminhão, início, fim, segundos, lat, lon)], com as horas como a
+    INLOG manda. Com dois controles do mesmo caminhão, ela devolve a mesma parada nos dois: vale a medida mais longa. Paradas
+    de caminhões diferentes, ou seguidas uma da outra, ficam todas."""
+    out = []
+    for p in sorted(P, key=lambda p: -p[3]):
+        a = dt.datetime.fromisoformat(p[1][:19]) if p[1] else None
+        b = a and a + dt.timedelta(seconds=p[3])
+        if a and any(v == p[0] and i and (min(b, f) - max(a, i)).total_seconds() > p[3] / 2 for v, i, f, _ in out):
+            continue   # mais da metade dela está dentro de outra do mesmo caminhão
+        out.append((p[0], a, b, p))
+    return [p for *_, p in sorted(out, key=lambda x: x[3][1] or "")]
+
+
 def vel_media(km, h):
     """Velocidade média (km/h) de um caminhão da rota: km e horas são a soma de todos eles."""
     v = round(km / h, 1) if h > 0 else None
@@ -1833,7 +1847,7 @@ def montar(s, dia, cad, at):
             o["fp"] = 1   # nenhuma linha da grade traz turno e o nome não diz que o setor roda neste dia da semana: fora da programação (repasse ou controle aberto no setor errado)
         pontos, trilhas, km_pt, trv = [], {}, {}, {}
         n_ok = n_velho = n_ontem = 0
-        cpt = []   # acionamentos do compactador (sensor)
+        cpt, paradas = [], []   # acionamentos do compactador (sensor) e paradas longas no setor
         sens = [0, 0, 0]   # pontos com compactador, com porta aberta, com os dois
         fontes = [(f, d) for f, d in ((x, dia_x), (extra, ontem)) if f and f.get("Controle") and f.get("CodigoSetor")]
         for fx, fd in fontes:
@@ -1894,8 +1908,10 @@ def montar(s, dia, cad, at):
                     pt = (p["Latitude"] / 1e6, p["Longitude"] / 1e6)
                     if o["ring"] and not any(dentro(pt, r) for r in o["ring"]):
                         continue
-                    o["par"].append([(p.get("DataHoraInicio") or "")[11:16], (p.get("DataHoraFim") or "")[11:16], d, round(pt[0], 5), round(pt[1], 5)])
-                    o["stop"] += d
+                    paradas.append((v or "?", p.get("DataHoraInicio") or "", p.get("DataHoraFim") or "", d, round(pt[0], 5), round(pt[1], 5)))
+        paradas = paradas_unicas(paradas)
+        o["par"] = [[i[11:16], f[11:16], d, la, lo] for _, i, f, d, la, lo in paradas]
+        o["stop"] = sum(p[3] for p in paradas)
         so_velho = bool(n_velho and not n_ok)
         ativ = (x.get("DisplayDataInicioAtividade") or "").strip()
         if dia_x == dia and not n_ok and ((ativ and not ativ.startswith(ddmm)) or (not ativ and o["sit"] == "EXECUTADO" and not n_velho)):
