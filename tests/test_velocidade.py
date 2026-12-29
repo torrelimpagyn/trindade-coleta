@@ -105,3 +105,117 @@ def test_ponto_repetido_em_dois_controles_conta_uma_vez():
 @pytest.mark.parametrize("km, h, sai", [(10, 1, 10.0), (0, 0, None), (5, 0, None), (24960.7, 7.6, None), (81, 1, None), (0, 2, 0.0)])
 def test_velocidade_impossivel_nao_e_publicada(km, h, sai):
     assert coletor.vel_media(km, h) == sai
+
+
+# ---- velocidade de coleta: só o que o caminhão rodou coletando dentro do setor
+ANEL = [[-16.301, -48.91], [-16.301, -48.89], [-16.28, -48.89], [-16.28, -48.91]]   # a reta() começa dentro dele
+
+
+def no_anel(q):
+    return coletor.dentro(q, ANEL)
+
+
+def pos(H):
+    return trilha(H)[0]
+
+
+def medida(H):
+    """Os mesmos pontos, com a distância desde o anterior que a INLOG manda."""
+    p = [(h["Posicao"]["Latitude"], h["Posicao"]["Longitude"]) for h in H]
+    return [dict(h, Distancia=coletor.dist_m(p[max(0, i - 1)], p[i])) for i, h in enumerate(H)]
+
+
+def test_velocidade_de_coleta_nao_conta_o_caminho_ate_o_setor():
+    ida = [ponto(-600 + i * 10, -16.301 - (60 - i) * .0015, -48.9) for i in range(60)]      # 10 min a uns 60 km/h, fora do setor
+    coleta = [ponto(i * 10, -16.3 + i * .00025, -48.9) for i in range(61)]                  # 10 min a uns 10 km/h, dentro
+    km, h = coletor.coleta_no_setor({"A": pos(ida + coleta)}, no_anel)
+    assert coletor.vel_media(km, h) == 10.0
+    tr, k = trilha(medida(ida + coleta))
+    assert coletor.vel_media(*coletor.andou({"A": tr}, {("A", t): x for t, x in k.items()})) > 30   # a conta de antes
+
+
+def test_velocidade_de_coleta_nao_conta_passagem_rapida_dentro_do_setor():
+    coleta = [ponto(i * 10, -16.3 + i * .00025, -48.9) for i in range(31)]
+    rapido = [ponto(300 + i * 10, -16.2925 + i * .0015, -48.9) for i in range(1, 6)]         # uns 60 km/h
+    assert coletor.coleta_no_setor({"A": pos(coleta + rapido)}, no_anel) == coletor.coleta_no_setor({"A": pos(coleta)}, no_anel)
+
+
+def test_velocidade_de_coleta_nao_conta_o_tempo_de_ida_ao_aterro():
+    volta = [ponto(7200 + i * 10, -16.2925 + i * .00025, -48.9) for i in range(31)]          # 2 h depois, sem sinal no meio
+    antes = [ponto(i * 10, -16.3 + i * .00025, -48.9) for i in range(31)]
+    km, h = coletor.coleta_no_setor({"A": pos(antes + volta)}, no_anel)
+    assert round(h * 3600) == 600 and coletor.vel_media(km, h) == 10.0
+
+
+def test_velocidade_de_coleta_conta_a_parada_curta_no_setor():
+    H = [ponto(i * 10, -16.3 + i * .00025, -48.9) for i in range(31)] + [ponto(300 + i * 60, -16.2925, -48.9) for i in range(1, 6)]
+    km, h = coletor.coleta_no_setor({"A": pos(H)}, no_anel)
+    assert round(h * 3600) == 600 and coletor.vel_media(km, h) == 5.0
+
+
+def test_velocidade_de_coleta_de_dois_caminhoes_e_ponto_repetido():
+    a = [ponto(i * 10, -16.3 + i * .00025, -48.9) for i in range(61)]
+    b = [ponto(i * 10, -16.3 + i * .00025, -48.905) for i in range(61)]
+    assert coletor.vel_media(*coletor.coleta_no_setor({"A": pos(a) * 2, "B": pos(b)}, no_anel)) == 10.0
+
+
+def test_ainda_nao_chegou_ao_setor_fica_sem_velocidade():
+    fora = [ponto(i * 10, -16.5 + i * .0015, -48.9) for i in range(30)]
+    assert coletor.vel_media(*coletor.coleta_no_setor({"A": pos(fora)}, no_anel)) is None
+    assert coletor.vel_media(*coletor.coleta_no_setor({}, no_anel)) is None
+
+
+# ---- o dia inteiro, como o coletor monta
+DIA = "2026-12-28"
+CADASTRO = {"garagem": [-16.38247, -48.96459], "aterro": None, "setores": None}
+
+
+def monta(monkeypatch, H, aneis, situacao="ATIVO"):
+    """montar() com um setor só. H: pontos do controle da INLOG; aneis: polígono do setor."""
+    linha = {"MacroSetor": "ANAPOLIS - DOMICILIAR", "Setor": "1004 - SEG/QUI - DIURNO", "Turno": "DIURNO", "Situacao": situacao, "Controle": 77, "CodigoSetor": 1,
+             "Veiculo": "AN-06", "PorcentagemRound": 30, "DisplayDataInicioAtividade": "28/12 07:50", "DisplayUltimoPeriodico": "28/12 08:10"}
+    ctrl = {"DataHoraInicio": "2026-12-28T07:50:00", "Veiculo": {"Identificador": "AN-06"}, "CodigoVeiculo": 9, "SetoresColeta": [{"DataHoraInicio": "2026-12-28T07:50:00"}],
+            "RastreamentoHistorico": H}
+
+    class S:
+        def get(self, url, **k):
+            j = {"Data": {"Data": [dict(linha)] if DIA in url else []}} if "CarregarGridPorData" in url else [ctrl] if "CarregarRotaCompleta" in url else []
+            return type("R", (), {"status_code": 200, "text": "", "json": staticmethod(lambda: j)})
+    monkeypatch.setattr(coletor, "CID", dict(coletor.CIDADES["anapolis"], slug="anapolis"))
+    monkeypatch.setattr(coletor, "_RESP", {})
+    monkeypatch.setattr(coletor, "GPSX", {})
+    monkeypatch.setattr(coletor, "frota_recente", lambda *a: set())
+    monkeypatch.setattr(coletor, "aneis_cidade", lambda *a: {"1": aneis})
+    return coletor.montar(S(), DIA, CADASTRO, "08:15")[0]
+
+
+def test_o_dia_montado_traz_a_velocidade_de_coleta_e_diz_que_e_ela(monkeypatch):
+    ida = [ponto(-600 + i * 10, -16.301 - (60 - i) * .0015, -48.9) for i in range(60)]
+    coleta = [ponto(i * 10, -16.3 + i * .00025, -48.9) for i in range(61)]
+    d = monta(monkeypatch, medida(ida + coleta), [ANEL])
+    o = d["S"][0]
+    assert o["vel"] == 10.0 and d["vc"] == 1
+    assert o["dist"] > 10          # a distância continua sendo a do controle inteiro
+
+
+def test_setor_sem_poligono_fica_sem_velocidade_de_coleta(monkeypatch):
+    assert monta(monkeypatch, reta(60), [])["S"][0]["vel"] is None
+
+
+def test_garagem_dentro_do_setor_nao_conta_como_coleta(monkeypatch):
+    g = CADASTRO["garagem"]
+    anel = [[g[0] - .05, g[1] - .05], [g[0] - .05, g[1] + .05], [g[0] + .05, g[1] + .05], [g[0] + .05, g[1] - .05]]
+    patio = [ponto(-600 + i * 60, g[0], g[1]) for i in range(10)]
+    coleta = [ponto(i * 10, g[0] + .01 + i * .00025, g[1]) for i in range(61)]
+    assert monta(monkeypatch, patio + coleta, [anel])["S"][0]["vel"] == 10.0
+
+
+def test_setor_sem_controle_usa_a_mesma_conta(monkeypatch):
+    """Achado pelo GPS: a passagem rápida e o tempo fora do setor também não entram."""
+    monkeypatch.setattr(coletor, "MADRUGADA", lambda dia: T0 - dt.timedelta(hours=4))
+    trechos = [(i * 10, -16.3 + i * .00025) for i in range(75)] + [(3600 + i * 10, -16.3 + i * .00025) for i in range(75)]
+    hist = [{"DataHora": (T0 + dt.timedelta(seconds=s)).isoformat(), "Latitude": la * 1e6, "Longitude": -48.9e6, "Velocidade": 10} for s, la in trechos]
+    monkeypatch.setattr(coletor, "passagens", lambda *a: [{"IdentificadorVeiculo": "AN-06", "Historico": hist}])
+    o = {"s": "1004", "ring": [ANEL], "lin": [["A", [[-16.3, -48.9], [-16.2815, -48.9]]]], "sit": "AGUARDANDO", "veic": []}
+    coletor.gps_sem_controle(None, DIA, o, gar=tuple(CADASTRO["garagem"]))
+    assert o["sit"] == "GPS" and o["vel"] == 10.0

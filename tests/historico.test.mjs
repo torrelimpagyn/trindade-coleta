@@ -313,3 +313,10 @@ test('com o index.html anterior ainda em cópia no navegador, o mês atual abre 
   const t = tela({ paginaAntiga: true }); t.abre({ dest: { c: 'trindade' }, idx: { trindade: IDX } });
   assert.match(t.el('hisDias').innerHTML, /Hoje, 24 de/);
 });
+
+test('velocidade na tabela do dia: de coleta nos dias com a conta nova, média nos antigos', () => {
+  const t = tela(), tabela = mais => { t.abre({ idx: { trindade: IDX }, mem: { 'trindade 2026-12-23': dia([rota('1')], mais) }, dest: { c: 'trindade', d: '2026-12-23' } }); return t.el('hisFech').innerHTML; };
+  const novo = tabela({ vc: 1 }), velho = tabela({});
+  assert.match(novo, /Velocidade de coleta \(km\/h\)/); assert.match(novo, /coletado, velocidade de coleta e hora/); assert.doesNotMatch(novo, /[Vv]elocidade média/);
+  assert.match(velho, /Velocidade média \(km\/h\)/); assert.match(velho, /coletado, velocidade média e hora/); assert.doesNotMatch(velho, /[Vv]elocidade de coleta/);
+});

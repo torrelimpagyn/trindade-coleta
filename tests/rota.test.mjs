@@ -54,16 +54,20 @@ const parada = (s, mais) => rota(s, { sit: 'EXECUTADO', zf: 'garagem', uset: '13
 const aguarda = s => ({ s, turno: 'DIURNO', sit: 'AGUARDANDO', pct: 0, veic: ['19'], gps: [], lin: [['A', L1]], par: [], vivo: [], vel: null });
 
 test('rota em execução que passa do expediente: situação, aviso, os três números e nada em %/h', () => {
-  const { S, R, G, F } = pagina().ver(dia([rota('4003')]), 'trindade', '4003');
+  const { S, R, G, F } = pagina().ver(dia([rota('4003')], { vc: 1 }), 'trindade', '4003');
   tem(S, /^Trindade, caminhão 14, turno diurno Quinta-feira, 24\/12\/2026 Atualizado às 14:30$/);
   tem(R, /Em execução passa 3h42 do expediente/);   // saída 06:48 + 440 min = 14:08
   tem(R, /Coletado meta 95% 55%/);
-  tem(F, /^Velocidade média 14,0 km\/h Previsão de término 17:50 Fim do expediente 14:08/);
+  tem(F, /^Velocidade de coleta 14,0 km\/h Previsão de término 17:50 Fim do expediente 14:08/);
   tem(F, /Caminhão 14 Apoio Sem apoio até agora Abrir GPS até o caminhão Posição das 14:29\. Percurso do caminhão 14/);
   assert.equal(G, '');
   nao(R + F, /compacta|%\/h|por hora|ritmo/i);
   assert.match(F, /id="shCc" class="q-mp-slot"|class="q-mp-slot" id="shCc"/);
   assert.match(F, /button[^>]+data-t="14"/);
+});
+
+test('dia gravado com a conta antiga da velocidade: continua com o nome antigo', () => {
+  tem(pagina().ver(dia([rota('4003')]), 'trindade', '4003').F, /^Velocidade média 14,0 km\/h/);
 });
 
 test('horários: GPS só no que veio do rastreio, e só a hora dentro do percurso é tocável', () => {

@@ -90,6 +90,8 @@ test('cabeça da lista: sete colunas; com e sem botões de ordenar', () => {
   assert.equal((s.match(/<th /g) || []).length, 7);
   assert.ok(!/<button|data-ordem|Previsão/.test(s) && s.includes('Término'));
   assert.match(h, /<th scope="col" class="c-obs">Observação<\/th>/);
+  assert.ok(h.includes('Velocidade de coleta (km/h)') && !h.includes('Velocidade média'));
+  assert.ok(T.cabecaLista({ vel: 'Velocidade média' }).includes('Velocidade média (km/h)'), 'dia gravado com a conta antiga: o nome antigo');
   assert.match(T.cabecaLista({ obs: 'Expediente <' }), /<th scope="col" class="c-obs">Expediente &lt;<\/th>/, 'a coluna de observação aceita outro título');
 });
 
