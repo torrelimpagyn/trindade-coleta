@@ -13,8 +13,8 @@ const corte = (a, b, dentro = true) => {
   return html.slice(i, dentro ? j + b.length : j);
 };
 
-// Relógio parado em 24/12/2026, 14:33 de Brasília.
-function tela(cidades, { acesso = true } = {}) {
+// Relógio parado em 24/12/2026, 14:33 de Brasília (ou em outra hora do mesmo dia).
+function tela(cidades, { acesso = true, hora = '14:33' } = {}) {
   const fim = 'finally{D=D0;CX=C0;DIA=V0}}';
   const regras = html.slice(html.search(/<script>\r?\nlet D=null/) + 8, html.indexOf('// ------------------------------------------------ telas'));
   const src = [
@@ -32,7 +32,7 @@ function tela(cidades, { acesso = true } = {}) {
     location: { search: '' }, localStorage: { getItem: () => null }, console, Intl, URLSearchParams, URL,
     matchMedia: () => ({ matches: false, addEventListener() {} }), document: { getElementById: () => ({}) },
   });
-  vm.runInContext('(()=>{const R=Date,b=R.parse("2026-12-24T14:33:00-03:00");globalThis.Date=class extends R{constructor(...a){a.length?super(...a):super(b)}static now(){return b}}})()', ctx);
+  vm.runInContext('(()=>{const R=Date,b=R.parse("2026-12-24T' + hora + ':00-03:00");globalThis.Date=class extends R{constructor(...a){a.length?super(...a):super(b)}static now(){return b}}})()', ctx);
   vm.runInContext('globalThis.window=globalThis', ctx);
   vm.runInContext(ler('docs/telas.js'), ctx);   // a base comum vem antes, como na página
   vm.runInContext(ler('docs/rotas.js'), ctx);
@@ -83,10 +83,10 @@ test('com dados parados há mais de 20 minutos a cidade avisa e as rotas não vi
   assert.equal(r.passaMin, 0);
 });
 
-test('aguardando não mostra percentual nem velocidade; fora da programação fica de fora', () => {
+test('aguardando não mostra percentual nem velocidade; fora da programação e sem sair fica de fora', () => {
   const t = tela({ lista: ['jatai'], dados: { jatai: dia([
     rota('10', { sit: 'AGUARDANDO', pct: 0, vel: null, saida: null, veic: [] }),
-    rota('11', {}), rota('12', { fp: 1 }),
+    rota('11', {}), rota('12', { fp: 1, sit: 'AGUARDANDO', pct: 0, vel: null, saida: null, veic: [] }),
   ]) } });
   const R = t.TelaRotas.dados().rotas;
   igual(R.map(r => r.rota), ['10', '11']);
@@ -94,6 +94,72 @@ test('aguardando não mostra percentual nem velocidade; fora da programação fi
   assert.equal(R[0].pct, null);
   assert.equal(R[0].vel, null);
   igual(R[0].caminhoes, []);
+});
+
+test('repasse: a rota fora da programação que está na rua aparece marcada e sem alerta', () => {
+  const t = tela({ lista: ['jatai'], dados: { jatai: dia([
+    rota('10', { pct: 80 }),
+    rota('12', { fp: 1, turno: 'NOTURNO', pct: 24, ritmo: 0.5, eta: '15:20' }),               // na rua: aparece mesmo com outro turno no cadastro
+    rota('13', { fp: 1, sit: 'EXECUTADO', pct: 96, nc: 1, volta: '11:00' }),                         // já encerrou, no turno de agora
+    rota('14', { fp: 1, turno: 'NOTURNO', sit: 'EXECUTADO', pct: 30, saida: '04:30', volta: '06:20' }),   // encerrou antes de o turno de agora começar
+  ]) } });
+  const { rotas: R, cidades: [c] } = t.TelaRotas.dados();
+  igual(R.map(r => [r.rota, !!r.repasse, r.turno]), [['10', false, 'Diurno'], ['12', true, 'Diurno'], ['13', true, 'Diurno']], 'vale a hora em que rodou, não o turno do cadastro');
+  const x = R[1];
+  igual([x.situacao, x.pct, x.acao, x.passaMin, x.semPrevisao, x.previsao, x.eta, x.semConfirma], ['execucao', 24, false, 0, false, null, null, null], 'a meta de 95% não vale para o repasse');
+  igual([R[2].situacao, R[2].semConfirma], ['encerrada', null], 'nem finalizada nem incompleta');
+  assert.match(t.TelaRotas.puras.linhaRota(R[2], true), /s-encerrada.*Encerrada/);
+  igual(t.TelaRotas.puras.filtra(R, { busca: '', cidade: '', turno: '', sit: 'incompleta' }).map(r => r.rota), []);
+  assert.equal(c.nRotas, 3);
+  assert.match(t.TelaRotas.puras.linhaRota(x, true), /<td class="c-obs">repasse/);
+  assert.match(t.TelaRotas.puras.linhaRota(x, true), /aria-label="Rota 12, [^"]*repasse, fora da média/);
+  assert.doesNotMatch(t.TelaRotas.puras.linhaRota(R[0], true), /repasse/);
+});
+
+test('à noite só fica o repasse que rodou depois que o turno da noite começou', () => {
+  for (const [c, noite] of [['valparaiso', 'INTEGRAL'], ['jatai', 'NOTURNO']]) {   // com e sem horário de turno cadastrado
+    const t = tela({ lista: [c], dados: { [c]: dia([
+      rota('2001', { sit: 'EXECUTADO', pct: 97, volta: '14:00' }),
+      rota('1004', { turno: noite, saida: '19:00' }),
+      rota('3001', { fp: 1, sit: 'EXECUTADO', pct: 16, saida: '07:25', volta: '13:51' }),
+      rota('2013', { fp: 1, sit: 'EXECUTADO', pct: 30, saida: '19:10', volta: '20:10' }),
+      rota('2007', { fp: 1, turno: noite, pct: 24, saida: '19:24' }),
+    ], { at: '20:58' }) } }, { hora: '21:00' });
+    igual(t.TelaRotas.dados().rotas.map(r => [r.rota, r.situacao]), [['1004', 'execucao'], ['2007', 'execucao'], ['2013', 'encerrada']], c);
+  }
+});
+
+test('cidade só com repasse: a rota aparece, na rua ou encerrada, e a cidade não diz que está sem rota', () => {
+  const t = tela({ lista: ['jatai'], dados: { jatai: dia([rota('12', { fp: 1 }), rota('13', { fp: 1, sit: 'EXECUTADO', pct: 30, volta: '11:00' })]) } });
+  const { rotas: R, cidades: [c] } = t.TelaRotas.dados();
+  igual([R.map(r => r.rota), c.nRotas, R[0].turno], [['12', '13'], 2, '']);
+  assert.equal(t.Telas.avisoCidade(c), '');
+});
+
+test('o total embaixo da lista não muda por causa de repasse', () => {
+  const { temTotal } = tela({ lista: [] }).TelaRotas.puras, p = { }, r = { repasse: true };
+  assert.equal(temTotal({ a: [p, p], b: [p] }, { a: 2, b: 1 }, true), true);
+  assert.equal(temTotal({ a: [p, p], b: [p], c: [r] }, { a: 2, b: 1, c: 2 }, true), true, 'cidade que só entrou pelo repasse não corta a soma');
+  assert.equal(temTotal({ a: [p, p], c: [r] }, { a: 2 }, true), false, 'uma cidade só com rota programada: não repete a linha dela');
+  assert.equal(temTotal({ a: [p, p], c: [r] }, { a: 2 }, false), true, 'na lista corrida o total aparece');
+  assert.equal(temTotal({ a: [p], b: [p] }, { a: 2, b: 1 }, true), false, 'cidade cortada pelo filtro');
+  assert.equal(temTotal({ c: [r] }, {}, false), false);
+});
+
+test('repasse fica no fim, fora da média, da contagem e do total', () => {
+  const t = tela({ lista: ['jatai'], dados: { jatai: dia([rota('10', { pct: 80 }), rota('11', { pct: 60 }), rota('12', { fp: 1, pct: 20 })]) } });
+  const { separa, linhas } = t.TelaRotas.puras, R = t.TelaRotas.dados().rotas, S = separa(R);
+  igual([S.prog.map(r => r.rota), S.rep.map(r => r.rota)], [['10', '11'], ['12']]);
+  const ordem = o => [...linhas(R, o, true).matchAll(/data-r="(\d+)"/g)].map(m => m[1]);
+  igual([ordem('pct:asc'), ordem('acao'), ordem('rota:asc')], [['11', '10', '12'], ['11', '10', '12'], ['10', '11', '12']]);
+  const h = t.Telas.contagem(t.Telas.conta(R));
+  assert.match(h, /<b>2<\/b> rotas/);
+  assert.match(h, /<b>2<\/b> em execução/);
+  assert.match(h, /<b>1<\/b> repasse</);
+  assert.equal(t.Telas.resumo(R).media, 70);
+  assert.match(t.Telas.linhaResumo('grupo', 'Jataí', '', R, 0), /0 de 2 na meta/);
+  assert.doesNotMatch(t.Telas.contagem(t.Telas.conta(S.prog)), /repasse/, 'sem repasse a contagem fica como era');
+  assert.match(t.Telas.contagem({ ...t.Telas.conta(S.rep), de: 2 }), /<b>0<\/b> de 2 rotas.*<b>1<\/b> repasse</);
 });
 
 test('velocidade ausente em rota na rua não quebra nem vira zero', () => {
