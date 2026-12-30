@@ -139,7 +139,7 @@
           if (best <= 0) g = G.reduce((a, T) => { const d = J[0] < T.ini ? T.ini - J[0] : Math.max(0, J[0] - T.fim); return !a || d < a.d ? { d, T } : a; }, null).T;
         } else {
           const l = lab(s);
-          g = ['MATUTINO', 'MANHA', 'DIURNO'].includes(l) ? G[0] : ['VESPERTINO', 'TARDE', 'NOTURNO'].includes(l) ? G[G.length - 1] : X;
+          g = ['MATUTINO', 'MANHA', 'DIURNO'].includes(l) ? G[0] : ['VESPERTINO', 'TARDE', 'NOTURNO', 'INTEGRAL'].includes(l) ? G[G.length - 1] : X;   // integral: nessas cidades sai no fim da tarde ou à noite
         }
         g.S.push(s);
       });
