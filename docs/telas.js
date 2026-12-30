@@ -33,7 +33,7 @@
    rotasDoTurno(cidade,{t,tn},fatos,ordem)  as rotas do turno no formato que linhaRota usa, com os fatos de fatosTurno (só no index.html)
    linhaRota(r,op)        a linha; op={agrupada:true} tira o nome da cidade, {dia} leva ao dia fechado, {href} troca o endereço,
                           {termino:true} põe a hora do fim na coluna de previsão, {nomes} troca a palavra da situação, {obs:{tom,txt,curto}} troca o aviso (curto = o texto da coluna)
-   observacao(r)          {tom,html,txt}: passa do expediente, ritmo baixo, ainda na garagem
+   observacao(r)          {tom,html,txt}: passa do expediente, ritmo baixo, ainda na garagem, INLOG na meta sem o rastreio confirmar
    linhaMedia(nome,complemento,rotas,deQuantas)   linha de média do grupo (com a faixa que gruda no celular)
    linhaResumo(classe,...)  a mesma com a classe 'grupo' ou 'total' (pé); deQuantas = total sem filtro: aí não há média
    avisoCidade(c), linhaAviso(html)   o aviso de dado parado de uma cidade e a linha âmbar que o mostra
@@ -150,7 +150,7 @@ function rotasDoTurno(c,r,f,ordem){
     const s=x.o,ag=x.k==='ag',prev=f.vivo&&x.k==='ex'&&x.p<META,tarde=T.includes(x),semP=R.includes(x);
     return{cidade:c.s,cidadeNome:c.n,ordemCid:ordem||0,rota:x.s,turno:r.tn,turnoK:r.t,situacao:SITU[x.k],
       caminhoes:veicS(s),pct:ag?null:x.p,vel:ag?null:velRota(s),
-      previsao:prev&&x.etaTxt?x.etaTxt:null,eta:prev?x.eta:null,passaMin:tarde?x.eta-x.fim:0,semPrevisao:semP,
+      semConfirma:s.nc&&x.p<META&&Math.round(s.pct)>=META?Math.round(s.pct):null,previsao:prev&&x.etaTxt?x.etaTxt:null,eta:prev?x.eta:null,passaMin:tarde?x.eta-x.fim:0,semPrevisao:semP,
       fechou:x.termino?x.termino.h:null,acao:tarde||semP||G.includes(x)};
   });
 }
@@ -158,6 +158,7 @@ function observacao(r){
   if(r.passaMin>0)return{tom:'ruim',html:PULSO+'passa '+dur(r.passaMin)+'<span class="w-l"> do expediente</span>',txt:'passa '+dur(r.passaMin)+' do expediente'};
   if(r.semPrevisao)return{tom:'ruim',html:PULSO+'ritmo baixo<span class="w-s">, sem previsão</span>',txt:'ritmo baixo, sem previsão'};
   if(r.acao)return{tom:'atencao',html:PULSO+'ainda na garagem',txt:'ainda na garagem'};
+  if(r.semConfirma)return{tom:'atencao',html:'INLOG '+r.semConfirma+'%<span class="w-l">, GPS não confirma</span>',txt:'INLOG marca '+r.semConfirma+'%, o rastreio não confirma'};
   return{tom:'',html:'',txt:''};
 }
 function linhaRota(r,op){

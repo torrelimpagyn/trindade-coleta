@@ -40,7 +40,7 @@ const QR = (() => {
   const SEGS = new WeakMap();   // trechos de cada caminhão em cada rota, calculados uma vez por arquivo
   function sitPainel(s, D){
     D = D || {};
-    const pct = Math.round(Math.max(s.pgps != null ? s.pgps : 0, s.pct || 0));
+    const pct = Math.round(Math.max(s.pgps != null ? s.pgps : 0, s.nc ? 0 : s.pct || 0));
     if (!(s.sit !== 'AGUARDANDO' || s.pct > 0 || (s.gps || []).length > 0)) return 'ag';
     if (D.at === 'final') return pct >= 95 ? 'fi' : 'in';
     const idade = t => { const a = minsP(D.at), b = minsP(t); if (a == null || b == null) return null;
@@ -75,7 +75,7 @@ const QR = (() => {
   }
   function rotaHoje(r, cm, D){
     if (!r) return null;
-    const pct = Math.round(Math.max(r.pgps != null ? r.pgps : 0, r.pct || 0)), k = sitPainel(r, D);
+    const pct = Math.round(Math.max(r.pgps != null ? r.pgps : 0, r.nc ? 0 : r.pct || 0)), k = sitPainel(r, D);
     return { k, pct, eta: k === 'ex' ? mm(r.eta) : null, fim: mm(r.uset) != null ? mm(r.uset) : mm(r.ult), cm: cm ? mm(cm[0]) : null };
   }
   const estadoTxt = r => r.k === 'ag' ? 'Aguardando' : r.k === 'ex' ? 'Em execução, ' + r.pct + '%' : (r.k === 'fi' ? 'Finalizada' : 'Incompleta') + (r.fim != null ? ' às ' + hc(r.fim) : '') + ', ' + r.pct + '%';

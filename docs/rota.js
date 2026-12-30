@@ -39,10 +39,10 @@ function escreve(S,R,F){gi('shT').dataset.cid=CX.n;poe('shS',S);poe('shR',R);poe
 
 function resumo({s,f,r,i,velho,barra,frase}){
   const k=i.k,fim=r.termino?r.termino.h:'';
-  const obs=i.tarde?['ruim','passa '+dur(r.eta-r.fim)+' do expediente']:i.semp?['ruim','ritmo baixo, sem previsão']:i.presa?['atencao','ainda na garagem']:null;
+  const obs=i.tarde?['ruim','passa '+dur(r.eta-r.fim)+' do expediente']:i.semp?['ruim','ritmo baixo, sem previsão']:i.presa?['atencao','ainda na garagem']:null,nc=s.nc&&i.p<META&&Math.round(s.pct)>=META?`<span class="atencao">INLOG marca ${nf(s.pct)}%, o rastreio não confirma</span>`:'';
   const avisos=(!DIA&&HE.has(CX.s)?`<p class="aviso rt-falha" role="status">Não foi possível atualizar. Mostrando os dados das ${e(D.at)}. <button type="button" class="botao-texto" data-denovo>Tentar de novo</button></p>`:'')
     +(velho?`<p class="aviso rt-pc">Sem dados novos desde ${e(f.at)}, há ${dur(f.atr)}.${k==='ex'&&r.etaTxt?' A previsão é a desse horário.':''}</p>`:'');
-  return barra+`<p class="q-mp-fr${frase.r?' q-mp-fr--r':''}">${e(frase.t)}</p><div class="rt-topo"><p class="rt-sit">${sit(SITU[k],fim,naoSaiu(k)&&'Não saiu')}${obs?`<span class="${obs[0]}">${PULSO}${obs[1]}</span>`:''}</p>${k==='ag'&&!obs?nada(e(frase.t)):''}${coletado('Coletado',k==='ag'?null:i.p)}</div>`+avisos;
+  return barra+`<p class="q-mp-fr${frase.r?' q-mp-fr--r':''}">${e(frase.t)}</p><div class="rt-topo"><p class="rt-sit">${sit(SITU[k],fim,naoSaiu(k)&&'Não saiu')}${obs?`<span class="${obs[0]}">${PULSO}${obs[1]}</span>`:''}${nc}</p>${k==='ag'&&!obs?nada(e(frase.t)):''}${coletado('Coletado',k==='ag'?null:i.p)}</div>`+avisos;
 }
 function andamento({s,f,r,i}){   // os três números que decidem se falta mandar apoio
   const k=i.k,L=[],fe=fimExp(s),V=k==='ag'?'':vel(velRota(s));
@@ -96,7 +96,7 @@ function ruas({s,f,i,trechos:R}){
 }
 function calculo({s}){
   const L=[['Pelo rastreio do caminhão',s.pgps!=null?nf(s.pgps)+'%':(s.lin||[]).length?'nenhum caminhão no setor ainda':'rota sem percurso cadastrado'],['Pela INLOG',s.sit==='GPS'?'não registrou':nf(s.pct||0)+'%']];
-  return abre('rtCalc','Como este número é calculado',ficha(L)+`<p class="rt-nada">Vale o maior dos dois.</p>`+(s.agd?`<p class="rt-nada">A INLOG lançou esta coleta na agenda de ${agd(s)}${s.pdia?` e mostra ${nf(s.pdia)}%, de outro registro, neste dia`:''}. Para conferir lá, consulte ${agd(s)}.</p>`:''));
+  return abre('rtCalc','Como este número é calculado',ficha(L)+`<p class="rt-nada">${s.nc&&s.agd?`O número da INLOG inclui a coleta da agenda de ${agd(s)}: vale o do rastreio.`:s.nc?'O rastreio não confirma o número da INLOG: vale o do rastreio.':D.cf?'Vale o maior dos dois, desde que o rastreio confirme o da INLOG (até 5 pontos de diferença).':'Vale o maior dos dois.'}</p>`+(s.agd?`<p class="rt-nada">A INLOG lançou esta coleta na agenda de ${agd(s)}${s.pdia?` e mostra ${nf(s.pdia)}%, de outro registro, neste dia`:''}. Para conferir lá, consulte ${agd(s)}.</p>`:''));
 }
 function vizinhas({s,f}){
   const L=f.rotas,n=L.findIndex(x=>x.o===s),a=x=>link.rota(CX.s,x.s,DIA);

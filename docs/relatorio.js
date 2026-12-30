@@ -77,7 +77,7 @@
   // Percentual: o maior entre o rastreio (GPS) e a INLOG, nas duas versões; o status vem do painel (stK: Em execução, Aguardando)
   let PREF = false;   // versão para a prefeitura: só a tabela dos setores (com o peso de cada viagem) e o mapa de cada turno
   const pg0 = s => Math.round(s.pgps != null ? s.pgps : (s.pct || 0));   // inteiro, como aparece (94,6% conta como 95%: não é incompleta)
-  const pg = s => Math.max(pg0(s), s.pct || 0);
+  const pg = s => Math.max(pg0(s), s.nc ? 0 : s.pct || 0);   // nc: o rastreio não confirma o percentual da INLOG
   const NOME = { ex: 'Em execução', fi: 'Finalizada', in: 'Incompleta', ag: 'Aguardando' };
   const stk0 = s => typeof stK === 'function' ? stK(s) : (s.sit === 'AGUARDANDO' && !s.pct && !(s.gps || []).length ? 'ag' : pg0(s) >= 95 ? 'fi' : 'in');
   const stk = s => { const k = stk0(s); return k === 'fi' || k === 'in' ? (pg(s) >= 95 ? 'fi' : 'in') : k; };   // finalizada/incompleta pelo maior percentual
