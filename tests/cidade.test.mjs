@@ -62,6 +62,28 @@ test('turnos do dia: o que está rodando, o que não começou e os não programa
   assert.equal(x.turnos[1].horario, '', 'sem saída e sem expediente cadastrado não há horário');
 });
 
+test('Valparaíso e Cidade Ocidental: o setor integral da INLOG roda à noite; sem sair ainda, já aparece no turno dele', () => {
+  const dias7 = ['2001', '2002'].map(s => pronta(s, s)), i = { turno: 'INTEGRAL' }, m = { hora: D0 + 'T18:33:00-03:00' }, at = { at: '18:30' };
+  for (const c of ['valparaiso', 'cidade-ocidental']) {
+    let x = tela(c, dia([...dias7, parada('1004', null, i), parada('1007', null, i)], at), m);
+    igual([x.turno.k, x.turnos.map(t => [t.k, t.rotas.length])], ['T', [['M', 2], ['T', 2]]], c + ': ninguém saiu');
+    assert.ok(x.turno.rotas.every(r => r.situacao === 'aguardando' && !r.acao), 'aguardando, sem alarme');
+    x = tela(c, dia([...dias7, rua('1004', '7', { ...i, saida: '19:15', gps: [gps('7', '19:25', '19:59')], uset: '19:59' }), parada('1007', null, i)], { at: '20:00' }), { hora: D0 + 'T20:03:00-03:00' });
+    igual([x.turno.k, x.turnos.map(t => [t.k, t.rotas.length])], ['T', [['M', 2], ['T', 2]]], c + ': uma saiu');
+  }
+  // de manhã, com o diurno na rua, a tela continua abrindo no diurno
+  const x = tela('valparaiso', dia([rua('2001', '4'), parada('1004', null, i)]));
+  igual([x.turno.k, x.turnos.map(t => t.k)], ['M', ['M', 'T']]);
+});
+
+test('relatório: o setor integral que não saiu fica no mesmo turno da tela', () => {
+  const R = ler('docs/relatorio.js'), a = R.indexOf('  const CO_VAL ='), b = R.indexOf('  const expTxt =', a);
+  const min = t => { const m = /(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  const grupos = new Function('min', 'ordem', 'tlab', R.slice(a, b) + 'return grupos')(min, (p, q) => p.s < q.s ? -1 : 1, t => t);
+  for (const s of ['valparaiso', 'cidade-ocidental'])
+    assert.deepEqual(grupos(dia([pronta('2001', '4'), parada('1004', null, { turno: 'INTEGRAL' })]), { s }).map(g => [g.k, g.S.map(o => o.s)]), [['M', ['2001']], ['T', ['1004']]]);
+});
+
 test('virada: o turno da tarde fecha e o da noite roda; o turno pedido no endereço continua na tela', () => {
   const S = [pronta('3001', '4'), pronta('3002', '5', { pct: 70 }), rua('1001', '6', { turno: 'NOTURNO', saida: '19:00', gps: [gps('6', '19:20', '22:29')], uset: '22:29' })];
   const m = { hora: D0 + 'T22:33:00-03:00' }, d = dia(S, { at: '22:30' });
