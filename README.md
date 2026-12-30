@@ -1,7 +1,7 @@
 # Coleta Trindade · acompanhamento do dia
 
 Página para celular (iPhone e Android) com o andamento da coleta domiciliar de Trindade:
-percentual executado de cada setor (INLOG), entrada no setor, veículo, distância, velocidade de coleta (só dentro do setor),
+percentual executado de cada setor (INLOG, conferido com o rastreio do caminhão), entrada no setor, veículo, distância, velocidade de coleta (só dentro do setor),
 tempo de parada e mapa com o que já foi feito e o que falta.
 
 ## Como funciona
