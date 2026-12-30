@@ -1701,9 +1701,29 @@ def inicio_controle(c):
         return None
 
 
+DUPLA_DESDE = "2026-12-30"   # os dias anteriores ficam como foram fechados (relatórios já entregues)
+DUPLA_FOLGA = 5              # pontos: erro aceito do rastreio (falha de sinal, rua larga) ao confirmar o número da INLOG
+
+
+def conferir_inlog(o, dia):
+    """Checagem dupla: o percentual da INLOG só vale se o rastreio do caminhão confirma. Sem confirmação, o setor leva a
+    marca nc e vale o rastreio (o painel, a consulta e o relatório leem a mesma marca). Sem rastreio para comparar (rota
+    sem percurso cadastrado, caminhão sem GPS), vale a INLOG.
+    Coleta de hoje lançada na agenda de ontem (agd): o percentual da INLOG traz a coleta de ontem junto, então vale só o
+    rastreio, sem folga. Trindade 2000, 30/12/2026: o controle de 29/12 ficou aberto, a INLOG seguia nos 100% de ontem e
+    a rota de hoje, na metade, ia aparecer como finalizada."""
+    o.pop("nc", None)
+    if dia < DUPLA_DESDE or o.get("pgps") is None:
+        return
+    pct = o.get("pct") or 0
+    if o["pgps"] < (pct if o.get("agd") else min(pct, 95) - DUPLA_FOLGA):
+        o["nc"] = 1
+
+
 def pct_gps(o):
-    """Percentual que vale no painel e no relatório: o maior entre o rastreio (rota programada × GPS) e a INLOG."""
-    return max(o["pgps"] if o.get("pgps") is not None else 0, o.get("pct") or 0)
+    """Percentual que vale no painel e no relatório: o maior entre o rastreio (rota programada × GPS) e a INLOG, ou só o
+    rastreio quando ele não confirma o da INLOG (nc)."""
+    return max(o["pgps"] if o.get("pgps") is not None else 0, 0 if o.get("nc") else o.get("pct") or 0)
 
 
 def encerrou(o, fim=False):
@@ -2138,6 +2158,9 @@ def montar(s, dia, cad, at):
             print("  apoio pelo GPS", o["s"], "falhou:", e)
     for o in setores:
         o.pop("_trv", None); o.pop("_tr", None); o.pop("_gv", None)
+        conferir_inlog(o, dia)   # por último: o rastreio já está completo, com os caminhões de apoio
+        if o.get("nc"):
+            print("   ", o["s"], "INLOG", o["pct"], "% sem confirmação do rastreio (", o["pgps"], "%) → vale o rastreio")
     limpar_respostas()
     A = aterro(por_veic, tuple(cad["aterro"])) if cad.get("aterro") else None
     if A:
@@ -2159,6 +2182,7 @@ def montar(s, dia, cad, at):
                 print("  apontamentos falharam:", type(e).__name__)
     return {"dia": dia, "at": at, "cidade": CID["nome"], "garagem": cad.get("garagem"), "S": setores, "jornada": CID.get("jornada", 440),
             "vc": 1,   # "vel" é a velocidade de coleta (dentro do setor); nos dias gravados sem esta marca, é a média do controle inteiro
+            **({"cf": 1} if dia >= DUPLA_DESDE else {}),   # o percentual da INLOG deste dia passou pela checagem dupla
             "aterro": A, "ph": assinatura(pesos), "ap": AP_V if at == "final" and apt is not None else 0}, gps_dia
 
 
