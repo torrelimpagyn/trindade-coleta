@@ -170,10 +170,10 @@ DIA = "2026-12-28"
 CADASTRO = {"garagem": [-16.38247, -48.96459], "aterro": None, "setores": None}
 
 
-def monta(monkeypatch, H, aneis, situacao="ATIVO", controles=None):
+def monta(monkeypatch, H, aneis, situacao="ATIVO", controles=None, pct=30):
     """montar() com um setor só. H: pontos do controle da INLOG; aneis: polígono do setor; controles: [(caminhão, paradas)], um por controle."""
     linha = {"MacroSetor": "ANAPOLIS - DOMICILIAR", "Setor": "1004 - SEG/QUI - DIURNO", "Turno": "DIURNO", "Situacao": situacao, "Controle": 77, "CodigoSetor": 1,
-             "Veiculo": "AN-06", "PorcentagemRound": 30, "DisplayDataInicioAtividade": "28/12 07:50", "DisplayUltimoPeriodico": "28/12 08:10"}
+             "Veiculo": "AN-06", "PorcentagemRound": pct, "DisplayDataInicioAtividade": "28/12 07:50", "DisplayUltimoPeriodico": "28/12 08:10"}
     ctrl = {"DataHoraInicio": "2026-12-28T07:50:00", "Veiculo": {"Identificador": "AN-06"}, "CodigoVeiculo": 9, "SetoresColeta": [{"DataHoraInicio": "2026-12-28T07:50:00"}],
             "RastreamentoHistorico": H}
     ctrls = [dict(ctrl, Veiculo={"Identificador": v}, PontosParada=P) for v, P in controles or [("AN-06", [])]]
