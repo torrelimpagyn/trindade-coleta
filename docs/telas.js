@@ -22,7 +22,7 @@
    PULSO, TRI, SETA       o ponto que pulsa, o triângulo de atenção, a seta de ordenar
    SIT, SIT_PLURAL        nome de cada situação; sit(situacao,hora,nome) = a etiqueta em texto (nome troca a palavra)
    contagem(n)            miolo de <p class="contagem">; n={total,de,execucao,finalizada,incompleta,aguardando,acao}; "de" só com filtro
-   conta(rotas)           monta esse n a partir de uma lista de rotas
+   conta(rotas)           monta esse n a partir de uma lista de rotas; as de repasse ({repasse:true}) ficam fora do total e das situações, só em n.repasse
    vazio(titulo,texto,botao)        bloco de estado vazio; texto pode ser uma lista de parágrafos; linhaVazio(..., colunas) = o mesmo dentro de tabela
    aviso(texto,botao)     faixa de "sem dados novos" ou de falha
                           botao={texto,acao:'limpar'} vira <button data-limpar>; botao={texto,href} vira link
@@ -33,12 +33,12 @@
    rotasDoTurno(cidade,{t,tn},fatos,ordem)  as rotas do turno no formato que linhaRota usa, com os fatos de fatosTurno (só no index.html)
    linhaRota(r,op)        a linha; op={agrupada:true} tira o nome da cidade, {dia} leva ao dia fechado, {href} troca o endereço,
                           {termino:true} põe a hora do fim na coluna de previsão, {nomes} troca a palavra da situação, {obs:{tom,txt,curto}} troca o aviso (curto = o texto da coluna)
-   observacao(r)          {tom,html,txt}: passa do expediente, ritmo baixo, ainda na garagem, INLOG na meta sem o rastreio confirmar
+   observacao(r)          {tom,html,txt}: repasse, passa do expediente, ritmo baixo, ainda na garagem, INLOG na meta sem o rastreio confirmar
    linhaMedia(nome,complemento,rotas,deQuantas)   linha de média do grupo (com a faixa que gruda no celular)
    linhaResumo(classe,...)  a mesma com a classe 'grupo' ou 'total' (pé); deQuantas = total sem filtro: aí não há média
    avisoCidade(c), linhaAviso(html)   o aviso de dado parado de uma cidade e a linha âmbar que o mostra
    ordena(rotas,ordem)    ordem='acao', 'pct:asc', 'vel:desc', 'prev:asc', 'rota:asc'...; porAcao = o comparador de "ação primeiro"
-   resumo(rotas)          {n,media,vel,meta}: média do coletado, da velocidade e quantas na meta
+   resumo(rotas)          {n,media,vel,meta}: média do coletado, da velocidade e quantas na meta, sem as de repasse
 
    TELA (não mexem no que não mudou)
    poe(el,html)           troca o conteúdo só se mudou; devolve se trocou. O foco e as seções <details id> abertas ficam como estavam
@@ -49,7 +49,7 @@
    avisar(texto)          recado passageiro no pé da tela (dentro da janela aberta, se houver uma) */
 window.Telas=(()=>{
 'use strict';
-const SIT={execucao:'Em execução',finalizada:'Finalizada',incompleta:'Incompleta',aguardando:'Aguardando'};
+const SIT={execucao:'Em execução',finalizada:'Finalizada',incompleta:'Incompleta',aguardando:'Aguardando',encerrada:'Encerrada'};   // encerrada: só o repasse
 const SIT_PLURAL={acao:'Precisam de ação',execucao:'Em execução',finalizada:'Finalizadas',incompleta:'Incompletas',aguardando:'Aguardando'};
 const SITU={ex:'execucao',fi:'finalizada',in:'incompleta',ag:'aguardando'};
 
@@ -73,7 +73,7 @@ const link={rotas:()=>'index.html?v=rotas',cidades:()=>'index.html?c=todas',cida
 /* ---------- ordem e médias ---------- */
 const numero=(a,b)=>String(a.rota).localeCompare(String(b.rota),'pt-BR',{numeric:true});
 const desempate=(a,b)=>(a.ordemCid-b.ordemCid)||numero(a,b);
-const peso=r=>r.acao?(r.passaMin>0?0:r.semPrevisao?1:2):{execucao:3,incompleta:4,finalizada:5,aguardando:6}[r.situacao];
+const peso=r=>r.acao?(r.passaMin>0?0:r.semPrevisao?1:2):{execucao:3,incompleta:4,finalizada:5,encerrada:5,aguardando:6}[r.situacao];
 function porAcao(a,b){
   const pa=peso(a),d=pa-peso(b);if(d)return d;
   if(pa===0&&b.passaMin!==a.passaMin)return b.passaMin-a.passaMin;
@@ -87,13 +87,16 @@ function ordena(lista,ordem){
   const val=r=>k==='pct'?r.pct:k==='vel'?r.vel:r.semPrevisao?(dir<0?1e6:null):r.eta;   // previsão em minutos do turno: 01:30 do dia seguinte vem depois de 23:00; sem previsão é o pior caso
   return lista.slice().sort((a,b)=>{const x=val(a),y=val(b);return x==null&&y==null?desempate(a,b):x==null?1:y==null?-1:dir*(x-y)||desempate(a,b)});
 }
+const programadas=lista=>lista.filter(r=>!r.repasse);   // repasse: rota fora da programação do dia, que termina o que faltou. Não entra em média nem em contagem
 function resumo(lista){
+  lista=programadas(lista);
   const P=lista.filter(r=>r.pct!=null),V=lista.filter(r=>r.vel!=null),soma=(L,k)=>L.reduce((t,r)=>t+r[k],0);
   return{n:lista.length,media:P.length?Math.round(soma(P,'pct')/P.length):null,vel:V.length?Math.round(soma(V,'vel')/V.length*10)/10:null,meta:P.filter(r=>r.pct>=95).length};
 }
-function conta(lista){
-  const n={total:lista.length,execucao:0,finalizada:0,incompleta:0,aguardando:0,acao:0};
+function conta(todas){
+  const lista=programadas(todas),n={total:lista.length,execucao:0,finalizada:0,incompleta:0,aguardando:0,acao:0};
   lista.forEach(r=>{n[r.situacao]++;if(r.acao)n.acao++});
+  if(todas.length>lista.length)n.repasse=todas.length-lista.length;
   return n;
 }
 const distancia=m=>m<995?Math.round(m)+' m':(m/1000).toFixed(1).replace('.',',')+' km';
@@ -120,7 +123,8 @@ function contagem(n){
   const item=(k,um,muitos)=>n[k]==null?'':`<span data-r="${k}"${n[k]?'':' class="zero"'}><b>${n[k]}</b> ${plural(n[k],um,muitos)}</span>`;
   return`<span class="total"><b>${n.total}</b> ${n.de!=null?'de '+nRotas(n.de):plural(n.total,'rota','rotas')}</span>`
     +(n.total?item('execucao','em execução','em execução')+item('finalizada','finalizada','finalizadas')+item('incompleta','incompleta','incompletas')+item('aguardando','aguardando','aguardando')
-    +(n.acao==null?'':`<span class="com-acao${n.acao?'':' zero'}">${TRI}<span><b>${n.acao}</b> ${plural(n.acao,'precisa de ação','precisam de ação')}</span></span>`):'');
+    +(n.acao==null?'':`<span class="com-acao${n.acao?'':' zero'}">${TRI}<span><b>${n.acao}</b> ${plural(n.acao,'precisa de ação','precisam de ação')}</span></span>`):'')
+    +(n.repasse?`<span><b>${n.repasse}</b> ${plural(n.repasse,'repasse','repasses')}</span>`:'');
 }
 const botaoTxt=b=>!b?'':b.href!=null?`<a class="botao-texto" href="${esc(b.href)}">${esc(b.texto)}</a>`:`<button type="button" class="botao-texto"${b.acao?' data-'+esc(b.acao):''}>${esc(b.texto)}</button>`;
 const mioloVazio=(titulo,texto,botao)=>(titulo?`<h2>${esc(titulo)}</h2>`:'')+[].concat(texto||[]).map(t=>`<p>${esc(t)}</p>`).join('')+botaoTxt(botao);
@@ -155,6 +159,7 @@ function rotasDoTurno(c,r,f,ordem){
   });
 }
 function observacao(r){
+  if(r.repasse)return{tom:'',html:'repasse<span class="w-l">, fora da média</span>',txt:'repasse, fora da média'};
   if(r.passaMin>0)return{tom:'ruim',html:PULSO+'passa '+dur(r.passaMin)+'<span class="w-l"> do expediente</span>',txt:'passa '+dur(r.passaMin)+' do expediente'};
   if(r.semPrevisao)return{tom:'ruim',html:PULSO+'ritmo baixo<span class="w-s">, sem previsão</span>',txt:'ritmo baixo, sem previsão'};
   if(r.acao)return{tom:'atencao',html:PULSO+'ainda na garagem',txt:'ainda na garagem'};
@@ -178,7 +183,7 @@ function linhaRota(r,op){
 /* Só no celular: faixa de uma linha com o nome da cidade, que fica presa abaixo do cabeçalho enquanto as rotas dela passam. */
 const faixaCidade=(nome,turno,nota)=>`<tr class="cidade-fixa" aria-hidden="true"><td colspan="7"><span class="nome">${esc(nome)}</span><span class="turno">${esc(turno)}</span><span class="obs-m">${nota}</span></td></tr>`;
 function linhaResumo(classe,nome,turno,lista,deQuantas){   // deQuantas: o filtro cortou a cidade; média de um pedaço engana, fica só a contagem
-  const s=resumo(lista),nota=deQuantas?lista.length+' de '+nRotas(deQuantas):!s.n?'':s.media==null?'0 de '+s.n+plural(s.n,' saiu',' saíram'):s.meta+' de '+s.n+' na meta',seco=deQuantas||!s.n;
+  const s=resumo(lista),nota=deQuantas?s.n+' de '+nRotas(deQuantas):!s.n?'':s.media==null?'0 de '+s.n+plural(s.n,' saiu',' saíram'):s.meta+' de '+s.n+' na meta',seco=deQuantas||!s.n;
   return(classe==='grupo'?faixaCidade(nome,turno,nota):'')+`<tr class="${classe}${seco?' parcial':''}"><th scope="${classe==='grupo'?'rowgroup':'row'}" colspan="2" class="c-rota"><span class="linha"><span class="nome">${esc(nome)}</span><span class="turno">${esc(turno)}</span>${seco||turno==='Dia encerrado'?'':'<span class="media">média</span>'}<span class="obs-m">${nota}</span></span></th>`
     +(seco?'<td class="c-col"></td><td class="c-vel"></td>':celBarra(s.media)+`<td class="c-vel">${vel(s.vel)}</td>`)
     +`<td class="c-prev"></td><td class="c-obs">${nota}</td><td class="c-cam"></td></tr>`;

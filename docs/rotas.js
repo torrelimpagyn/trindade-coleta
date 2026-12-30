@@ -15,7 +15,7 @@ function dados(){
     const D0=D,C0=CX,V0=DIA;   // as regras leem a cidade aberta: troca, calcula e devolve, como em resumoCid
     try{
       const r=resumoCid(c,d);D=d;CX=c;DIA=null;
-      const f=fatosTurno(r.t),velho=f.vivo&&f.atr>PARADO,doTurno=Telas.rotasDoTurno(c,r,f,i);
+      const f=fatosTurno(r.t),velho=f.vivo&&f.atr>PARADO,doTurno=Telas.rotasDoTurno(c,r,f,i).concat(repasses(c,r,f.ini,i));
       cidades.push({id:c.s,nome:c.n,turno:r.tn,nRotas:doTurno.length,at:/^\d\d:\d\d$/.test(d.at)?d.at:null,atr:f.atr,
         semDadosHaMin:velho?f.atr:0,encerrado:!f.vivo,falhou:HE.has(c.s)});
       rotas.push(...doTurno);
@@ -24,6 +24,19 @@ function dados(){
   });
   return{cidades,rotas};
 }
+
+/* Repasse: rota que a INLOG abriu sem estar na programação do dia (o grupo "Não programados" da tela da cidade). Entra a que está na rua e a que
+   encerrou depois que o turno de agora começou (a, no relógio); em cidade sem rota programada, todas as que saíram. A meta de 95% não vale para ela, que só termina o que faltou: vai sem previsão, sem alerta e, no fim, só como encerrada. */
+function repasses(c,r,a,i){
+  const f=fatosTurno('FP');f.rotas=f.rotas.filter(x=>x.k==='ex'||x.k!=='ag'&&(!r.t||a!=null&&!!x.j&&x.j[1]>a));
+  return Telas.rotasDoTurno(c,{t:'FP',tn:r.t?r.tn:''},f,i).map(x=>({...x,repasse:true,situacao:x.situacao==='execucao'?'execucao':'encerrada',acao:false,passaMin:0,semPrevisao:false,previsao:null,eta:null,semConfirma:null}));
+}
+const separa=L=>({prog:L.filter(r=>!r.repasse),rep:L.filter(r=>r.repasse)});
+/* As linhas na ordem pedida, com os repasses sempre no fim. */
+const linhas=(L,ordem,agrupada)=>{const s=separa(L);return ordena(s.prog,ordem).concat(ordena(s.rep,ordem)).map(r=>linha(r,agrupada)).join('')};
+
+/* A linha de total soma só cidades inteiras e não repete a linha de uma cidade só. Cidade que está na lista só pelo repasse não conta. */
+const temTotal=(na,total,agrupar)=>{const n=Object.keys(na).map(id=>[separa(na[id]).prog.length,total[id]]).filter(x=>x[0]);return n.length>(agrupar?1:0)&&n.every(x=>x[0]===x[1])};
 
 /* ---------- filtro ---------- */
 function filtra(rotas,f){
@@ -84,13 +97,13 @@ function desenha(){
 function atualiza(){
   DD=dados();
   const op=(primeira,itens)=>`<option value="">${primeira}</option>`+itens.map(([v,t])=>`<option value="${e(v)}">${e(t)}</option>`).join('');
-  const T=[...new Set(DD.rotas.map(r=>r.turno))];
+  const T=[...new Set(separa(DD.rotas).prog.map(r=>r.turno))];
   if(est.turno&&!T.includes(est.turno)){if(DD.cidades.some(c=>c.carregando))T.push(est.turno);else est.turno=''}   // o turno escolhido acabou em todas as cidades
   poe($('boCidade'),op('Todas as cidades',DD.cidades.map(c=>[c.id,c.nome])));poe($('boTurno'),op('Todos os turnos',T.map(t=>[t,t])));
   reflete();pinta();Telas.medeCab($('boTab'),raiz);   // a faixa da cidade gruda logo abaixo do cabeçalho
 }
 function pinta(){
-  const C=DD.cidades,total={};DD.rotas.forEach(r=>{total[r.cidade]=(total[r.cidade]||0)+1});
+  const C=DD.cidades,total={};separa(DD.rotas).prog.forEach(r=>{total[r.cidade]=(total[r.cidade]||0)+1});
   const lista=filtra(DD.rotas,est),na={};lista.forEach(r=>{(na[r.cidade]=na[r.cidade]||[]).push(r)});
   const car=C.filter(c=>c.carregando),so=!est.busca.trim()&&!est.sit&&!est.turno,fora=!!C.length&&C.every(c=>c.indisponivel),semRota=c=>so&&!fora&&!c.carregando&&!c.nRotas&&(!est.cidade||est.cidade===c.id);
   const tab=$('boTab'),L=[];
@@ -99,12 +112,11 @@ function pinta(){
   if(est.agrupar){
     let ord=C.filter(c=>na[c.id]||semRota(c));
     if(est.ordem==='acao'){const g=c=>!na[c.id]?2:na[c.id].some(r=>r.acao)?0:1;ord=ord.map((c,i)=>[c,i]).sort((a,b)=>g(a[0])-g(b[0])||a[1]-b[1]).map(x=>x[0])}
-    ord.forEach(c=>{const R=na[c.id]||[];
-      L.push([c.id,linhaResumo('grupo',c.nome,c.encerrado?'Dia encerrado':c.turno==='—'?'':c.turno,R,R.length<(total[c.id]||0)?total[c.id]:0)+linhaAviso(avisoCidade(c))+ordena(R,est.ordem).map(r=>linha(r,true)).join('')])});
-  }else if(lista.length)L.push(['*',ordena(lista,est.ordem).map(r=>linha(r,false)).join('')]);
+    ord.forEach(c=>{const R=na[c.id]||[],n=separa(R).prog.length;
+      L.push([c.id,linhaResumo('grupo',c.nome,c.encerrado?'Dia encerrado':c.turno==='—'?'':c.turno,R,n<(total[c.id]||0)?total[c.id]:0)+linhaAviso(avisoCidade(c))+linhas(R,est.ordem,true)])});
+  }else if(lista.length)L.push(['*',linhas(lista,est.ordem,false)]);
   if(!L.length)L.push(['vazio',`<tr class="vazio"><td colspan="7">${semNada(car)}</td></tr>`]);
-  const ids=Object.keys(na),cortada=ids.some(id=>na[id].length<total[id]);
-  if(lista.length&&!cortada&&!(est.agrupar&&ids.length===1))pe=linhaResumo('total',temFiltro()?'Total do filtro':'Total geral','',lista,0);   // o pé só soma cidades inteiras e não repete a linha de uma cidade só
+  if(temTotal(na,total,est.agrupar))pe=linhaResumo('total',temFiltro()?'Total do filtro':'Total geral','',lista,0);
   Telas.corpos(tab,L);poe($('boPe'),pe);tab.classList.toggle('sem-pe',!!lista.length&&!pe);
   contagem(lista);cabecalho(car);
 }
@@ -119,7 +131,7 @@ function semNada(car){
   return`<h2>Nenhuma rota com esses filtros</h2><p>Você pediu: ${P.join(', ')}.</p><p>A lista traz só as rotas do turno de agora de cada cidade.${naCidade?' As de outros turnos ficam na tela da cidade.':''}</p><button type="button" class="botao-texto" data-limpar>Limpar filtros</button>`;
 }
 function contagem(lista){
-  const n=Telas.conta(lista);if(temFiltro())n.de=DD.rotas.length;
+  const n=Telas.conta(lista);if(temFiltro())n.de=separa(DD.rotas).prog.length;
   poe($('boCont'),Telas.contagem(n));
   $('boLimpar').hidden=!temFiltro()||!lista.length;
   const nf=(est.cidade?1:0)+(est.sit?1:0)+(est.turno?1:0);
@@ -137,5 +149,5 @@ function cabecalho(car){
   if(I.length&&I.length<n)A.push(I.map(bt).join(', ')+' sem dados de hoje');
   poe($('boAvisos'),A.join(' · '));
 }
-return{desenha,dados,puras:{corBarra,ordena,filtra,resumo,linhaRota}};
+return{desenha,dados,puras:{corBarra,ordena,filtra,resumo,linhaRota,separa,linhas,temTotal}};
 })();
