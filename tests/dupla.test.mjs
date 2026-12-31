@@ -134,3 +134,10 @@ test('consulta de endereço: caminhão fora da programação que ainda não pass
   assert.equal(f({ fp: 1 }, r, null), null);
   assert.equal(f({ fp: 1 }, r, { min: 500 }), r); assert.equal(f({}, r, null), r); assert.equal(f(null, null, null), null);
 });
+
+test('manhã que começou de madrugada: número da INLOG e a hora verdadeira de entrada', () => {
+  const v = pagina().ve(dia([saiu({ turno: 'MATUTINO', sit: 'EXECUTADO', pct: 98.86, pgps: 98.4, vp: 98.86, nc: undefined, agd: '2026-12-29', ag1: 1, cedo: '01:35', saida: undefined, entrada: '04:00', gps: [['TD-07', '04:00', '08:14', '', '']] })]), '2000');
+  assert.deepEqual([v.k, v.pct, v.obs.txt], ['fi', 99, '']);
+  assert.match(texto(v.F), /Entrada no setor GPS 01:35/);
+  assert.match(texto(v.F), /O rastreio confirma o número da INLOG: vale o da INLOG\. A INLOG lançou esta coleta na agenda de 29\/12/);
+});

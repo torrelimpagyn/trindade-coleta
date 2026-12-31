@@ -157,7 +157,7 @@ def inexistente(v="AN-06", cv=9):
 PLANO = [rota([trecho(1, (LA, LO), (LA + .015, LO))], {1: "DS"})]
 
 
-def dia_montado(monkeypatch, grade, historico=(), controles=(), catalogo=None, aneis=None, passagens=(), at="final", gpsx=None, plano=None, desde=DIA, quem="AN-06"):
+def dia_montado(monkeypatch, grade, historico=(), controles=(), catalogo=None, aneis=None, passagens=(), at="final", gpsx=None, plano=None, desde=DIA, quem="AN-06", ontem=()):
     """historico: rastreador completo do caminhão, ou {código: pontos} (None: a INLOG não respondeu); passagens: quem a INLOG viu em volta da rota."""
     def rastreador(url):
         h = historico.get(url.split("codigoVeiculo=")[1].split("&")[0]) if isinstance(historico, dict) else historico
@@ -172,7 +172,7 @@ def dia_montado(monkeypatch, grade, historico=(), controles=(), catalogo=None, a
 
     class S:
         def get(self, url, **k):
-            j = ({"Data": {"Data": [dict(x) for x in grade] if DIA in url else []}} if "CarregarGridPorData" in url else list(controles) if "CarregarRotaCompleta" in url
+            j = ({"Data": {"Data": [dict(x) for x in (grade if DIA in url else ontem if "2026-12-27" in url else [])]}} if "CarregarGridPorData" in url else list(controles.get(url[-10:], ()) if isinstance(controles, dict) else controles) if "CarregarRotaCompleta" in url
                  else rastreador(url) if "CarregarHistoricoVeiculoPorData" in url else planejada() if "CarregarRotasPlanejadas" in url
                  else [{"IdentificadorVeiculo": quem, "Historico": [dict(h) for h in passagens]}] if "BuscarPassagens" in url else {} if "Detalhes" in url else [])
             return type("R", (), {"status_code": 200, "text": "", "json": staticmethod(lambda: j)})
@@ -273,6 +273,7 @@ def test_catalogo_de_setores_vem_das_grades_das_duas_ultimas_semanas(monkeypatch
 FORA = {"1004": {"CodigoSetor": 1, "Setor": "1004 - TER/SEX - DIURNO"}}
 DOIS = {"1": [ANEL], "2": [LONGE]}
 G2 = linha("2001 - SEG/QUI - DIURNO", cod=2)
+NOITE = linha("9001 - DIARIO - NOTURNO", cod=99, Turno="NOTURNO")   # a cidade tem turno da noite
 
 
 def test_macro_aberta_depois_nao_repete_o_setor(monkeypatch):
@@ -301,18 +302,18 @@ def test_caminhao_atravessando_o_setor_nao_e_coleta(monkeypatch):
 
 
 def test_fim_do_turno_da_noite_anterior_nao_vira_coleta_de_hoje(monkeypatch):
-    noite = hist(100, desde=-300)                      # 03:00 às 04:40, sem passar pela garagem
-    assert "1004" not in dia_montado(monkeypatch, [G2, inexistente()], noite, catalogo=FORA, aneis=DOIS)
+    noite = hist(100, desde=-300)                      # 03:00 às 04:40, sem passar pela garagem, em cidade com turno da noite
+    assert "1004" not in dia_montado(monkeypatch, [G2, NOITE, inexistente()], noite, catalogo=FORA, aneis=DOIS)
     g = tv.CADASTRO["garagem"]
     patio = [dict(p, Latitude=round(g[0] * 1e6), Longitude=round(g[1] * 1e6)) for p in hist(10, desde=-60)]
-    o = dia_montado(monkeypatch, [G2, inexistente()], noite + patio + hist(20), catalogo=FORA, aneis=DOIS)["1004"]
+    o = dia_montado(monkeypatch, [G2, NOITE, inexistente()], noite + patio + hist(20), catalogo=FORA, aneis=DOIS)["1004"]
     assert o["entrada"] == "08:00"                     # depois de passar pela garagem, é coleta de hoje
 
 
 def test_caminhao_que_saiu_da_garagem_antes_das_4h_conta(monkeypatch):
     g = tv.CADASTRO["garagem"]
     patio = [dict(p, Latitude=round(g[0] * 1e6), Longitude=round(g[1] * 1e6)) for p in hist(20, desde=-300)]
-    assert "1004" in dia_montado(monkeypatch, [G2, inexistente()], patio + hist(60, desde=-265), catalogo=FORA, aneis=DOIS)
+    assert "1004" in dia_montado(monkeypatch, [G2, NOITE, inexistente()], patio + hist(60, desde=-265), catalogo=FORA, aneis=DOIS)
 
 
 @pytest.mark.parametrize("quem", ["operacao de servicos", "macro aberta em servicos"])
@@ -395,7 +396,7 @@ def test_atravessar_o_setor_mais_tarde_nao_apaga_a_coleta_da_manha(monkeypatch):
 
 def test_sem_resposta_do_rastreador_mantem_a_noite_e_a_coleta_antes_da_hora(monkeypatch):
     noite, x = hist(90, desde=-300), {}
-    g = [linha(), inexistente()]
+    g = [linha(), NOITE, inexistente()]
     assert dia_montado(monkeypatch, g, noite, passagens=noite, at="07:00", gpsx=x)["1004"]["sit"] == "AGUARDANDO"
     vencer(x)
     assert dia_montado(monkeypatch, g, {}, passagens=noite, at="07:10", gpsx=x)["1004"]["sit"] == "AGUARDANDO"
@@ -429,7 +430,7 @@ def test_macro_de_servicos_a_tarde_nao_apaga_a_coleta_da_manha(monkeypatch):
 def test_parado_desde_antes_das_4h_ja_terminou_a_noite(monkeypatch):
     rua = hist(11, desde=-300)
     parado = [dict(rua[-1], DataHora=(T0 + dt.timedelta(minutes=-289 + k)).isoformat(), Velocidade=0) for k in range(1, 65)]
-    assert "1004" in dia_montado(monkeypatch, [G2, inexistente()], rua + parado + hist(150, desde=-224), catalogo=FORA, aneis=DOIS)
+    assert "1004" in dia_montado(monkeypatch, [G2, NOITE, inexistente()], rua + parado + hist(150, desde=-224), catalogo=FORA, aneis=DOIS)
 
 
 def test_macro_de_servicos_no_lugar_da_linha_do_caminhao(monkeypatch):
@@ -442,3 +443,88 @@ def test_rota_sem_macro_ainda_coletando_nao_conta_como_incompleta(min_atras, fim
     """O calendário do Histórico contava como incompleta a rota sem macro com o caminhão ainda na rua."""
     h = (dt.datetime.now(coletor.TZ) - dt.timedelta(minutes=min_atras)).strftime("%H:%M")
     assert coletor.encerrou({"sit": "GPS", "pct": 0, "pgps": 60, "vp": 60, "fim_gps": h}, fim) == conta
+
+
+def test_cidade_sem_turno_da_noite_comeca_a_manha_de_madrugada(monkeypatch):
+    """Trindade, 31/12/2026: o turno da manhã sai antes das 02h e segue até as 08h. Era tomado pelo fim da noite, e as rotas sumiam."""
+    h = hist(300, desde=-420)   # 01:00 às 06:00, sem passar pela garagem
+    for at in ("09:00", "final"):
+        o = dia_montado(monkeypatch, [linha("1004 - DIARIA - MATUTINO", Turno="MATUTINO"), inexistente()], h, passagens=h, at=at)["1004"]
+        assert (o["sit"], o["veic"]) == ("GPS", ["AN-06"]) and o["vp"] > 90
+    assert "1004" in dia_montado(monkeypatch, [G2, inexistente()], h, catalogo=FORA, aneis=DOIS)
+
+
+# ---- a manhã que começa de madrugada (Trindade, 31/12/2026): a INLOG lança a macro na agenda do dia anterior
+def madrugada(inicio, pct=98.9, nome="1004 - SEG/QUI/SAB - MATUTINO"):
+    """(grade de ontem, controle) da macro aberta em inicio, com a rota inteira feita em seguida."""
+    t0 = dt.datetime.fromisoformat(inicio)
+    H = [dict(tv.ponto(0, LA + i * .00025, LO), DataHoraCompleta=(t0 + dt.timedelta(seconds=i * 10)).isoformat()) for i in range(61)]
+    c = dict(controle(H, (t0 + dt.timedelta(hours=1)).isoformat()), DataHoraInicio=inicio, SetoresColeta=[{"DataHoraInicio": inicio}])
+    return [linha(nome, Turno="MATUTINO", sit="EXECUTADO", Controle=7, Veiculo="AN-06", CodigoVeiculo=9, PorcentagemRound=pct, DisplayDataInicioAtividade=t0.strftime("%d/%m %H:%M"))], c
+
+
+@pytest.mark.parametrize("inicio, hora", [("2026-12-28T00:14:00", "00:14"), ("2026-12-27T23:17:00", "23:17"), ("2026-12-28T01:35:00", "01:35")])
+def test_manha_de_madrugada_usa_a_macro_e_o_numero_da_inlog(monkeypatch, inicio, hora):
+    ontem, c = madrugada(inicio)
+    o = dia_montado(monkeypatch, [linha("1004 - SEG/QUI/SAB - MATUTINO", Turno="MATUTINO")], controles=[c], ontem=ontem)["1004"]
+    assert (o["sit"], o["veic"], o["agd"], o["vp"], o["cedo"]) == ("EXECUTADO", ["AN-06"], "2026-12-27", 98.9, hora)
+    assert o["pgps"] > 90 and "nc" not in o
+    assert o["entrada"] == o["gps"][0][1] == "04:00"   # o dia do painel vai das 04h às 04h: hora de antes disso cairia no fim do turno
+
+
+def test_manha_de_madrugada_em_setor_de_todo_dia_vale_o_rastreio(monkeypatch):
+    """O número da INLOG pode somar a coleta de ontem do mesmo setor."""
+    ontem, c = madrugada("2026-12-28T01:06:00", pct=100, nome="1004 - DIARIA - MATUTINO")
+    c["RastreamentoHistorico"] = c["RastreamentoHistorico"][:40]
+    o = dia_montado(monkeypatch, [linha("1004 - DIARIA - MATUTINO", Turno="MATUTINO")], controles=[c], ontem=ontem)["1004"]
+    assert o["vp"] == o["pgps"] < 80
+
+
+@pytest.mark.parametrize("noite", ["NOTURNO", "INTEGRAL"])
+def test_cidade_com_turno_da_noite_nao_pega_a_macro_da_madrugada(monkeypatch, noite):
+    """Valparaíso chama de INTEGRAL o setor que roda à noite."""
+    ontem, c = madrugada("2026-12-28T00:14:00")
+    assert dia_montado(monkeypatch, [linha("1004 - SEG/QUI/SAB - MATUTINO", Turno="MATUTINO"), linha("9001 - DIARIO - " + noite, cod=99, Turno=noite)], controles=[c], ontem=ontem)["1004"]["sit"] == "AGUARDANDO"
+
+
+def test_manha_de_madrugada_sem_macro_conta_desde_a_meia_noite(monkeypatch):
+    p = [rota([trecho(1, (LA, LO), (LA + .015, LO)), trecho(2, (LA, LO + .005), (LA + .015, LO + .005))], {1: "DS", 2: "DS"})]
+    h = hist(40, desde=-450, lo=LO + .005) + hist(20, desde=-200)   # 00:30 numa rua, 04:40 na outra
+    m = linha("1004 - DIARIA - MATUTINO", Turno="MATUTINO")
+    o = dia_montado(monkeypatch, [m, inexistente()], h, passagens=h, plano=p)["1004"]
+    assert o["pgps"] > 90 and (o["cedo"], o["entrada"]) == ("00:30", "04:00")
+    assert 40 < dia_montado(monkeypatch, [m, NOITE, inexistente()], h, passagens=h, plano=p)["1004"]["pgps"] < 60
+
+
+def test_fechamento_nao_conta_a_manha_seguinte(monkeypatch):
+    """A INLOG guarda no dia a macro que a manhã seguinte abriu de madrugada: ela é do dia seguinte, e contaria nos dois."""
+    for inicio in ("2026-12-29T01:35:00", "2026-12-28T23:17:00"):
+        g, c = madrugada(inicio, nome="1004 - TER/QUI/SAB - MATUTINO")
+        g[0]["Turno"] = ""
+        assert "1004" not in dia_montado(monkeypatch, g, controles={DIA: [c]})
+        assert dia_montado(monkeypatch, g, controles={DIA: [c]}, at="23:50")["1004"]["fp"] == 1   # ao vivo o caminhão continua aparecendo
+        assert "1004" in dia_montado(monkeypatch, [g[0], NOITE], controles={DIA: [c]})   # com turno da noite, é do próprio dia
+
+
+def test_fechamento_do_setor_diario_fica_com_a_coleta_do_proprio_dia(monkeypatch):
+    """Trindade 2000, 30/12/2026: a coleta das 04:23 estava na agenda de 29/12, e a de 30/12 trazia a das 01:06 de 31/12."""
+    nome = "1004 - DIARIA - MATUTINO"
+    g, seguinte = madrugada("2026-12-29T01:06:00", pct=100, nome=nome)
+    ontem, c = madrugada("2026-12-28T04:23:00", pct=60, nome=nome)
+    c["RastreamentoHistorico"] = c["RastreamentoHistorico"][:40]
+    o = dia_montado(monkeypatch, g, controles={DIA: [seguinte], "2026-12-27": [c]}, ontem=ontem)["1004"]
+    assert (o["gps"][0][1], o["agd"], o["pct"]) == ("04:23", "2026-12-27", 60) and o["vp"] == o["pgps"] < 80
+    c = dict(c, DataHoraInicio="2026-12-28T18:13:00", RastreamentoHistorico=[dict(h, DataHoraCompleta=h["DataHoraCompleta"].replace("T04:", "T18:")) for h in c["RastreamentoHistorico"]], SetoresColeta=[])
+    o = dia_montado(monkeypatch, g, controles={DIA: [c, seguinte]})["1004"]   # as duas na agenda do dia: o número da INLOG mistura
+    assert len(o["gps"]) == 1 and o["vp"] == o["pgps"] < 80
+
+
+def test_fechamento_sem_macro_nao_acha_a_manha_seguinte_pelo_gps(monkeypatch):
+    h = hist(130, desde=1030)   # 01:10 às 03:20 do dia seguinte
+    fora = {"1004": {"CodigoSetor": 1, "Setor": "1004 - TER/QUI/SAB - MATUTINO", "Turno": "MATUTINO"}}
+    g = [linha("2004 - DIARIA - DIURNO", cod=2), inexistente()]
+    assert "1004" not in dia_montado(monkeypatch, g, h, catalogo=fora, aneis=DOIS)
+    assert "1004" in dia_montado(monkeypatch, [*g, NOITE], h, catalogo=fora, aneis=DOIS)
+    m = [linha("1004 - DIARIA - MATUTINO", Turno="MATUTINO"), inexistente()]
+    assert dia_montado(monkeypatch, m, h, passagens=h)["1004"]["sit"] == "AGUARDANDO"
+    assert dia_montado(monkeypatch, [*m, NOITE], h, passagens=h)["1004"]["sit"] == "GPS"
