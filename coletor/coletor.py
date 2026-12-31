@@ -227,6 +227,10 @@ def desistir(v):
         v["tf"] = int(time.time())
     else:
         v["v"] = versao()
+    if (v.get("cf") or 0) < CF_V:   # dia da regra antiga: a INLOG pode só estar fora do ar; mais duas rodadas, uma a cada 6 horas
+        v["tf"], v["tr"] = int(time.time()), v.get("tr", 0) + 1
+        if v["tr"] >= 3:   # a INLOG já não tem o que é preciso para refazer: o dia fica como foi fechado (cx) e sai da fila
+            v["cf"], v["cx"] = CF_V, 1
 
 
 def marca_fuso():
@@ -264,11 +268,17 @@ def buscar_varios(s, urls, n=None, timeout=90):
                 _RESP[u] = j
 
 
+def arq_grades(nome):
+    """O que frota_recente guarda das grades (frota ou setores). O processo de fundo está em outra época e tem o arquivo dele: com um
+    só, cada dia antigo refeito fazia a coleta baixar de novo as duas semanas."""
+    return os.path.join(CACHE, nome + ("_grade_fundo.json" if FUNDO[0] else "_grade.json"))
+
+
 def frota_recente(s, dia, dias=14):
     """Caminhões que apareceram em algum setor da cidade na grade da INLOG nas últimas 2 semanas. O caminhão reserva ou
     de apoio (ex.: AR-003) nem sempre está na grade de hoje ou de ontem (segunda-feira, depois do domingo), e sem isso o
     GPS dele era ignorado. A grade de um dia que já passou não muda: cada dia é baixado uma vez por execução do workflow."""
-    arq = os.path.join(CACHE, "frota_grade.json")
+    arq = arq_grades("frota")
     try:
         memo = json.load(open(arq))
     except Exception:
@@ -285,6 +295,8 @@ def frota_recente(s, dia, dias=14):
         except (SystemExit, Exception):
             continue
         pares = set()
+        if not ((g or {}).get("Data") or {}).get("Data"):   # veio vazia agora: não fica guardada
+            continue
         for y in (g or {}).get("Data", {}).get("Data") or []:
             m = norm(y.get("MacroSetor"))
             if any(k in m for k in EXCLUI):
@@ -295,12 +307,13 @@ def frota_recente(s, dia, dias=14):
         memo[d] = sorted(pares)
         cat[d] = sorted({(y.get("MacroSetor") or "", y["Setor"], y["CodigoSetor"]) for y in (g or {}).get("Data", {}).get("Data") or [] if y.get("Setor") and y.get("CodigoSetor")})
         _RESP.pop(GRID.format(d=d), None)   # a grade antiga não precisa ficar na memória
-    memo, cat = ({d: v for d, v in m.items() if d in dias_} for m in (memo, cat))
-    CATALOGO.clear(); CATALOGO[dia] = cat   # o arquivo é o mesmo da coleta e do processo de fundo, que pode estar em outro dia
+    perto = lambda d: abs((dt.date.fromisoformat(d) - d0).days) <= 40   # o processo de fundo vai de dia em dia, cidade por cidade: fica com os vizinhos
+    memo, cat = ({d: v for d, v in m.items() if d in dias_ or FUNDO[0] and perto(d)} for m in (memo, cat))
+    CATALOGO.clear(); CATALOGO[dia] = cat   # o arquivo pode estar em outro dia
     try:
         gravar_json(memo, arq)
         if faltam:
-            gravar_json(cat, os.path.join(CACHE, "setores_grade.json"))
+            gravar_json(cat, arq_grades("setores"))
     except OSError:
         pass
     return {v for d in dias_ for c, v in memo.get(d, []) if c == CID["chave"]}
@@ -312,7 +325,7 @@ CATALOGO = {}
 def setores_guardados():
     """Setores de cada dia das grades que frota_recente já baixou: {dia: [[macrossetor, setor, código]]}."""
     try:
-        return json.load(open(os.path.join(CACHE, "setores_grade.json")))
+        return json.load(open(arq_grades("setores")))
     except Exception:
         return {}
 
@@ -961,6 +974,61 @@ def de_manha(o):
     return norm(o.get("turno")) in ("MATUTINO", "MANHA")
 
 
+def tem_noturno(linhas):
+    """A grade tem setor da cidade no turno da noite (em Valparaíso ele se chama INTEGRAL)."""
+    return any(re.search("NOTURN|INTEGRAL", norm(y.get("Turno")) + norm(y.get("Setor"))) for y in linhas if da_cidade(y.get("MacroSetor"), y.get("Setor")))
+
+
+def turnos_da_grade(linhas):
+    """{setor: turno} da grade inteira de um dia, com a regra do painel: o turno pode estar só em outra linha do setor, e cada cidade
+    chama o turno do seu jeito."""
+    L = [y for y in linhas if y.get("Setor") and da_cidade(y.get("MacroSetor"), y.get("Setor"))]
+    rot, campo, out = rotulos_turno(L), {}, {}
+    for y in L:
+        if norm(y.get("Turno") or ""):
+            campo.setdefault(codigo(y["Setor"]), y["Turno"])
+    for y in L:
+        c = codigo(y["Setor"])
+        if not out.get(c):
+            out[c] = TURNO_FIXO.get(CID.get("slug"), {}).get(c) or turno_cidade(turno_do_setor(dict(y, Turno=campo.get(c)), rot))
+    return out
+
+
+def passam_adiante(hoje, amanha):
+    """Setores da manhã que o dia seguinte recebe quando a macro foi aberta na véspera, a partir das 22h: os da grade dele, se
+    nenhum dos dois dias tem turno da noite. Os dois dias perguntam aqui: a coleta conta num só."""
+    if tem_noturno(hoje) or tem_noturno(amanha):
+        return set()
+    th = turnos_da_grade(hoje)
+    return {c for c, x in turnos_da_grade(amanha).items() if de_manha({"turno": x or th.get(c)})}
+
+
+def linhas_da_coleta(dia, antes, hoje, depois):
+    """Linhas da grade do dia (hoje) com os pesos e os apontamentos das coletas que contam nele. A coleta que a INLOG guardou na agenda
+    da véspera (antes) entra, e a do dia seguinte que ficou nesta sai (depois; None: o dia ainda está em andamento, nada sai)."""
+    def adiantadas(d, g, g2):   # linhas da grade g, do dia d, com coleta do dia seguinte (grade g2)
+        d2 = (dt.date.fromisoformat(d) + dt.timedelta(days=1)).isoformat()
+        cods = turnos = None
+        for y in g:
+            if not da_cidade(y.get("MacroSetor"), y.get("Setor")):
+                continue
+            a = (grade_em_brasilia(y).get("DisplayDataInicioAtividade") or "").strip()
+            no_outro, h = a.startswith(d2[8:10] + "/" + d2[5:7]), a[6:11]
+            if not no_outro and not (a.startswith(d[8:10] + "/" + d[5:7]) and h >= "22:00"):
+                continue
+            if cods is None:
+                cods, turnos = passam_adiante(g, g2), turnos_da_grade(g2)
+            c = codigo(y.get("Setor"))
+            if no_outro and h >= "04:00":   # no dia seguinte já começado, em qualquer cidade, se a hora serve ao turno do setor
+                if c in turnos and int(h[:2]) >= INICIO_TURNO.get(turnos[c] or "", 0) - 5:
+                    yield y
+            elif c in cods:
+                yield y
+    vespera = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
+    vai = [] if depois is None else list(adiantadas(dia, hoje, depois))
+    return [y for y in hoje if da_cidade(y.get("MacroSetor"), y.get("Setor")) and not any(y is z for z in vai)] + list(adiantadas(vespera, antes, hoje))
+
+
 def horas_do_dia(o):
     """Manhã que começou de madrugada (cedo: hora em que o caminhão entrou no setor): o dia do painel vai das 04h às 04h, e hora de
     antes disso cairia no fim do turno. O percurso fica inteiro, as horas de entrada e de saída da garagem passam a 04:00, e a
@@ -979,13 +1047,14 @@ def horas_do_dia(o):
                 g[2] = "04:00"
 
 
-def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=False, frota=None, gar=None, noite=None, tem_noite=True):
+def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=False, frota=None, gar=None, noite=None, tem_noite=True, adiante=()):
     """Setor sem controle na INLOG (aparece como AGUARDANDO 0%): procura no GPS os veículos que coletaram nele
     (passagens perto do setor, devagar, dentro do polígono). Se achar, o setor vira "realizado pelo GPS".
     Hoje: basta o caminhão estar coletando no setor agora (10 min ou mais, a maior parte dos pontos lentos dos
     últimos 40 min dentro dele), mesmo que a INLOG mostre o setor zerado ou o caminhão num controle "INEXISTENTE".
     noite: {caminhão: até quando ele ainda estava no turno da noite anterior}.
-    tem_noite: a cidade tem turno da noite; na que não tem, o setor da manhã conta desde a meia-noite."""
+    tem_noite: a cidade tem turno da noite; na que não tem, o setor da manhã conta desde a meia-noite.
+    adiante: setores cuja manhã seguinte, aberta a partir das 22h, conta no dia seguinte (passam_adiante)."""
     if not urls_passagens(o, dia):
         return
     resp = passagens(s, o, dia, MAX_CAIXAS)   # em volta da rota (o polígono pode ter partes longe)
@@ -994,7 +1063,8 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
         jan0 = max(jan0, MADRUGADA(dia))   # sem controle na INLOG: o GPS de antes das 04h é o fim do turno da noite anterior
     else:
         jan0 = dt.datetime.fromisoformat(dia)
-        jan1 = jan1 if hoje else MANHA_SEGUINTE(dia)
+    if o["s"] in adiante:
+        jan1 = MANHA_SEGUINTE(dia)
     por_v, n_ocup, outros = {}, {}, set()
     for blk in resp:
         for h in blk.get("Historico") or []:
@@ -1106,7 +1176,7 @@ def caminhoes_grade(grades):
     return out
 
 
-def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome_ctrl, gar, ater, hoje, espera=(), servico=None, tem_noite=True):
+def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome_ctrl, gar, ater, hoje, espera=(), servico=None, tem_noite=True, adiante=()):
     """Caminhões coletando sem macro aberta em setor que não está na grade do dia (Timóteo 1004, 30/12/2026: na INLOG o caminhão
     aparecia em "INEXISTENTE", e metade do setor foi feita). Lê o rastreador completo de cada caminhão da cidade, tira o tempo em
     que ele fazia o setor da macro dele e procura períodos de coleta dentro dos outros setores da cidade.
@@ -1158,7 +1228,7 @@ def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome
         for c in catalogo:
             an = fechar(aneis_de(c))
             per = periodos(an)
-            if not (tem_noite or hoje) and de_manha({"turno": TURNO_FIXO.get(CID.get("slug"), {}).get(c) or turno_cidade(turno_do_setor(catalogo[c]))}):
+            if c in adiante:
                 per = [p for p in per if p[0][0] < MANHA_SEGUINTE(dia)]
             dl = [x for p in per for x in p]
             if len(dl) < SEM_MACRO_PTS or sum((p[-1][0] - p[0][0]).total_seconds() for p in per) < 900:
@@ -1203,7 +1273,7 @@ def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome
 APOIOS = [0, 0]   # setores com apoio achado pelo GPS / com rastreio completo do caminhão (só a contagem vai para o log público)
 
 
-def apoio_gps(s, dia, o, frota, gar, ocupado, ater=None):
+def apoio_gps(s, dia, o, frota, gar, ocupado, ater=None, adiante=()):
     """GPS do rastreador dos caminhões (passagens da INLOG perto do setor) num setor que tem controle na INLOG. Só entram
     períodos seguidos de coleta: pontos lentos dentro do setor com até 5 min entre um e outro. Pontos soltos ao longo do
     dia (o caminhão atravessando o setor em outro turno) não entram: antes eles punham setor diurno "em execução" de noite.
@@ -1221,6 +1291,8 @@ def apoio_gps(s, dia, o, frota, gar, ocupado, ater=None):
     na_gar = lambda q: bool(gar and dist_m(q, gar) <= RAIO_GARAGEM)
     no_setor = lambda q: not na_gar(q) and any(dentro(q, r) for r in o["ring"])
     jan0, jan1 = dia_operacional(dia)
+    if o["s"] in adiante:   # a manhã seguinte, aberta a partir das 22h, conta no dia dela
+        jan1 = MANHA_SEGUINTE(dia)
     por_v, inl = {}, set()
     for blk in passagens(s, o, dia):   # uma caixa em volta do centro da rota (mais caixas aqui deixavam a coleta lenta; setor sem controle usa até MAX_CAIXAS)
         for h in blk.get("Historico") or []:
@@ -1402,7 +1474,7 @@ def conferir_rotas(dia):
     n = 0
     for d, v in idx["dias"].items():
         if de <= d < ate and situacao(v) in ("final", "vazio") and isinstance(v, dict) and not v.get("rf"):
-            v["rf"] = 1
+            v["rf"], v["tv"] = 1, 0
             n += 1
     if n:
         salvar_indice(idx, dia)
@@ -1955,7 +2027,7 @@ def inicio_controle(c):
         return None
 
 
-DUPLA_DESDE = "2026-12-30"   # os dias anteriores ficam como foram fechados (relatórios já entregues)
+DUPLA_DESDE = "2026-06-01"   # a checagem vale para todo o histórico do site, que começa em 16/06/2026 (Torre de Controle, 31/12/2026)
 DUPLA_FOLGA = 5              # pontos: erro aceito do rastreio (falha de sinal, rua larga) ao confirmar o número da INLOG
 
 
@@ -2061,7 +2133,24 @@ def montar(s, dia, cad, at):
     gar = tuple(cad["garagem"]) if cad.get("garagem") else None
     ater0 = tuple(cad["aterro"]) if cad.get("aterro") else None
     grid = pegar_json(s, GRID.format(d=dia))
+    vizinho = lambda k: pegar_json(s, GRID.format(d=(dt.date.fromisoformat(dia) + dt.timedelta(days=k)).isoformat()))["Data"]["Data"] or []
+    try:
+        g_ontem = vizinho(-1)   # sem resposta: ao vivo fica a última coleta boa, e o fechamento tenta de novo (a coleta que a véspera guardou sumiria dos dois dias)
+    except SystemExit:
+        if at == "final" and dia >= DUPLA_DESDE:
+            raise
+        g_ontem = []
+    # no fechamento: setores cuja coleta aberta a partir das 22h é da manhã seguinte (adiante) e os que só tinham essa (passou)
+    g_amanha, adiante, passou = None, set(), []
+    if at == "final" and dia >= DUPLA_DESDE:
+        try:
+            g_amanha = vizinho(1)
+            adiante = passam_adiante(grid["Data"]["Data"], g_amanha)
+        except (SystemExit, Exception):
+            pass
+    herda = passam_adiante(g_ontem, grid["Data"]["Data"]) if dia >= DUPLA_DESDE else set()   # e os que este dia recebe da véspera
     linhas = [grade_em_brasilia(x) for x in grid["Data"]["Data"] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
+    lin_col = linhas_da_coleta(dia, g_ontem, grid["Data"]["Data"], g_amanha) if dia >= DUPLA_DESDE else linhas
     frota = {idv(x.get(k)) for x in linhas for k in ("Veiculo", "Placa") if x.get(k)}   # caminhões da cidade (só eles entram pelo GPS)
     # A INLOG repete o mesmo setor em várias linhas (uma por viagem/veículo, ou uma "ATIVO" e outra "AGUARDANDO").
     # Fica uma linha por setor: a que tem coleta ativa; senão a executada; senão a aguardando.
@@ -2071,13 +2160,13 @@ def montar(s, dia, cad, at):
     de_hoje = lambda a: a.startswith(dia[8:10] + "/" + dia[5:7]) or (dia >= DUPLA_DESDE and a.startswith(amanha) and a[6:11] < "04:00")   # o turno da noite passa da meia-noite
     comecou_hoje = lambda x: dia >= DUPLA_DESDE and de_hoje((x.get("DisplayDataInicioAtividade") or "").strip())
     try:
-        apt = apontamentos(s, linhas, at == "final", estrito=at == "final")   # FIM SETOR e CHEG GARAGEM de cada setor (macros do motorista)
+        apt = apontamentos(s, lin_col, at == "final", estrito=at == "final")   # FIM SETOR e CHEG GARAGEM de cada setor (macros do motorista)
     except Exception as e:
         print("  apontamentos falharam:", type(e).__name__)
         apt = None
-    pesos = pesos_grade(linhas)   # pesagem da balança lançada na INLOG, somando os caminhões do setor
+    pesos = pesos_grade(lin_col)   # pesagem da balança lançada na INLOG, somando os caminhões do setor
     try:
-        pviag = pesagens(s, linhas) or {}   # e o peso de cada viagem (uma pesagem por descarga no aterro)
+        pviag = pesagens(s, lin_col) or {}   # e o peso de cada viagem (uma pesagem por descarga no aterro)
     except Exception as e:
         print("  pesagem por viagem falhou:", type(e).__name__)
         pviag = {}
@@ -2102,24 +2191,17 @@ def montar(s, dia, cad, at):
     # (ex.: setor iniciado às 04h30 e contado na agenda de ontem). Nesses casos uso o registro de ontem.
     ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
     ddmm = dia[8:10] + "/" + dia[5:7]
-    try:
-        g_ontem = pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]
-    except (SystemExit, Exception):
-        g_ontem = []
     # Trindade não tem turno da noite (em Valparaíso ele se chama INTEGRAL): lá o caminhão que está na rua às 04h já faz a manhã de hoje (em 31/12/2026 ela saiu à 01h)
-    tem_noite = any(re.search("NOTURN|INTEGRAL", norm(y.get("Turno")) + norm(y.get("Setor"))) for y in grid["Data"]["Data"] + g_ontem if da_cidade(y.get("MacroSetor"), y.get("Setor")))
+    tem_noite = tem_noturno(grid["Data"]["Data"] + g_ontem)
     madruga = dia >= DUPLA_DESDE and not tem_noite   # a macro da manhã, aberta de madrugada, vai para a agenda de ontem
     emprestado = {}
-    try:
-        for y in pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]:
-            if da_cidade(y.get("MacroSetor")):
-                frota.update(idv(y.get(k)) for k in ("Veiculo", "Placa") if y.get(k))
-            y = grade_em_brasilia(y) if da_cidade(y.get("MacroSetor"), y.get("Setor")) else {}
-            a = (y.get("DisplayDataInicioAtividade") or "").strip()
-            if a.startswith(ddmm) or (madruga and a.startswith(ontem[8:10] + "/" + ontem[5:7]) and a[6:11] >= "22:00" and "MATUTIN" in norm(y.get("Turno")) + norm(y.get("Setor"))):
-                emprestado[codigo(y.get("Setor"))] = y
-    except SystemExit:
-        pass
+    for y in g_ontem:
+        if da_cidade(y.get("MacroSetor")):
+            frota.update(idv(y.get(k)) for k in ("Veiculo", "Placa") if y.get(k))
+        y = grade_em_brasilia(y) if da_cidade(y.get("MacroSetor"), y.get("Setor")) else {}
+        a = (y.get("DisplayDataInicioAtividade") or "").strip()
+        if a.startswith(ddmm) or (codigo(y.get("Setor")) in herda and a.startswith(ontem[8:10] + "/" + ontem[5:7]) and a[6:11] >= "22:00"):
+            emprestado[codigo(y.get("Setor"))] = y
     cams = caminhoes_grade([grid["Data"]["Data"], g_ontem])   # quem está sem macro aberta também é caminhão da cidade
     if dia >= DUPLA_DESDE:
         frota.update(idv(v) for v in cams)
@@ -2187,11 +2269,11 @@ def montar(s, dia, cad, at):
         for fx, fd in fontes:
             for c in pegar_lista(s, ROTA.format(c=fx["CodigoSetor"], d=fd)):
                 ic = inicio_controle(c)
-                cedo_x = madruga and fd != dia and de_manha(o) and ic is not None and jan_ini - dt.timedelta(hours=4) <= ic < jan_ini + dt.timedelta(hours=2)
+                cedo_x = cod in herda and fd != dia and ic is not None and jan_ini - dt.timedelta(hours=4) <= ic < jan_ini + dt.timedelta(hours=2)
                 if ic and not (jan_ini <= ic < jan_fim) and not cedo_x:
                     n_velho += 1   # controle de outro dia (a INLOG às vezes devolve o de ontem): não entra nos dados de hoje
                     continue
-                if at == "final" and madruga and fd == dia and de_manha(o) and ic and ic >= MANHA_SEGUINTE(dia):
+                if cod in adiante and fd == dia and ic and ic >= MANHA_SEGUINTE(dia):
                     n_velho += 1; n_seg += 1   # manhã seguinte, aberta de madrugada: conta no dia dela (ao vivo o caminhão continua aparecendo)
                     continue
                 vc = (c.get("Veiculo") or {}).get("Identificador")
@@ -2252,6 +2334,8 @@ def montar(s, dia, cad, at):
         o["par"] = [[i[11:16], f[11:16], d, la, lo] for _, i, f, d, la, lo in paradas]
         o["stop"] = sum(p[3] for p in paradas)
         so_velho = bool(n_velho and not n_ok)
+        if n_seg and so_velho:
+            passou.append(cod)
         if n_seg and so_velho and o.get("fp"):
             continue
         if n_seg and n_ok:   # o percentual da INLOG no dia soma a coleta da manhã seguinte
@@ -2441,7 +2525,7 @@ def montar(s, dia, cad, at):
             cat = {c: x for c, x in setores_recentes(s, dia).items() if c not in na_grade}
             an_cat = aneis_cidade(s, list(cat.values()), dia) if cat else {}
             anel = lambda c: [dec(r) for r in cad["setores"].get(c, {}).get("aneis", [])] if cad.get("setores") else an_cat.get(str(cat[c]["CodigoSetor"])) or []
-            fora = fora_da_programacao(s, dia, setores, cams, cat, anel, ocupado, {idv(v): v for v in por_veic}, gar, ater, hoje, [o["s"] for o, _ in pend if antes_da_hora(o)], servico, tem_noite)
+            fora = fora_da_programacao(s, dia, setores, cams, cat, anel, ocupado, {idv(v): v for v in por_veic}, gar, ater, hoje, [o["s"] for o, _ in pend if antes_da_hora(o)], servico, tem_noite, adiante)
             if ant and fora["f"]:   # a INLOG não mandou o rastreio ou a rota agora: fica o que já se sabia desses caminhões
                 novo = {o["s"]: o for o in fora["S"]}
                 novo.update({o["s"]: o for o in ant["S"] if set(o["veic"]) & set(fora["f"]) and (o["s"] not in novo or (novo[o["s"]]["pgps"] or 0) < (o["pgps"] or 0))})
@@ -2474,7 +2558,7 @@ def montar(s, dia, cad, at):
     buscar_varios(s, [x for f in fila for x in f[2]], n=4)
     for o, dia_o, u, k in fila:
         try:
-            gps_sem_controle(s, dia_o, o, ocupado, hoje=hoje, frota=frota | {idv(v) for v in por_veic}, gar=gar, noite=noite, tem_noite=tem_noite or dia < DUPLA_DESDE)
+            gps_sem_controle(s, dia_o, o, ocupado, hoje=hoje, frota=frota | {idv(v) for v in por_veic}, gar=gar, noite=noite, tem_noite=tem_noite or dia < DUPLA_DESDE, adiante=adiante)
             if hoje:
                 GPSX[k] = {"t": time.time(), "o": {c: o[c] for c in CAMPOS_GPS if c in o} if o["sit"] == "GPS" else {}}
             if o["sit"] == "GPS":
@@ -2503,7 +2587,7 @@ def montar(s, dia, cad, at):
     buscar_varios(s, [u for o, _ in fila_a for u in urls_passagens(o, dia)], n=4)
     for o, k in fila_a:
         try:
-            ach = apoio_gps(s, dia, o, frota | {idv(v) for v in por_veic}, gar, ocupado, ater)
+            ach = apoio_gps(s, dia, o, frota | {idv(v) for v in por_veic}, gar, ocupado, ater, adiante)
             if hoje:
                 ser = lambda L: [[x[0].isoformat(), x[1][0], x[1][1], x[2]] for x in L]
                 GPSX[k] = {"t": time.time(), "a": [[v, ser(w), [ta.isoformat(), tb.isoformat()], ser(tl), f] for v, w, (ta, tb), tl, f in ach]}
@@ -2545,6 +2629,7 @@ def montar(s, dia, cad, at):
                 print("  apontamentos falharam:", type(e).__name__)
     return {"dia": dia, "at": at, "cidade": CID["nome"], "garagem": cad.get("garagem"), "S": setores, "jornada": CID.get("jornada", 440),
             "vc": 1,   # "vel" é a velocidade de coleta (dentro do setor); nos dias gravados sem esta marca, é a média do controle inteiro
+            **({"sg": passou} if passou else {}),   # não vai para o arquivo (guardar_dia): quem compara com o dia guardado precisa saber
             **({"cf": 1} if dia >= DUPLA_DESDE else {}),   # o percentual da INLOG deste dia passou pela checagem dupla
             "aterro": A, "ph": assinatura(pesos), "ap": AP_V if at == "final" and apt is not None else 0}, gps_dia
 
@@ -2703,7 +2788,7 @@ def assinatura(P):
 def cidade_pesa(idx, dia):
     """A cidade tem balança lançada na INLOG: algum dia dos últimos 30 com peso."""
     d0 = (dt.date.fromisoformat(dia) - dt.timedelta(days=30)).isoformat()
-    return any(isinstance(v, dict) and (v.get("p") or 0) > 0 for d, v in idx["dias"].items() if d >= d0)
+    return any(isinstance(v, dict) and (v.get("p") or 0) > 0 for d, v in idx["dias"].items() if d0 <= d <= dia)
 
 
 def pesos_no_dia(dados, P, idx, PD=None):
@@ -2795,33 +2880,51 @@ def atualizar_pesos(s, dia):
         antigos = sorted({d for ix in idxs.values() for d, v in ix["dias"].items() if lim <= d < recentes[-1]
                           and situacao(v) in ("final", "parcial") and ("ph" not in v or (v.get("p") and not v.get("pd")))}, reverse=True)[:PESO_ANTIGOS]
     datas = recentes + antigos
-    buscar_varios(s, [GRID.format(d=d) for d in datas], n=4)
+    viz = lambda d, k: (dt.date.fromisoformat(d) + dt.timedelta(days=k)).isoformat()
+    buscar_varios(s, [GRID.format(d=d) for d in sorted({viz(d, k) for d in datas for k in (-1, 0, 1)})], n=4)
+    presas = set()
+
+    def grade(d):   # a que não veio não é pedida de novo a cada cidade
+        if d in presas:
+            raise RuntimeError("a grade acabou de falhar")
+        try:
+            return (pegar_json(s, GRID.format(d=d)) or {}).get("Data", {}).get("Data") or []
+        except (SystemExit, Exception):
+            presas.add(d)
+            raise
     n = {"dias": 0, "falhas": 0, "pct": 0}
     mudou = set()
     for d in datas:
         try:
-            g = pegar_json(s, GRID.format(d=d))
+            linhas = grade(d)
         except (SystemExit, Exception):
             n["falhas"] += 1
             continue
-        linhas = (g or {}).get("Data", {}).get("Data") or []
+        veio = lambda L: any(x.get("CodigoSetorRealizado") or x.get("PorcentagemRound") or x.get("Peso") for x in L)
         for slug in idxs:
             v = idxs[slug]["dias"].get(d)
             if situacao(v) not in ("final", "parcial"):
                 continue
             usar_cidade(slug)
             lin_c = [x for x in linhas if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
-            if "ph" in v and not any(x.get("CodigoSetorRealizado") or x.get("PorcentagemRound") or x.get("Peso") for x in lin_c):
-                continue   # a INLOG não devolveu a coleta deste dia agora: o peso guardado fica
-            if situacao(v) == "final" and lin_c:   # percentual da INLOG mudou depois que o dia fechou: refaz o dia
+            tem = veio(lin_c) or "ph" not in v
+            if situacao(v) == "final" and lin_c and tem:   # percentual da INLOG mudou depois que o dia fechou: refaz o dia
                 ps = assin_pct(lin_c)
                 if not v.get("ps"):
                     v["ps"] = ps
                     mudou.add(slug)
                 elif v["ps"] != ps and not v.get("rf") and pode_refazer(v):
-                    v["rf"] = 1
+                    v["rf"], v["tv"] = 1, 0
                     n["pct"] += 1
                     mudou.add(slug)
+            if na_regra(v):   # o peso fica no dia em que a coleta está
+                try:
+                    lin_c = linhas_da_coleta(d, grade(viz(d, -1)), linhas, grade(viz(d, 1)))
+                except (SystemExit, Exception):
+                    n["falhas"] += 1
+                    continue
+            if not tem and (not veio(lin_c) or sum(p["kg"] for p in pesos_grade(lin_c).values()) < (v.get("p") or 0)):
+                continue   # a INLOG não devolveu a coleta deste dia agora: o peso guardado fica
             P = pesos_grade(lin_c)
             ph = assinatura(P)
             if v.get("ph") == ph and (v.get("pd") or not P):   # pesagem igual e já com o peso de cada viagem
@@ -3200,9 +3303,10 @@ def atualizar_conclusao(dia):
 
 
 def guardar_dia(dados, sit, idx):
+    dados.pop("sg", None)
     S = [x for x in dados["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
     lin_g = linhas_grade(dados["dia"])
-    extra = {"rt": int(time.time())}   # hora em que o dia foi montado (a junção do índice fica com a mais nova)
+    extra = {"rt": int(time.time()), "cf": CF_V}   # hora em que o dia foi montado (a junção do índice fica com a mais nova) e a regra do percentual
     if lin_g:
         extra["ps"] = assin_pct(lin_g)
     if not S and sit == "final":   # dia sem coleta registrada na INLOG
@@ -3285,11 +3389,14 @@ def salvar_indice(idx, dia, meus=None):
                 if d < limite:
                     continue
                 m = dias.get(d)
-                novo = isinstance(v, dict) and isinstance(m, dict) and (v.get("rt") or 0) > (m.get("rt") or 0) and not erro(m)
+                novo = isinstance(v, dict) and isinstance(m, dict) and (v.get("rt") or 0) > (m.get("rt") or 0) and (not erro(m) or v.get("s") == "final")
                 if m is None or novo or (ver(v) > ver(m) and (not erro(m) or ver(v) >= versao())):
                     dias[d] = v
                 elif isinstance(v, dict) and isinstance(m, dict) and ver(v) == ver(m) and (m.get("rt") or 0) <= (v.get("rt") or 0):
-                    for k in ("ap", "rf"):   # marcas que o processo de fundo pôs enquanto a coleta trabalhava
+                    if (v.get("tf") or 0) > (m.get("tf") or 0):   # ele desistiu do dia por agora: a contagem dele é a que vale
+                        cont = ("t", "tv", "tr", "tf", "rf", "ps")
+                        dias[d] = m = {**{k: x for k, x in m.items() if k not in cont}, **{k: v[k] for k in cont if k in v}}
+                    for k in ("ap", "rf", "cf", "cx"):   # marcas que o processo de fundo pôs enquanto a coleta trabalhava
                         if (v.get(k) or 0) > (m.get(k) or 0):
                             dias[d] = m = dict(m, **{k: v[k]})
                     if m.get("k") != v.get("k") == marca_chave():   # e o dia que ele passou para a chave atual
@@ -3898,7 +4005,7 @@ def pedidos_manuais(dia):
         n = 0
         for d, v in idx["dias"].items():
             if (p.get("de") or "") <= d <= min(p.get("ate") or ontem, ontem) and situacao(v) in ("final", "vazio") and isinstance(v, dict):
-                v["rf"] = 1
+                v["rf"], v["tv"] = 1, 0
                 n += 1
         idx["manual"] = sorted(set(idx.get("manual") or []) | {pid})
         salvar_indice(idx, dia)
@@ -4039,7 +4146,7 @@ def main():
                 if tinha and _CONS["f"] > fora and (sem or sumiu or situacao(ant) == "final"):   # a rota ou o GPS de algum setor ficou sem resposta: não dá para dizer que o dia não teve coleta, e o já fechado está mais completo
                     ant["tg"] = int(time.time() + max(0, 10 * (time.time() - t0) - 1800))   # tentativa demorada (consultas presas): a próxima só depois de dez vezes esse tempo
                     raise RuntimeError("a INLOG não respondeu todas as consultas do dia")
-                if sem and tem_coleta(ant):
+                if sem and tem_coleta(ant) and encolheu([], d, ant, dd.get("sg") or ()):
                     # ainda aberto, com a grade sem percentual e igual à da última coleta: não é falha, a regra do fechamento é que não aceitou a coleta
                     lin = linhas_grade(d)
                     if ant["s"] == "final" or not lin or any(x.get("PorcentagemRound") for x in lin) or assin_pct(lin) != ant.get("ps"):
@@ -4091,6 +4198,7 @@ def main():
 # ---------------------------------------------------------------- processo de fundo: refaz o histórico antigo
 REFAZ_ARQ = os.path.join(CACHE, "refazer.json")   # progresso (só totais), lido pela coleta para o log
 REFAZ_SEG = 1200          # cada execução do processo de fundo dura até 20 min (depois entra de novo, com o coletor mais novo)
+CF_V = 1                  # regra do percentual com que o dia foi montado (cf no índice). 1: checagem com o rastreio (DUPLA_DESDE); quem não tem é refeito
 REFAZ_RECENTES = 7        # os últimos dias ficam com a coleta (REFAZ_DIAS): o fundo não mexe neles
 COLETANDO = os.path.join(CACHE, "coletando.json")   # existe enquanto a coleta de 5 em 5 min está rodando
 
@@ -4117,15 +4225,44 @@ def pode_refazer(v):
     return time.time() - (v.get("tf") or 0) > 6 * 3600
 
 
+def na_regra(v):
+    """Dia montado com a regra nova do percentual, em que cada coleta conta no dia dela."""
+    return (v.get("cf") or 0) >= CF_V and not v.get("cx")
+
+
+def regra_antiga(v):
+    return isinstance(v, dict) and v.get("s") in ("final", "vazio") and (v.get("cf") or 0) < CF_V and pode_refazer(v)
+
+
 def dias_refazer(idx, dia):
     """Dias da cidade para o processo de fundo refazer: primeiro os marcados (rota editada ou percentual mudado na INLOG
     depois do fechamento), do mais novo para o mais antigo, a partir de anteontem; depois os de versão anterior, do mais
-    antigo para o mais novo, sem os últimos REFAZ_RECENTES (esses ficam com a coleta)."""
+    antigo para o mais novo, sem os últimos REFAZ_RECENTES (esses ficam com a coleta); por fim, os montados antes da regra
+    atual do percentual (CF_V), do mais novo para o mais antigo."""
     ate = (dt.date.fromisoformat(dia) - dt.timedelta(days=REFAZ_RECENTES)).isoformat()
     ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
     marc = [d for d in sorted(idx["dias"], reverse=True) if d <= ontem and isinstance(idx["dias"][d], dict) and idx["dias"][d].get("rf")
             and idx["dias"][d].get("s") in ("final", "vazio")]   # ontem só depois de fechado pela coleta
-    return marc + [d for d in sorted(idx["dias"]) if d < ate and d not in marc and precisa_refazer(idx["dias"][d])]
+    marc += [d for d in sorted(idx["dias"]) if d < ate and d not in marc and precisa_refazer(idx["dias"][d])]
+    return marc + [d for d in sorted(idx["dias"], reverse=True) if DUPLA_DESDE <= d <= ontem and d not in marc and regra_antiga(idx["dias"][d])]
+
+
+def encolheu(novos, d, ant, sg=()):
+    """O dia refeito perdeu mais da metade dos setores, ou dos que tinham rastreio, em relação ao guardado: a INLOG não mandou tudo
+    o que tinha, e fica o guardado. Os setores que passaram para o dia seguinte (sg) não contam como perda; um dia que só tinha
+    esses pode ficar vazio."""
+    if not novos and not sg:
+        return True
+    conta = lambda S: (len(S), sum(bool(x.get("gps") or x.get("pgps")) for x in S))
+    try:
+        antes = conta([x for x in abrir_dia(d, baixar_dia(d))["S"] if (x["sit"] != "AGUARDANDO" or x["pct"]) and x["s"] not in sg])
+    except Exception as e:
+        if isinstance(e, requests.RequestException) and not isinstance(e, ValueError) and getattr(e.response, "status_code", None) != 404:
+            raise   # não deu para comparar agora: tenta de novo depois
+        antes = ((ant.get("n") or 0) + (ant.get("nf") or 0) - len(sg), 0)   # o arquivo não existe ou não abre: só a quantidade
+    if not novos:
+        return antes[0] > 0
+    return any(2 * a < b for a, b in zip(conta(novos), antes))
 
 
 def dias_complemento(idx, dia):
@@ -4143,6 +4280,10 @@ def complementar_apontamentos(s, d, dia):
     linhas = [x for x in ((g or {}).get("Data") or {}).get("Data") or [] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
     if not linhas:
         raise RuntimeError("a INLOG não devolveu o dia")   # os horários guardados ficam
+    v = indice_hist()["dias"].get(d)
+    if isinstance(v, dict) and na_regra(v):
+        viz = [pegar_json(s, GRID.format(d=(dt.date.fromisoformat(d) + dt.timedelta(days=k)).isoformat()))["Data"]["Data"] or [] for k in (-1, 1)]
+        linhas = linhas_da_coleta(d, viz[0], linhas, viz[1])
     apt = apontamentos(s, linhas, True, estrito=True)
     e = baixar_dia(d)
     with trava_indice():
@@ -4199,7 +4340,7 @@ def conferir_fechados(s, dia, rf, todos=False):
                 if not v.get("ps"):
                     v["ps"] = ps
                 elif v["ps"] != ps and not v.get("rf") and pode_refazer(v):
-                    v["rf"] = 1
+                    v["rf"], v["tv"] = 1, 0
                     marcados += 1
                 else:
                     continue
@@ -4269,9 +4410,20 @@ def main_refazer():
                 gravar_json(rf, REFAZ_ARQ)
         except Exception as e:
             print("conferência dos dias fechados: falhou (%s)" % type(e).__name__)
+        # dia marcado (percentual mudado, pedido da Torre) vem antes em todas as cidades; e, nos da regra antiga, nenhuma cidade passa
+        # muito à frente das outras: cada execução recomeça na primeira, e as últimas ficariam esperando
+        urgente, frente = set(), ""
+        for slug, ix0 in indices():
+            fila = [d for d in dias_refazer(ix0, dia) if (slug, d) not in pulados]
+            if fila and ix0["dias"][fila[0]].get("rf"):
+                urgente.add(slug)
+            elif fila and not precisa_refazer(ix0["dias"][fila[0]]) and not any(c == slug for c, _ in pulados):   # a que está falhando não segura as outras
+                frente = max(frente, fila[0])
         for slug, ix0 in indices():
             if time.time() >= fim or seguidas >= 3:
                 break
+            if urgente and slug not in urgente:
+                continue
             fila = [d for d in dias_refazer(ix0, dia) if (slug, d) not in pulados]
             comp = [d for d in dias_complemento(ix0, dia) if (slug, d) not in pulados]
             marc = [d for d in fila if ix0["dias"][d].get("rf")]
@@ -4304,6 +4456,8 @@ def main_refazer():
                 continue
             if not fila:
                 continue
+            if not marc and not precisa_refazer(ix0["dias"][fila[0]]) and (dt.date.fromisoformat(frente or fila[0]) - dt.date.fromisoformat(fila[0])).days > 3:
+                continue
             d, andou = fila[0], True
             esperar_coleta(fim)
             if time.time() >= fim:
@@ -4312,17 +4466,22 @@ def main_refazer():
                 fora = _CONS["f"]
                 dd, _ = montar(s, d, cad_cidade(), "final")
                 novos = [x for x in dd["S"] if x["sit"] != "AGUARDANDO" or x["pct"]]
+                menor = tem_coleta(ix0["dias"].get(d)) and encolheu(novos, d, ix0["dias"][d], dd.get("sg") or ())
                 with trava_indice():
                     idx = indice_hist()
                     ant = idx["dias"].get(d)
-                    if tem_coleta(ant) and _CONS["f"] > fora:   # faltou a rota ou o GPS de algum setor: o dia guardado está mais completo
+                    if situacao(ant) in ("final", "vazio") and _CONS["f"] > fora:   # faltou a rota ou o GPS de algum setor: o dia guardado está mais completo
                         raise RuntimeError("a INLOG não respondeu todas as consultas do dia")
-                    if tem_coleta(ant) and not novos:   # a INLOG devolveu o dia vazio agora: fica o que já estava (tenta de novo depois)
+                    if tem_coleta(ant) and menor:   # a INLOG devolveu o dia vazio, ou bem menor, agora: fica o que já estava (tenta de novo depois)
                         pulados.add((slug, d))
                         ant["tv"] = ant.get("tv", 0) + 1
                         if ant["tv"] >= 3:
                             ant["tf"] = int(time.time())
+                            rodada = ant.get("tr", 0) + 1
                             desistir(ant)   # três vezes vazio: mantém os dados antigos e não tenta mais (por 6 horas)
+                            ant["tr"] = rodada
+                            if rodada >= 3 and linhas_grade(d):   # três rodadas, uma a cada 6 horas: esta grade foi recusada, e o dia só volta para a fila se ela mudar de novo
+                                ant["ps"], ant["tr"] = assin_pct(linhas_grade(d)), 0
                             ant.pop("rf", None)
                         salvar_indice(idx, dia, meus={d})
                         rf["falhas"] += 1
