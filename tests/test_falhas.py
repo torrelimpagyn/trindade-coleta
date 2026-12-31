@@ -128,7 +128,7 @@ def test_dia_que_a_inlog_nao_devolve_mais_fecha_com_o_que_tem(area, inlog, publi
 
 
 def test_dia_fechado_de_versao_anterior_nao_some_quando_a_inlog_falha(area, inlog, publicado, monkeypatch):
-    publicado[pasta("jatai") + "index.json"]["dias"][ha(4)] = marca(v=16, m=88)
+    publicado[pasta("jatai") + "index.json"]["dias"][ha(4)] = marca(v=16, m=88, n=10)
     inlog.resposta = lambda slug, d: setores() if d == ONTEM else None
     coleta(monkeypatch, 5)
     d = dias_locais(area, "jatai")[ha(4)]
@@ -473,7 +473,7 @@ def test_horarios_do_motorista_ficam_quando_a_inlog_devolve_o_dia_vazio(area, di
     assert [(x["fs"], x["cg"]) for x in coletor.abrir_dia(ONTEM)["S"]] == [("10:00", "11:00")] * 2
 
 
-@pytest.mark.parametrize("resposta, tentativas, depois", [(None, 5, 5), ([], 3, 1)], ids=["consulta recusada", "dia devolvido vazio"])
+@pytest.mark.parametrize("resposta, tentativas, depois", [(None, 5, 5), ([], 3, 3)], ids=["consulta recusada", "dia devolvido vazio"])
 def test_dia_que_o_processo_de_fundo_nao_consegue_refazer_espera_seis_horas(area, dia_completo, publicado, monkeypatch, resposta, tentativas, depois):
     """O caso de 18/12: a grade responde (com outro percentual), mas uma consulta do dia é sempre recusada, ou o dia vem sem nada."""
     dia_completo["grade"] = grade_de("jatai", 97, 100)

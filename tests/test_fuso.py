@@ -201,7 +201,7 @@ def test_so_o_historico_de_ariquemes_e_refeito(monkeypatch):
     for slug in coletor.CIDADES:
         cidade(monkeypatch, slug)
         v = 17.0 + (coletor.REV_CIDADE.get(slug, 0) / 100 if slug != "ariquemes" else 0)
-        idx = {"dias": {ha(k): {"s": "final", "v": v, "ap": 2} for k in range(1, 121)}}
+        idx = {"dias": {ha(k): {"s": "final", "v": v, "ap": 2, "cf": coletor.CF_V} for k in range(1, 121)}}
         fundo = coletor.dias_refazer(idx, DIA)
         if slug != "ariquemes":
             assert coletor.proximo_dia_antigo(idx, DIA, 0) is None and fundo == []
@@ -257,8 +257,8 @@ def test_datas_das_ruas_guardadas_somam_1h_uma_vez_so(monkeypatch, tmp_path, slu
 def test_dia_que_nao_foi_refeito_volta_para_a_fila_depois_de_6_horas(monkeypatch):
     cidade(monkeypatch, "ariquemes")
     d3, d20 = ((dt.date.fromisoformat(DIA) - dt.timedelta(days=k)).isoformat() for k in (3, 20))
-    v = {"s": "final", "v": 17.0, "ap": 2, "n": 1}
-    dias = {(dt.date.fromisoformat(DIA) - dt.timedelta(days=k)).isoformat(): {"s": "final", "v": coletor.versao(), "ap": 2} for k in range(1, 61)}
+    v = {"s": "final", "v": 17.0, "ap": 2, "n": 1, "cf": coletor.CF_V}
+    dias = {(dt.date.fromisoformat(DIA) - dt.timedelta(days=k)).isoformat(): {"s": "final", "v": coletor.versao(), "ap": 2, "cf": coletor.CF_V} for k in range(1, 61)}
     dias.update({d3: dict(v), d20: dict(v)})
     for d in (d3, d20):
         coletor.desistir(dias[d])

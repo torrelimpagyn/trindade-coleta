@@ -53,7 +53,7 @@ def test_sem_rastreio_para_comparar_vale_a_inlog():
 
 
 def test_dia_anterior_a_regra_fica_como_foi_fechado():
-    o = conferido(100, 71.4, dia="2026-12-29")
+    o = conferido(100, 71.4, dia="2026-05-29")
     assert "nc" not in o and coletor.pct_gps(o) == 100
 
 
@@ -81,5 +81,6 @@ def test_o_dia_montado_ja_sai_conferido(monkeypatch):
 
 
 def test_dia_montado_antes_da_regra_nao_leva_a_marca(monkeypatch):
+    monkeypatch.setattr(coletor, "DUPLA_DESDE", "2026-12-29")
     d = tv.monta(monkeypatch, tv.reta(30), [tv.ANEL])
     assert "cf" not in d

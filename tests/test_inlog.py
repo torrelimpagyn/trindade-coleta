@@ -130,7 +130,7 @@ def test_agenda_de_ontem_e_setor_sem_macro_valem_o_rastreio():
 
 def test_sem_rastreio_ou_dia_ja_fechado_fica_como_era():
     assert valor(88, None)["vp"] == 88
-    assert "vp" not in valor(91.2, 94.8, dia="2026-12-29")
+    assert "vp" not in valor(91.2, 94.8, dia="2026-05-29")
 
 
 # ---- caminhão fazendo o setor sem macro
@@ -157,8 +157,12 @@ def inexistente(v="AN-06", cv=9):
 PLANO = [rota([trecho(1, (LA, LO), (LA + .015, LO))], {1: "DS"})]
 
 
-def dia_montado(monkeypatch, grade, historico=(), controles=(), catalogo=None, aneis=None, passagens=(), at="final", gpsx=None, plano=None, desde=DIA, quem="AN-06", ontem=()):
-    """historico: rastreador completo do caminhão, ou {código: pontos} (None: a INLOG não respondeu); passagens: quem a INLOG viu em volta da rota."""
+def dia_montado(monkeypatch, grade, historico=(), controles=(), catalogo=None, aneis=None, passagens=(), at="final", gpsx=None, plano=None, desde=DIA, quem="AN-06", ontem=(), amanha=None, inteiro=False):
+    """historico: rastreador completo do caminhão, ou {código: pontos} (None: a INLOG não respondeu); passagens: quem a INLOG viu em volta da rota;
+    amanha: grade do dia seguinte (sem dizer: a mesma do dia, com os setores do catálogo); inteiro: devolve tudo o que montar devolveu."""
+    if amanha is None:
+        amanha = [*grade, *(linha(x["Setor"], cod=x["CodigoSetor"], Turno=x.get("Turno")) for x in (catalogo or {}).values())]
+
     def rastreador(url):
         h = historico.get(url.split("codigoVeiculo=")[1].split("&")[0]) if isinstance(historico, dict) else historico
         if h is None:
@@ -172,7 +176,7 @@ def dia_montado(monkeypatch, grade, historico=(), controles=(), catalogo=None, a
 
     class S:
         def get(self, url, **k):
-            j = ({"Data": {"Data": [dict(x) for x in (grade if DIA in url else ontem if "2026-12-27" in url else [])]}} if "CarregarGridPorData" in url else list(controles.get(url[-10:], ()) if isinstance(controles, dict) else controles) if "CarregarRotaCompleta" in url
+            j = ({"Data": {"Data": [dict(x) for x in (grade if DIA in url else ontem if "2026-12-27" in url else amanha if "2026-12-29" in url else [])]}} if "CarregarGridPorData" in url else list(controles.get(url[-10:], ()) if isinstance(controles, dict) else controles) if "CarregarRotaCompleta" in url
                  else rastreador(url) if "CarregarHistoricoVeiculoPorData" in url else planejada() if "CarregarRotasPlanejadas" in url
                  else [{"IdentificadorVeiculo": quem, "Historico": [dict(h) for h in passagens]}] if "BuscarPassagens" in url else {} if "Detalhes" in url else [])
             return type("R", (), {"status_code": 200, "text": "", "json": staticmethod(lambda: j)})
@@ -181,9 +185,10 @@ def dia_montado(monkeypatch, grade, historico=(), controles=(), catalogo=None, a
     monkeypatch.setattr(coletor, "frota_recente", lambda *a: set())
     monkeypatch.setattr(coletor, "setores_recentes", lambda *a: catalogo or {})
     monkeypatch.setattr(coletor, "aneis_cidade", lambda *a: aneis or {"1": [ANEL]})
-    L = coletor.montar(S(), DIA, tv.CADASTRO, at)[0]["S"]
+    d = coletor.montar(S(), DIA, tv.CADASTRO, at)[0]
+    L = d["S"]
     assert len({o["s"] for o in L}) == len(L), "setor repetido no painel"
-    return {o["s"]: o for o in L}
+    return d if inteiro else {o["s"]: o for o in L}
 
 
 def controle(H, fim=None):
@@ -539,3 +544,106 @@ def test_manha_de_madrugada_com_garagem_e_rastreador_completo(monkeypatch):
     o = dia_montado(monkeypatch, [linha("1004 - SEG/QUI/SAB - MATUTINO", Turno="MATUTINO")], controles=[c], ontem=ontem, passagens=h, at="09:00")["1004"]
     assert o.get("trk") == ["AN-06"] and [g[1:3] for g in o["gps"]] == [["04:00", "04:00"]]
     assert (o["saida"], o["cedo"], o["entrada"]) == ("04:00", "01:35", "04:00") and o["scedo"] == "01:35"
+
+
+# ---- a manhã aberta na véspera conta num dia só, e o peso vai junto
+MANHA_1004 = linha("1004 - TER/QUI/SAB - MATUTINO", Turno="MATUTINO")
+
+
+@pytest.mark.parametrize("inicio", ["2026-12-28T23:17:00", "2026-12-29T01:06:00"])
+@pytest.mark.parametrize("amanha, fica", [([MANHA_1004], False), ([MANHA_1004, NOITE], True), ([linha("2004 - DIARIA - MATUTINO", cod=2)], True), ([], True)])
+def test_a_vespera_so_larga_a_coleta_que_o_dia_seguinte_pega(monkeypatch, inicio, amanha, fica):
+    """Se o dia seguinte tem turno da noite, ou nem tem o setor, ele não pega a coleta: sem isto ela sumia dos dois."""
+    g, c = madrugada(inicio, nome=MANHA_1004["Setor"])
+    d = dia_montado(monkeypatch, g, controles={DIA: [c]}, amanha=amanha, inteiro=True)
+    assert (d["S"][0]["sit"] == "EXECUTADO") == fica and d.get("sg") == (None if fica else ["1004"])
+
+
+@pytest.mark.parametrize("turno", ["MATUTINO", "MANHA"])
+def test_manha_com_qualquer_nome_e_pega_na_vespera(monkeypatch, turno):
+    nome = "1004 - SEG/QUI/SAB - " + turno
+    ontem, c = madrugada("2026-12-27T23:17:00", nome=nome)
+    ontem[0]["Turno"] = turno
+    assert dia_montado(monkeypatch, [linha(nome, Turno=turno)], controles=[c], ontem=ontem)["1004"]["sit"] == "EXECUTADO"
+
+
+def test_peso_acompanha_a_coleta_da_madrugada(monkeypatch):
+    g, c = madrugada("2026-12-29T01:06:00", nome="1004 - DIARIA - MATUTINO")
+    g[0].update(Peso=5000, CodigoSetorRealizado=77)
+    assert "peso" not in dia_montado(monkeypatch, g, controles={DIA: [c]})["1004"]
+    assert dia_montado(monkeypatch, [*g, NOITE], controles={DIA: [c]})["1004"]["peso"] == 5000
+    ontem, c = madrugada("2026-12-28T01:06:00", nome="1004 - DIARIA - MATUTINO")
+    ontem[0].update(Peso=5000, CodigoSetorRealizado=77)
+    m = linha("1004 - DIARIA - MATUTINO", Turno="MATUTINO")
+    d = dia_montado(monkeypatch, [m], controles=[c], ontem=ontem, inteiro=True)
+    assert d["S"][0]["peso"] == 5000 and d["ph"] == coletor.assinatura(coletor.pesos_grade(ontem))   # a conferência do peso acha o mesmo, e não regrava
+    assert "peso" not in dia_montado(monkeypatch, [m, NOITE], controles=[c], ontem=ontem)["1004"]
+
+
+@pytest.mark.parametrize("inicio", ["2026-12-28T23:17:00", "2026-12-29T01:06:00"])
+@pytest.mark.parametrize("outra", [[], [linha("1004 - DIARIA", Turno="MATUTINO")], [linha("2001 - DIARIA - DIURNO", cod=2, Turno="MANHA")]])
+def test_turno_que_a_linha_da_coleta_nao_traz(monkeypatch, inicio, outra):
+    """O turno pode vir em outra linha do setor, ou do jeito que a cidade chama o diurno: a véspera e o dia seguinte decidem igual."""
+    nome = "1004 - DIARIA - DIURNO" if outra and outra[0]["Turno"] == "MANHA" else "1004 - DIARIA" if outra else "1004 - DIARIA - MANHA"
+    g, c = madrugada(inicio, nome=nome)
+    g[0].update(Turno="", Peso=5000, CodigoSetorRealizado=77)
+    prog = [linha(nome, Turno=outra[0]["Turno"] if outra else "")] + [x for x in outra if x["CodigoSetor"] != 1]
+    vespera = dia_montado(monkeypatch, [*g, *outra], controles={DIA: [c]}, amanha=prog, aneis=DOIS)["1004"]
+    assert (vespera["sit"], "peso" in vespera) != ("EXECUTADO", True) and not vespera.get("gps") and "peso" not in vespera
+    ini = (dt.datetime.fromisoformat(inicio) - dt.timedelta(days=1)).isoformat()
+    ontem, c = madrugada(ini, nome=nome)
+    ontem[0].update(Turno="", Peso=5000, CodigoSetorRealizado=77)
+    o = dia_montado(monkeypatch, prog, controles=[c], ontem=[*ontem, *outra], aneis=DOIS)["1004"]
+    assert o["gps"] and o["peso"] == 5000
+
+
+def test_apoio_nao_traz_de_volta_a_coleta_da_manha_seguinte(monkeypatch):
+    nome = "1004 - DIARIA - MATUTINO"
+    g, seguinte = madrugada("2026-12-29T01:06:00", pct=100, nome=nome)
+    seguinte = dict(seguinte, Veiculo={"Identificador": "AN-07"}, CodigoVeiculo=10)
+    c = controle([tv.ponto(i * 10, LA + i * .00025, LO) for i in range(25)], "2026-12-28T09:00:00")
+    o = dia_montado(monkeypatch, g, controles={DIA: [c, seguinte]}, passagens=hist(130, desde=1026), quem="AN-07")["1004"]
+    assert o["vp"] == o["pgps"] < 60
+
+
+def test_apontamentos_acompanham_a_coleta(monkeypatch):
+    pedidos = []
+    monkeypatch.setattr(coletor, "apontamentos", lambda s, L, *a, **k: pedidos.append(sorted(x["CodigoSetorRealizado"] for x in L if x.get("CodigoSetorRealizado"))) or {})
+    nome = "1004 - DIARIA - MATUTINO"
+    g, c = madrugada("2026-12-29T01:06:00", nome=nome)
+    g[0]["CodigoSetorRealizado"] = 77
+    ontem, c2 = madrugada("2026-12-28T01:06:00", nome=nome)
+    ontem[0]["CodigoSetorRealizado"] = 66
+    dia_montado(monkeypatch, [*g, linha("2004 - DIARIA - DIURNO", cod=2, sit="EXECUTADO", CodigoSetorRealizado=88)], controles={DIA: [c], "2026-12-27": [c2]}, ontem=ontem, aneis=DOIS)
+    assert pedidos == [[66, 88]]
+
+
+@pytest.mark.parametrize("inicio, turno, passa", [("29/12 04:30", "MATUTINO", True), ("29/12 04:30", "DIURNO", True), ("29/12 04:30", "NOTURNO", False), ("29/12 02:30", "MATUTINO", False)])
+def test_peso_da_coleta_comecada_depois_das_quatro_em_cidade_com_noite(monkeypatch, inicio, turno, passa):
+    """A coleta vai para o dia seguinte pela hora, em qualquer cidade: o peso vai junto."""
+    monkeypatch.setattr(coletor, "CID", dict(coletor.CIDADES["anapolis"], slug="anapolis"))
+    nome = "1004 - DIARIA - " + turno
+    y = linha(nome, Turno=turno, Peso=5000, CodigoSetorRealizado=77, DisplayDataInicioAtividade=inicio)
+    outro = [linha(nome, Turno=turno), NOITE]
+    peso = lambda L: sum(p["kg"] for p in coletor.pesos_grade(L).values())
+    assert peso(coletor.linhas_da_coleta(DIA, [], [y, NOITE], outro)) == (0 if passa else 5000)
+    assert peso(coletor.linhas_da_coleta("2026-12-29", [y, NOITE], outro, [])) == (5000 if passa else 0)
+
+
+@pytest.mark.parametrize("falha, at, cai", [(coletor.requests.Timeout, "12:00", True), (coletor.requests.Timeout, "final", True), (SystemExit, "final", True), (SystemExit, "12:00", False)])
+def test_grade_da_vespera_fora_do_ar(monkeypatch, falha, at, cai):
+    """Ao vivo fica a última coleta boa; no fechamento, tenta de novo: a coleta que a véspera guardou não pode sumir dos dois dias."""
+    real, pedidos = coletor.pegar_json, []
+
+    def pegar(s, u, **k):
+        if u == coletor.GRID.format(d="2026-12-27"):
+            pedidos.append(u)
+            raise falha("fora do ar")
+        return real(s, u, **k)
+    monkeypatch.setattr(coletor, "pegar_json", pegar)
+    if cai:
+        with pytest.raises(falha):
+            dia_montado(monkeypatch, [linha()], at=at)
+    else:
+        assert "1004" in dia_montado(monkeypatch, [linha()], at=at)
+    assert len(pedidos) == 1
