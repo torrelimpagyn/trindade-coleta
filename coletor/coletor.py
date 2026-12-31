@@ -961,15 +961,22 @@ def de_manha(o):
     return norm(o.get("turno")) in ("MATUTINO", "MANHA")
 
 
-def horas_do_dia(o, zero):
-    """Manhã que começou de madrugada: o dia do painel vai das 04h às 04h, e hora de antes disso cairia no fim do turno. O percurso
-    fica inteiro, as horas de entrada passam a 04:00 e a verdadeira fica em cedo. zero: quando o caminhão começou no setor."""
-    o["cedo"] = zero.strftime("%H:%M")
+def horas_do_dia(o):
+    """Manhã que começou de madrugada (cedo: hora em que o caminhão entrou no setor): o dia do painel vai das 04h às 04h, e hora de
+    antes disso cairia no fim do turno. O percurso fica inteiro, as horas de entrada e de saída da garagem passam a 04:00, e a
+    verdadeira da garagem fica em scedo. Depois de tudo pronto: até lá valem as horas verdadeiras."""
     no_dia = lambda h: "04:00" if h and (h < "04:00" or h >= "22:00") else h
-    o["entrada"] = no_dia(o["entrada"])
+    o["entrada"] = no_dia(o.get("entrada"))
+    if o.get("saida") and no_dia(o["saida"]) != o["saida"]:
+        o["scedo"], o["saida"] = o["saida"], "04:00"
     if o.get("ini"):
         o["ini"][2] = no_dia(o["ini"][2])
-    o["gps"] = [[g[0], no_dia(g[1]), no_dia(g[2]), *g[3:]] for g in o["gps"]]
+    for g in o.get("gps") or []:   # [caminhão, início, fim, pontos, segundos desde a meia-noite do dia]
+        seg = [int(x, 36) for x in g[4].split(",") if x]
+        if seg and seg[0] < 14400:
+            g[1] = "04:00"
+            if sum(seg) < 14400:
+                g[2] = "04:00"
 
 
 def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=False, frota=None, gar=None, noite=None, tem_noite=True):
@@ -1040,7 +1047,7 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
         marca_gps(o, escolhidos, dia, hoje, no_setor)
         zero = min(dl[0][0] for _, dl in escolhidos.values())
         if zero < MADRUGADA(dia):
-            horas_do_dia(o, zero)
+            o["cedo"] = zero.strftime("%H:%M")
 
 
 def marca_gps(o, escolhidos, dia, hoje, no_setor):
@@ -2303,7 +2310,7 @@ def montar(s, dia, cad, at):
             if len(u) > 1:
                 o["gps"].append([v, u[0][0].strftime("%H:%M"), u[-1][0].strftime("%H:%M"), *rastro_com_hora(u, dia)])
         if madruga and n_ontem and te and te < MADRUGADA(dia):
-            horas_do_dia(o, te)
+            o["cedo"] = te.strftime("%H:%M")
         o["_tr"] = {v: (min(t for t, _ in tr), max(t for t, _ in tr)) for v, tr in trilhas.items() if tr}
         if at != "final":   # posição mais recente de cada caminhão do setor e a velocidade média dos últimos 10 min (placa no mapa)
             o["vivo"] = []
@@ -2511,6 +2518,8 @@ def montar(s, dia, cad, at):
     setores += [dict(o) for o in fora["S"] if o["s"] not in na_grade]   # guardado há pouco, e a macro pode ter sido aberta depois
     for o in setores:
         o.pop("_trv", None); o.pop("_tr", None); o.pop("_gv", None)
+        if o.get("cedo"):
+            horas_do_dia(o)
         conferir_inlog(o, dia)   # por último: o rastreio já está completo, com os caminhões de apoio
         acertar_previsao(o)
         if o.get("nc"):
