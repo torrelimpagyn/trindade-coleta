@@ -528,3 +528,14 @@ def test_fechamento_sem_macro_nao_acha_a_manha_seguinte_pelo_gps(monkeypatch):
     m = [linha("1004 - DIARIA - MATUTINO", Turno="MATUTINO"), inexistente()]
     assert dia_montado(monkeypatch, m, h, passagens=h)["1004"]["sit"] == "AGUARDANDO"
     assert dia_montado(monkeypatch, [*m, NOITE], h, passagens=h)["1004"]["sit"] == "GPS"
+
+
+def test_manha_de_madrugada_com_garagem_e_rastreador_completo(monkeypatch):
+    """O rastreador do caminhão é juntado ao do controle depois, e não pode trazer de volta a hora de antes das 04h."""
+    ontem, c = madrugada("2026-12-28T01:35:00")
+    patio = [dict(tv.ponto(0, *tv.CADASTRO["garagem"]), DataHoraCompleta="2026-12-28T01:%02d:00" % m) for m in range(20, 30)]
+    c["RastreamentoHistorico"] = patio + c["RastreamentoHistorico"]
+    h = hist(20, desde=-350)   # 02:10 às 02:30
+    o = dia_montado(monkeypatch, [linha("1004 - SEG/QUI/SAB - MATUTINO", Turno="MATUTINO")], controles=[c], ontem=ontem, passagens=h, at="09:00")["1004"]
+    assert o.get("trk") == ["AN-06"] and [g[1:3] for g in o["gps"]] == [["04:00", "04:00"]]
+    assert (o["saida"], o["cedo"], o["entrada"]) == ("04:00", "01:35", "04:00") and o["scedo"] == "01:35"
