@@ -82,3 +82,55 @@ test('passar do expediente continua sendo o aviso principal', () => {
   const v = pagina().ve(dia([rota({ eta: '13:30' })]), '2000');
   assert.match(v.obs.txt, /do expediente$/);
 });
+
+test('confirmada: aparece o número da INLOG, e não o do rastreio, em toda tela', () => {
+  const s = saiu({ pct: 91.2, pgps: 94.8, vp: 91.2, nc: undefined }), d = dia([s]), v = pagina().ve(d, '2000');
+  assert.deepEqual([v.k, v.pct, v.obs.txt], ['in', 91, '']);
+  assert.deepEqual([...consulta(s, d)], ['in', 91]); assert.equal(pgRel(s), 91);
+  assert.match(texto(v.F), /Pela INLOG 91%.*O rastreio confirma o número da INLOG: vale o da INLOG\./);
+});
+
+test('o caminhão passou e a INLOG não registrou: vale o rastreio e a ficha diz por quê', () => {
+  const s = saiu({ pct: 73, pgps: 96.2, vp: 96.2, nc: undefined }), d = dia([s]), v = pagina().ve(d, '2000');
+  assert.deepEqual([v.k, v.pct], ['fi', 96]); assert.deepEqual([...consulta(s, d)], ['fi', 96]); assert.equal(pgRel(s), 96);
+  assert.match(texto(v.F), /O caminhão passou em mais ruas do que a INLOG registrou: vale o do rastreio\./);
+});
+
+test('rota por dia da semana: a ficha mostra a conta da INLOG só na rota do dia', () => {
+  const v = pagina().ve(dia([saiu({ pct: 77.17, pr: 93.1, pgps: 95, vp: 93.1, nc: undefined })]), '2000');
+  assert.equal(v.pct, 93); assert.match(texto(v.F), /Pela INLOG, só na rota do dia 93%.*Pela INLOG, com as rotas dos outros dias 77%/);
+});
+
+test('setor feito sem macro aberta: aparece com o aviso, dentro ou fora da programação', () => {
+  const sem = { sit: 'GPS', fonte: 'gps', pct: 0, pgps: 60, vp: 60, nc: undefined, fim_gps: '08:40' };
+  const v = pagina().ve(dia([rota({ ...sem, ritmo: 18, eta: '10:02' })]), '2000');
+  assert.deepEqual([v.k, v.pct, v.obs.tom, v.obs.txt], ['ex', 60, 'atencao', 'sem macro aberta na INLOG']);
+  assert.match(texto(v.F), /Pela INLOG não registrou.*Nenhuma macro foi aberta para esta rota: vale o do rastreio\./);
+  const T = vm.runInContext('Telas', ctxC), o = T.observacao({ repasse: true, semMacro: true });
+  assert.equal(o.txt, 'sem macro, fora da programação'); assert.equal(T.observacao({ repasse: true }).txt, 'repasse, fora da média');
+});
+
+test('rota por dia da semana sem confirmação: o aviso traz o número da INLOG na rota do dia', () => {
+  const v = pagina().ve(dia([rota({ pct: 45, pr: 98, pgps: 60, vp: 60 })]), '2000');
+  assert.deepEqual([v.pct, v.obs.txt], [60, 'INLOG marca 98%, o rastreio não confirma']);
+  assert.match(texto(v.R), /INLOG marca 98%, o rastreio não confirma/);
+});
+
+test('rota sem rastreio para comparar: a ficha diz que vale o número da INLOG', () => {
+  const v = pagina().ve(dia([rota({ pct: 88, pgps: undefined, vp: 88, nc: undefined, lin: [] })]), '2000');
+  assert.equal(v.pct, 88); assert.match(texto(v.F), /Não há rastreio para comparar nesta rota: vale o da INLOG\./);
+});
+
+test('sem macro: a tela não afirma que não houve parada nem viagem ao aterro', () => {
+  const s = rota({ sit: 'GPS', fonte: 'gps', pct: 0, pgps: 60, vp: 60, nc: undefined, fim_gps: '08:40' }), F = texto(pagina().ve(dia([s]), '2000').F);
+  assert.doesNotMatch(F, /Nenhuma viagem ao aterro|Nenhuma parada/);
+  assert.match(F, /Sem macro aberta na INLOG, as viagens ao aterro desta rota não são medidas\..*Sem macro aberta na INLOG, as paradas desta rota não são medidas\./);
+  const corpo = rel.match(/const npar = .*/)[0] + '\nconst saiu = () => true, hmin = String;\n' + rel.match(/const parTxt = .*/)[0];
+  assert.equal(new Function('s', corpo + '\nreturn parTxt(s)')(s), '—');
+});
+
+test('consulta de endereço: caminhão fora da programação que ainda não passou ali não vira dia de coleta', () => {
+  const f = vm.runInContext('Endereco.QR.rotaDoPonto', ctxC), r = { k: 'ex' };
+  assert.equal(f({ fp: 1 }, r, null), null);
+  assert.equal(f({ fp: 1 }, r, { min: 500 }), r); assert.equal(f({}, r, null), r); assert.equal(f(null, null, null), null);
+});

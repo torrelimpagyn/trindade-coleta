@@ -650,8 +650,20 @@ def test_cidade_sem_rotas_publicadas_comeca_a_lista(area, publicado, monkeypatch
 
 
 # ------------------------------------------------ pedido de Ariquemes: a rota editada em 24/12 não pegou os dias que estavam fora do índice
+PEDIDOS = os.path.join(os.path.dirname(__file__), "..", "coletor", "refazer_manual.json")
+
+
+def test_dia_30_e_refeito_nas_12_cidades(area, publicado, monkeypatch):
+    """30/12/2026 foi fechado com ruas que a INLOG não conta: refeito uma vez, sem mexer nos dias anteriores."""
+    pedidos = [p for p in json.load(open(PEDIDOS, encoding="utf-8")) if p["id"].endswith("-2026-12-31")]
+    assert sorted(p["cidade"] for p in pedidos) == sorted(coletor.CIDADES) and len({p["id"] for p in pedidos}) == 12
+    assert {(p["de"], p["ate"]) for p in pedidos} == {("2026-12-30", "2026-12-30")}
+
+
 def test_pedido_de_ariquemes_marca_os_16_dias_e_nao_repete_o_de_anapolis(area, publicado, monkeypatch, capsys):
-    monkeypatch.setattr(coletor, "MANUAL_ARQ", os.path.join(os.path.dirname(__file__), "..", "coletor", "refazer_manual.json"))
+    arq = area / "pedidos.json"
+    arq.write_text(json.dumps([p for p in json.load(open(PEDIDOS, encoding="utf-8")) if not p["id"].endswith("-2026-12-31")]), encoding="utf-8")
+    monkeypatch.setattr(coletor, "MANUAL_ARQ", str(arq))
     publicado[pasta("anapolis") + "index.json"]["manual"] = ["anapolis-2026-12-16"]
     publicado[pasta("ariquemes") + "index.json"]["dias"]["2026-12-13"] = {"s": "vazio", "v": 17.0}
     coletor.pedidos_manuais("2026-12-24")
@@ -789,3 +801,19 @@ def test_dia_na_hora_antiga_nao_recebe_so_os_apontamentos(monkeypatch):
     assert coletor.dias_complemento(idx, HOJE.isoformat()) == []
     coletor.usar_cidade("jatai")
     assert coletor.dias_complemento(idx, HOJE.isoformat()) == [ha(20)]
+
+
+@pytest.mark.parametrize("fora, sem_resposta, fecha", [(1, 1, False), (1, 0, True), (0, 1, True)])
+def test_ontem_nao_fecha_sem_o_setor_fora_da_programacao_quando_falta_resposta(area, inlog, publicado, monkeypatch, fora, sem_resposta, fecha):
+    """O caminhão sem macro só é achado pelo rastreador: sem a resposta dele, o setor sumiria do dia para sempre."""
+    for slug in coletor.CIDADES:
+        publicado[pasta(slug) + "index.json"]["dias"][ONTEM] = em_aberto(**({"nf": fora} if fora else {}))
+    monta = coletor.montar
+
+    def montar(*a, **k):
+        coletor._CONS["f"] += sem_resposta
+        return monta(*a, **k)
+    monkeypatch.setattr(coletor, "montar", montar)
+    inlog.resposta = setores()
+    coletor.main()
+    assert (dias_locais(area, "jatai")[ONTEM]["s"] == "final") == fecha
