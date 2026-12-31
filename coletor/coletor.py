@@ -1073,13 +1073,13 @@ def caminhoes_grade(grades):
     return out
 
 
-def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome_ctrl, gar, ater, hoje, espera=(), servico=None):
+def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome_ctrl, gar, ater, hoje, espera=(), servico=None, tem_noite=True):
     """Caminhões coletando sem macro aberta em setor que não está na grade do dia (Timóteo 1004, 30/12/2026: na INLOG o caminhão
     aparecia em "INEXISTENTE", e metade do setor foi feita). Lê o rastreador completo de cada caminhão da cidade, tira o tempo em
     que ele fazia o setor da macro dele e procura períodos de coleta dentro dos outros setores da cidade.
     - 10 min ou mais seguidos, 15 min ou mais no total, a maior parte dos pontos lentos no setor e o que coleta_sem_macro pede;
     - área que também é de um setor da grade de hoje não conta: a coleta é dele;
-    - o fim do turno da noite anterior não conta (fim_da_noite), nem o que veio depois de abrir a macro de serviços especiais
+    - o fim do turno da noite anterior não conta (fim_da_noite; só na cidade que tem esse turno, tem_noite), nem o que veio depois de abrir a macro de serviços especiais
       (servico: {caminhão: hora}).
     Devolve {"S": setores prontos para o painel, "c": códigos de espera em que já há caminhão coletando antes da hora do turno,
     "n": {caminhão: até quando estava no turno da noite anterior}, "f": caminhões de que a INLOG não mandou o rastreio, ou a rota do setor que eles faziam}."""
@@ -1111,7 +1111,7 @@ def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome
             res["f"].append(v)
             continue
         tr = [(t, q, vel) for t, (q, vel) in sorted(pts.items())]
-        noite = fim_da_noite(tr, jan0, na_gar)
+        noite = fim_da_noite(tr, jan0, na_gar) if tem_noite else None
         if noite:
             res["n"][idv(v)] = noite.isoformat()
         tr = [x for x in tr if max(jan0, noite or jan0) <= x[0] < min(jan1, (servico or {}).get(v, jan1)) and not ocupado(nome_ctrl.get(idv(v), v), x[0], x[1], None)]
@@ -2081,6 +2081,8 @@ def montar(s, dia, cad, at):
         g_ontem = pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]
     except (SystemExit, Exception):
         g_ontem = []
+    # Trindade não tem turno da noite: lá o caminhão que está na rua às 04h já faz a manhã de hoje (em 31/12/2026 ela saiu à 01h)
+    tem_noite = any("NOTURN" in norm(y.get("Turno")) + norm(y.get("Setor")) for y in grid["Data"]["Data"] + g_ontem if da_cidade(y.get("MacroSetor"), y.get("Setor")))
     cams = caminhoes_grade([grid["Data"]["Data"], g_ontem])   # quem está sem macro aberta também é caminhão da cidade
     if dia >= DUPLA_DESDE:
         frota.update(idv(v) for v in cams)
@@ -2388,7 +2390,7 @@ def montar(s, dia, cad, at):
             cat = {c: x for c, x in setores_recentes(s, dia).items() if c not in na_grade}
             an_cat = aneis_cidade(s, list(cat.values()), dia) if cat else {}
             anel = lambda c: [dec(r) for r in cad["setores"].get(c, {}).get("aneis", [])] if cad.get("setores") else an_cat.get(str(cat[c]["CodigoSetor"])) or []
-            fora = fora_da_programacao(s, dia, setores, cams, cat, anel, ocupado, {idv(v): v for v in por_veic}, gar, ater, hoje, [o["s"] for o, _ in pend if antes_da_hora(o)], servico)
+            fora = fora_da_programacao(s, dia, setores, cams, cat, anel, ocupado, {idv(v): v for v in por_veic}, gar, ater, hoje, [o["s"] for o, _ in pend if antes_da_hora(o)], servico, tem_noite)
             if ant and fora["f"]:   # a INLOG não mandou o rastreio ou a rota agora: fica o que já se sabia desses caminhões
                 novo = {o["s"]: o for o in fora["S"]}
                 novo.update({o["s"]: o for o in ant["S"] if set(o["veic"]) & set(fora["f"]) and (o["s"] not in novo or (novo[o["s"]]["pgps"] or 0) < (o["pgps"] or 0))})
