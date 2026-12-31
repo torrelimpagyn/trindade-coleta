@@ -899,7 +899,7 @@ def turno_do_setor(x, rotulos=None):
 
 SEM_MACRO_COB, SEM_MACRO_PTS = 10, 30   # caminhão sem macro num setor: a partir de 10% da rota e 30 pontos coletando (menos que isso, estava de passagem)
 SEM_MACRO_VEL = 12, 15                  # km/h de média no setor: até 12, ou até 15 com 20% ou mais da rota (nas coletas com macro de 30/12/2026, 97% ficaram até 11; travessia fica acima de 15)
-CAMPOS_GPS = ("sit", "fonte", "veic", "pgps", "entrada", "ini", "gps", "dist", "vel", "fim_gps", "pos", "ult", "vivo", "ritmo", "eta")
+CAMPOS_GPS = ("sit", "fonte", "veic", "pgps", "entrada", "ini", "gps", "dist", "vel", "fim_gps", "pos", "ult", "vivo", "ritmo", "eta", "cedo")
 GPSX = {}
 
 
@@ -954,17 +954,40 @@ def fim_da_noite(P, vira, na_gar):
     return ult + dt.timedelta(seconds=1)
 
 
-def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=False, frota=None, gar=None, noite=None):
+MANHA_SEGUINTE = lambda dia: dt.datetime.fromisoformat(dia) + dt.timedelta(hours=22)   # cidade sem turno da noite: daí em diante, setor da manhã é a coleta do dia seguinte
+
+
+def de_manha(o):
+    return norm(o.get("turno")) in ("MATUTINO", "MANHA")
+
+
+def horas_do_dia(o, zero):
+    """Manhã que começou de madrugada: o dia do painel vai das 04h às 04h, e hora de antes disso cairia no fim do turno. O percurso
+    fica inteiro, as horas de entrada passam a 04:00 e a verdadeira fica em cedo. zero: quando o caminhão começou no setor."""
+    o["cedo"] = zero.strftime("%H:%M")
+    no_dia = lambda h: "04:00" if h and (h < "04:00" or h >= "22:00") else h
+    o["entrada"] = no_dia(o["entrada"])
+    if o.get("ini"):
+        o["ini"][2] = no_dia(o["ini"][2])
+    o["gps"] = [[g[0], no_dia(g[1]), no_dia(g[2]), *g[3:]] for g in o["gps"]]
+
+
+def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=False, frota=None, gar=None, noite=None, tem_noite=True):
     """Setor sem controle na INLOG (aparece como AGUARDANDO 0%): procura no GPS os veículos que coletaram nele
     (passagens perto do setor, devagar, dentro do polígono). Se achar, o setor vira "realizado pelo GPS".
     Hoje: basta o caminhão estar coletando no setor agora (10 min ou mais, a maior parte dos pontos lentos dos
     últimos 40 min dentro dele), mesmo que a INLOG mostre o setor zerado ou o caminhão num controle "INEXISTENTE".
-    noite: {caminhão: até quando ele ainda estava no turno da noite anterior}."""
+    noite: {caminhão: até quando ele ainda estava no turno da noite anterior}.
+    tem_noite: a cidade tem turno da noite; na que não tem, o setor da manhã conta desde a meia-noite."""
     if not urls_passagens(o, dia):
         return
     resp = passagens(s, o, dia, MAX_CAIXAS)   # em volta da rota (o polígono pode ter partes longe)
     jan0, jan1 = dia_operacional(dia)
-    jan0 = max(jan0, MADRUGADA(dia))   # sem controle na INLOG: o GPS de antes das 04h é o fim do turno da noite anterior
+    if tem_noite or not de_manha(o):
+        jan0 = max(jan0, MADRUGADA(dia))   # sem controle na INLOG: o GPS de antes das 04h é o fim do turno da noite anterior
+    else:
+        jan0 = dt.datetime.fromisoformat(dia)
+        jan1 = jan1 if hoje else MANHA_SEGUINTE(dia)
     por_v, n_ocup, outros = {}, {}, set()
     for blk in resp:
         for h in blk.get("Historico") or []:
@@ -1015,6 +1038,9 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
             escolhidos[v] = sem[1:] if sem and dom is None else (tr, dentro_lento)
     if escolhidos:
         marca_gps(o, escolhidos, dia, hoje, no_setor)
+        zero = min(dl[0][0] for _, dl in escolhidos.values())
+        if zero < MADRUGADA(dia):
+            horas_do_dia(o, zero)
 
 
 def marca_gps(o, escolhidos, dia, hoje, no_setor):
@@ -1125,6 +1151,8 @@ def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome
         for c in catalogo:
             an = fechar(aneis_de(c))
             per = periodos(an)
+            if not (tem_noite or hoje) and de_manha({"turno": TURNO_FIXO.get(CID.get("slug"), {}).get(c) or turno_cidade(turno_do_setor(catalogo[c]))}):
+                per = [p for p in per if p[0][0] < MANHA_SEGUINTE(dia)]
             dl = [x for p in per for x in p]
             if len(dl) < SEM_MACRO_PTS or sum((p[-1][0] - p[0][0]).total_seconds() for p in per) < 900:
                 continue
@@ -1944,7 +1972,7 @@ def conferir_inlog(o, dia):
     meta = lambda p: int(p + 0.5) >= 95   # inteiro, como aparece
     if gps is None:
         o["vp"] = pct
-    elif o.get("agd") or not pct:
+    elif (o.get("agd") and not o.get("ag1")) or o.get("seg") or not pct:
         o["vp"] = gps
         if gps < pct:
             o["nc"] = 1
@@ -2067,22 +2095,24 @@ def montar(s, dia, cad, at):
     # (ex.: setor iniciado às 04h30 e contado na agenda de ontem). Nesses casos uso o registro de ontem.
     ontem = (dt.date.fromisoformat(dia) - dt.timedelta(days=1)).isoformat()
     ddmm = dia[8:10] + "/" + dia[5:7]
+    try:
+        g_ontem = pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]
+    except (SystemExit, Exception):
+        g_ontem = []
+    # Trindade não tem turno da noite (em Valparaíso ele se chama INTEGRAL): lá o caminhão que está na rua às 04h já faz a manhã de hoje (em 31/12/2026 ela saiu à 01h)
+    tem_noite = any(re.search("NOTURN|INTEGRAL", norm(y.get("Turno")) + norm(y.get("Setor"))) for y in grid["Data"]["Data"] + g_ontem if da_cidade(y.get("MacroSetor"), y.get("Setor")))
+    madruga = dia >= DUPLA_DESDE and not tem_noite   # a macro da manhã, aberta de madrugada, vai para a agenda de ontem
     emprestado = {}
     try:
         for y in pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]:
             if da_cidade(y.get("MacroSetor")):
                 frota.update(idv(y.get(k)) for k in ("Veiculo", "Placa") if y.get(k))
             y = grade_em_brasilia(y) if da_cidade(y.get("MacroSetor"), y.get("Setor")) else {}
-            if (y.get("DisplayDataInicioAtividade") or "").startswith(ddmm):
+            a = (y.get("DisplayDataInicioAtividade") or "").strip()
+            if a.startswith(ddmm) or (madruga and a.startswith(ontem[8:10] + "/" + ontem[5:7]) and a[6:11] >= "22:00" and "MATUTIN" in norm(y.get("Turno")) + norm(y.get("Setor"))):
                 emprestado[codigo(y.get("Setor"))] = y
     except SystemExit:
         pass
-    try:
-        g_ontem = pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]
-    except (SystemExit, Exception):
-        g_ontem = []
-    # Trindade não tem turno da noite: lá o caminhão que está na rua às 04h já faz a manhã de hoje (em 31/12/2026 ela saiu à 01h)
-    tem_noite = any("NOTURN" in norm(y.get("Turno")) + norm(y.get("Setor")) for y in grid["Data"]["Data"] + g_ontem if da_cidade(y.get("MacroSetor"), y.get("Setor")))
     cams = caminhoes_grade([grid["Data"]["Data"], g_ontem])   # quem está sem macro aberta também é caminhão da cidade
     if dia >= DUPLA_DESDE:
         frota.update(idv(v) for v in cams)
@@ -2142,7 +2172,7 @@ def montar(s, dia, cad, at):
         if not norm(x.get("Turno") or "") and turno_no_nome(x) and not (dn and dt.date.fromisoformat(dia).weekday() in dn):
             o["fp"] = 1   # nenhuma linha da grade traz turno e o nome não diz que o setor roda neste dia da semana: fora da programação (repasse ou controle aberto no setor errado)
         pontos, trilhas, km_pt, trv = [], {}, {}, {}
-        n_ok = n_velho = n_ontem = 0
+        n_ok = n_velho = n_ontem = n_seg = 0
         aberto = False   # algum controle do dia ainda sem fim na INLOG
         cpt, paradas = [], []   # acionamentos do compactador (sensor) e paradas longas no setor
         sens = [0, 0, 0]   # pontos com compactador, com porta aberta, com os dois
@@ -2150,13 +2180,17 @@ def montar(s, dia, cad, at):
         for fx, fd in fontes:
             for c in pegar_lista(s, ROTA.format(c=fx["CodigoSetor"], d=fd)):
                 ic = inicio_controle(c)
-                if ic and not (jan_ini <= ic < jan_fim):
+                cedo_x = madruga and fd != dia and de_manha(o) and ic is not None and jan_ini - dt.timedelta(hours=4) <= ic < jan_ini + dt.timedelta(hours=2)
+                if ic and not (jan_ini <= ic < jan_fim) and not cedo_x:
                     n_velho += 1   # controle de outro dia (a INLOG às vezes devolve o de ontem): não entra nos dados de hoje
+                    continue
+                if at == "final" and madruga and fd == dia and de_manha(o) and ic and ic >= MANHA_SEGUINTE(dia):
+                    n_velho += 1; n_seg += 1   # manhã seguinte, aberta de madrugada: conta no dia dela (ao vivo o caminhão continua aparecendo)
                     continue
                 vc = (c.get("Veiculo") or {}).get("Identificador")
                 if fd != dia:   # controle na agenda de ontem: só entra se começou no horário do turno do setor e o caminhão coletou nele
                     h0 = INICIO_TURNO.get(o["turno"] or "")
-                    if ic and h0 is not None and ic < jan_ini.replace(hour=0) + dt.timedelta(hours=h0 - 5):
+                    if ic and h0 is not None and not cedo_x and ic < jan_ini.replace(hour=0) + dt.timedelta(hours=h0 - 5):
                         print("   ", cod, "controle de", vc, "das", ic.strftime("%H:%M"), "na agenda de ontem fora do turno", o["turno"], "→ não entra")
                         n_velho += 1
                         continue
@@ -2211,6 +2245,12 @@ def montar(s, dia, cad, at):
         o["par"] = [[i[11:16], f[11:16], d, la, lo] for _, i, f, d, la, lo in paradas]
         o["stop"] = sum(p[3] for p in paradas)
         so_velho = bool(n_velho and not n_ok)
+        if n_seg and so_velho and o.get("fp"):
+            continue
+        if n_seg and n_ok:   # o percentual da INLOG no dia soma a coleta da manhã seguinte
+            o["seg"] = 1
+            if n_ok == n_ontem:
+                o["pct"] = 0
         if o["sit"] == FORA_AGENDA and dia >= DUPLA_DESDE:   # o painel só conhece aguardando, ativo e executado
             o["sit"] = "ATIVO" if aberto else "EXECUTADO"
         ativ = (x.get("DisplayDataInicioAtividade") or "").strip()
@@ -2233,6 +2273,8 @@ def montar(s, dia, cad, at):
                       ", ".join("%s %s %ds" % (c_[4], c_[2], c_[3]) for c_ in o["cpt"]))
         if n_ontem:   # coleta de hoje que a INLOG lançou na agenda de ontem (a tela de hoje da INLOG não mostra essa coleta)
             o["agd"], o["pdia"] = ontem, pdia
+            if dn and dt.date.fromisoformat(ontem).weekday() not in dn and not extra and dia >= DUPLA_DESDE:
+                o["ag1"] = 1   # o setor não roda no dia da agenda: o número da INLOG é só desta coleta
             if extra:
                 o["pct"] = max(o["pct"], extra.get("PorcentagemRound") or 0)
             print("   ", cod, "coleta de hoje lançada na agenda de", ontem, "na INLOG", "(junto com o registro de hoje)" if extra else "")
@@ -2260,6 +2302,8 @@ def montar(s, dia, cad, at):
                     u.pop()
             if len(u) > 1:
                 o["gps"].append([v, u[0][0].strftime("%H:%M"), u[-1][0].strftime("%H:%M"), *rastro_com_hora(u, dia)])
+        if madruga and n_ontem and te and te < MADRUGADA(dia):
+            horas_do_dia(o, te)
         o["_tr"] = {v: (min(t for t, _ in tr), max(t for t, _ in tr)) for v, tr in trilhas.items() if tr}
         if at != "final":   # posição mais recente de cada caminhão do setor e a velocidade média dos últimos 10 min (placa no mapa)
             o["vivo"] = []
@@ -2423,7 +2467,7 @@ def montar(s, dia, cad, at):
     buscar_varios(s, [x for f in fila for x in f[2]], n=4)
     for o, dia_o, u, k in fila:
         try:
-            gps_sem_controle(s, dia_o, o, ocupado, hoje=hoje, frota=frota | {idv(v) for v in por_veic}, gar=gar, noite=noite)
+            gps_sem_controle(s, dia_o, o, ocupado, hoje=hoje, frota=frota | {idv(v) for v in por_veic}, gar=gar, noite=noite, tem_noite=tem_noite or dia < DUPLA_DESDE)
             if hoje:
                 GPSX[k] = {"t": time.time(), "o": {c: o[c] for c in CAMPOS_GPS if c in o} if o["sit"] == "GPS" else {}}
             if o["sit"] == "GPS":
