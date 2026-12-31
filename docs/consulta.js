@@ -40,7 +40,7 @@ const QR = (() => {
   const SEGS = new WeakMap();   // trechos de cada caminhão em cada rota, calculados uma vez por arquivo
   function sitPainel(s, D){
     D = D || {};
-    const pct = Math.round(Math.max(s.pgps != null ? s.pgps : 0, s.nc ? 0 : s.pct || 0));
+    const pct = Math.round(s.vp != null ? s.vp : Math.max(s.pgps != null ? s.pgps : 0, s.nc ? 0 : s.pct || 0));
     if (!(s.sit !== 'AGUARDANDO' || s.pct > 0 || (s.gps || []).length > 0)) return 'ag';
     if (D.at === 'final') return pct >= 95 ? 'fi' : 'in';
     const idade = t => { const a = minsP(D.at), b = minsP(t); if (a == null || b == null) return null;
@@ -75,9 +75,11 @@ const QR = (() => {
   }
   function rotaHoje(r, cm, D){
     if (!r) return null;
-    const pct = Math.round(Math.max(r.pgps != null ? r.pgps : 0, r.nc ? 0 : r.pct || 0)), k = sitPainel(r, D);
+    const pct = Math.round(r.vp != null ? r.vp : Math.max(r.pgps != null ? r.pgps : 0, r.nc ? 0 : r.pct || 0)), k = sitPainel(r, D);
     return { k, pct, eta: k === 'ex' ? mm(r.eta) : null, fim: mm(r.uset) != null ? mm(r.uset) : mm(r.ult), cm: cm ? mm(cm[0]) : null };
   }
+  // Rota fora da programação (repasse, caminhão sem macro): só vale para o ponto por onde o caminhão já passou; no resto do setor segue o dia de coleta de sempre
+  const rotaDoPonto = (linha, rota, passou) => linha && linha.fp && !passou ? null : rota;
   const estadoTxt = r => r.k === 'ag' ? 'Aguardando' : r.k === 'ex' ? 'Em execução, ' + r.pct + '%' : (r.k === 'fi' ? 'Finalizada' : 'Incompleta') + (r.fim != null ? ' às ' + hc(r.fim) : '') + ', ' + r.pct + '%';
   const COMUM = ['um domingo comum', 'uma segunda comum', 'uma terça comum', 'uma quarta comum', 'uma quinta comum', 'uma sexta comum', 'um sábado comum'];
   // A resposta de hoje para um ponto (ponto: true) ou para o setor inteiro (ponto: false).
@@ -176,7 +178,7 @@ const QR = (() => {
   const proxTxt = (txt, rota, passou) => rota && (rota.k === 'ag' || rota.k === 'ex') && !passou ? 'Hoje' : txt;
   // a lista de sugestões só abre com a resposta do pedido atual e com o campo de busca ainda em foco
   const podeAbrirSug = (pedido, atual, foco) => pedido === atual && !!foco;
-  return { grupoDias, hc, durTxt, difMin, rotaHoje, estadoTxt, respostaHoje, regua, passagem, atrasoDados, proxTxt, podeAbrirSug, diaColeta, temHoje, proximaDe };
+  return { grupoDias, hc, durTxt, difMin, rotaHoje, rotaDoPonto, estadoTxt, respostaHoje, regua, passagem, atrasoDados, proxTxt, podeAbrirSug, diaColeta, temHoje, proximaDe };
 })();
 /*QR:fim*/
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -227,10 +229,11 @@ function horaPonto(la, lo, s){
 }
 const relAbs = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) - Date.UTC(2026, 0, 1)) / 60000);   // minutos de relógio desde 01/01/2026
 function hojeDe(s, hp, ponto, ru){
-  const n = agoraBR(), agora = n.getHours() * 60 + n.getMinutes(), dia = diaRotas(), linha = dia ? DD.S.find(x => String(x.s) === s.code) : null, rota = QR.rotaHoje(linha, linha ? (DD.cm || {})[s.code] : null, DD);
+  const n = agoraBR(), agora = n.getHours() * 60 + n.getMinutes(), dia = diaRotas(), linha = dia ? DD.S.find(x => String(x.s) === s.code) : null;
   // o dia da coleta é decidido uma vez (QR.diaColeta) e vale para a placa, a próxima coleta e a marca "hoje" da faixa dos dias (menos com a rota do dia, abaixo)
   const p80 = hp ? hp.p80 : null, dc = QR.diaColeta(jsDows(s), s.fim, agora, n.getDay(), p80), px = proxima(s, p80);
   const sabe = ru != null && !!ULT, passou = ponto && sabe && ULT[ru] ? QR.passagem(relAbs(new Date(EPOCA + ULT[ru] * 60000)), relAbs(n)) : null;
+  const rota = QR.rotaDoPonto(linha, QR.rotaHoje(linha, linha ? (DD.cm || {})[s.code] : null, DD), passou);
   const tem = jsDows(s).includes(dc.dsem);
   // rota do dia ainda por passar aqui: a placa fala dela, e a marca "hoje" fica no dia dela (de madrugada é o dia anterior)
   const marca = rota && (rota.k === 'ag' || rota.k === 'ex') && !passou ? dataDe(dia).getDay() : dc.dsem;

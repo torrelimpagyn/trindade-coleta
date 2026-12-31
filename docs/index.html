@@ -346,12 +346,12 @@
 </section>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
-<script src="telas.js?v=5"></script>
+<script src="telas.js?v=6"></script>
 <script src="rotas.js?v=4"></script>
 <script src="cidades.js?v=1"></script>
 <script src="cidade.js?v=1"></script>
 <script src="historico.js?v=3"></script>
-<script src="rota.js?v=4"></script>
+<script src="rota.js?v=5"></script>
 <script>
 let D=null,DIA=null,TURNO=null;   // os dados na tela: D = o dia da cidade CX; DIA = dia fechado (null: hoje); TURNO = o turno que está na tela
 const CIDADES_TODAS=[{s:'trindade',n:'Trindade',p:'',c:1},{s:'anapolis',n:'Anápolis'},{s:'araguari',n:'Araguari'},{s:'ariquemes',n:'Ariquemes'},{s:'cidade-ocidental',n:'Cidade Ocidental'},{s:'jandira',n:'Jandira'},{s:'jatai',n:'Jataí'},{s:'luziania',n:'Luziânia'},{s:'pirenopolis',n:'Pirenópolis'},{s:'santa-vitoria',n:'Santa Vitória'},{s:'timoteo',n:'Timóteo'},{s:'valparaiso',n:'Valparaíso'}],CIDADES=TC.cidades(CIDADES_TODAS);   // só as cidades liberadas para o login
@@ -394,8 +394,8 @@ function turnoAtual(T){const R0=T.filter(t=>!['FP','OUTROS','X'].includes(t)),R=
 
 // ------------------------------------------------ status (pelo maior percentual) e rastreio dos caminhões
 const META=95,LIM=80;
-const pg=s=>Math.round(Math.max(s.pgps!=null?s.pgps:0,s.nc?0:s.pct||0));   // inteiro, como aparece na tela (94,6% conta como 95%: não é incompleta)
-   // percentual que vale: o maior entre o rastreio (GPS) e a INLOG; com nc (o coletor viu que o rastreio não confirma a INLOG), só o rastreio
+const pg=s=>Math.round(s.vp!=null?s.vp:Math.max(s.pgps!=null?s.pgps:0,s.nc?0:s.pct||0));   // inteiro, como aparece na tela (94,6% conta como 95%: não é incompleta)
+   // percentual que vale (vp, decidido no coletor): o da INLOG quando o rastreio confirma, senão o do rastreio. Dia guardado antes disso: o maior dos dois; com nc, só o rastreio
 const agd=s=>s.agd?s.agd.slice(8,10)+'/'+s.agd.slice(5,7):'';   // coleta de hoje que a INLOG lançou na agenda de ontem
 const atS=s=>(D.aterro||[]).filter(x=>(x.s||[]).includes(s.s));   // viagens ao aterro de cada rota (GPS)
 const m24=m=>m==null?null:m<240?m+1440:m;
@@ -915,7 +915,7 @@ async function baixaRota(){const n=++SEQ,c=CX,dia=DIA;let d=null,er=null;if(!D)r
 function irCaminhao(v){if(DEST.tela!=='rota'||INDO||!D||!caminhoes(D.S).some(x=>x.v===v))return;guardaY();EST={pilha:[...EST.pilha,enderecoDe(DEST)],cam:v};history.pushState(EST,'');SH.nova=true;openTruck(v)}   // percurso do caminhão por cima da rota: o Voltar retorna à rota
 // ---- relatório do fechamento, por cima da tela: d = os dados do dia (o D da cidade de hoje ou o que carregaDia devolveu) e c = a cidade. Devolve true se abriu
 async function abreRelatorio(d,c){if(!d||!c||gi('rel'))return false;const url=enderecoDe(DEST),quemAbriu=document.activeElement;
- if(!window.relatorio){const s=document.createElement('script');try{await new Promise((ok,er)=>{s.src='relatorio.js?v=24';s.onload=ok;s.onerror=er;document.head.appendChild(s)})}catch(e){s.remove();return false}}
+ if(!window.relatorio){const s=document.createElement('script');try{await new Promise((ok,er)=>{s.src='relatorio.js?v=25';s.onload=ok;s.onerror=er;document.head.appendChild(s)})}catch(e){s.remove();return false}}
  if(INDO||gi('rel')||enderecoDe(DEST)!==url)return false;
  const G=[D,CX,DIA];D=d;CX=c;DIA=FECHADOS.has(d)?d.dia:null;window.relatorio(D,CX);   // o relatório lê a situação das rotas com as regras daqui enquanto está aberto
  const atras=[document.querySelector('.q-pular'),...['topo','barra','conteudo','sheet'].map(gi)],o=new MutationObserver(()=>{if(gi('rel'))return;o.disconnect();if(D===d)[D,CX,DIA]=G;
@@ -940,7 +940,7 @@ document.getElementById('sair').onclick=()=>{esquecer();location.reload()};
 document.getElementById('tema').onclick=()=>{const r=document.documentElement,esc0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=esc0?'light':'dark';try{localStorage.setItem('tc_tema',r.dataset.theme)}catch(e){}temaTxt();reabre()};
 function temaTxt(){const r=document.documentElement,e0=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.getElementById('temaT').textContent=e0?'Tema claro':'Tema escuro'}temaTxt();   // tema claro/escuro (sem escolha: o do aparelho)
 document.getElementById('pw').onkeydown=e=>{if(e.key==='Enter')document.getElementById('go').click()};['pw','usr'].forEach(i=>{gi(i).oninput=e=>e.target.removeAttribute('aria-invalid')});if(TC.geralEncerrada)gi('usrA').textContent='Não tem usuário? Peça à Torre de Controle.';document.getElementById('usr').onkeydown=e=>{if(e.key==='Enter')document.getElementById('pw').focus()};
-const VERSAO='2026-12-30.3';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-31.1';   // ao publicar mudança no site, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(document.getElementById('rel')||folhaAberta())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO)location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada

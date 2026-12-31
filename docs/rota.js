@@ -39,7 +39,7 @@ function escreve(S,R,F){gi('shT').dataset.cid=CX.n;poe('shS',S);poe('shR',R);poe
 
 function resumo({s,f,r,i,velho,barra,frase}){
   const k=i.k,fim=r.termino?r.termino.h:'';
-  const obs=i.tarde?['ruim','passa '+dur(r.eta-r.fim)+' do expediente']:i.semp?['ruim','ritmo baixo, sem previsão']:i.presa?['atencao','ainda na garagem']:null,nc=s.nc&&i.p<META&&Math.round(s.pct)>=META?`<span class="atencao">INLOG marca ${nf(s.pct)}%, o rastreio não confirma</span>`:'';
+  const obs=i.tarde?['ruim','passa '+dur(r.eta-r.fim)+' do expediente']:i.semp?['ruim','ritmo baixo, sem previsão']:i.presa?['atencao','ainda na garagem']:null,nc=s.nc&&i.p<META&&Math.round(s.pr??s.pct)>=META?`<span class="atencao">INLOG marca ${nf(s.pr??s.pct)}%, o rastreio não confirma</span>`:'';
   const avisos=(!DIA&&HE.has(CX.s)?`<p class="aviso rt-falha" role="status">Não foi possível atualizar. Mostrando os dados das ${e(D.at)}. <button type="button" class="botao-texto" data-denovo>Tentar de novo</button></p>`:'')
     +(velho?`<p class="aviso rt-pc">Sem dados novos desde ${e(f.at)}, há ${dur(f.atr)}.${k==='ex'&&r.etaTxt?' A previsão é a desse horário.':''}</p>`:'');
   return barra+`<p class="q-mp-fr${frase.r?' q-mp-fr--r':''}">${e(frase.t)}</p><div class="rt-topo"><p class="rt-sit">${sit(SITU[k],fim,naoSaiu(k)&&'Não saiu')}${obs?`<span class="${obs[0]}">${PULSO}${obs[1]}</span>`:''}${nc}</p>${k==='ag'&&!obs?nada(e(frase.t)):''}${coletado('Coletado',k==='ag'?null:i.p)}</div>`+avisos;
@@ -78,11 +78,11 @@ function aterro({s,f,i,naRegua,caminhoes:VS}){
   const varios=VS.length>1||new Set(A.map(x=>nv(x.v))).size>1,L=A.map((x,n)=>{const a=hh(x.ini&&x.ini.slice(11)),b=hh(x.fim&&x.fim.slice(11)),t=x.dur?dur(x.dur/60):V[n].b!=null?dur(V[n].b-V[n].a):'';
     return linha(par(`<b>${n+1}ª viagem</b>${varios?`, caminhão ${e(V[n].v)}`:''}`,W[n]!=null?kgf(W[n]):'')+par(`Entrou <span class="rt-h">${e(a)}</span>, ${b?'saiu '+e(b):'ainda no aterro'}`,b?t:''),naRegua(a),'aterro '+n,' rt-l2')});
   soltas.forEach(p=>L.push(linha(par('<b>Pesagem</b>'+(p[0]?' às '+e(hh(p[0])):''),kgf(p[1])))));
-  const sem=D.aterro===null?'O aterro desta cidade ainda não está cadastrado na INLOG.':!D.aterro?'Sem registro das viagens deste dia.':f.vivo&&i.k==='ex'?'Nenhuma viagem ao aterro até agora.':'Nenhuma viagem ao aterro.';
+  const sem=D.aterro===null?'O aterro desta cidade ainda não está cadastrado na INLOG.':s.sit==='GPS'?'Sem macro aberta na INLOG, as viagens ao aterro desta rota não são medidas.':!D.aterro?'Sem registro das viagens deste dia.':f.vivo&&i.k==='ex'?'Nenhuma viagem ao aterro até agora.':'Nenhuma viagem ao aterro.';
   return secao('Viagens ao aterro',[viagensTxt(A.length),s.peso?tn(s.peso):i.pesoQ].filter(Boolean).join(', '),(A.length?'':nada(sem))+lista(L));
 }
 function paradas({s,f,i,naRegua}){
-  const P=s.par||[];if(!P.length)return secao('Paradas longas','',nada('Nenhuma parada de 5 min ou mais'+(f.vivo&&i.k==='ex'?' até agora':'')+'.'));
+  const P=s.par||[];if(!P.length)return secao('Paradas longas','',nada(s.sit==='GPS'?'Sem macro aberta na INLOG, as paradas desta rota não são medidas.':'Nenhuma parada de 5 min ou mais'+(f.vivo&&i.k==='ex'?' até agora':'')+'.'));
   return secao('Paradas longas',P.length+' '+pl(P.length,'parada','paradas')+', '+dur((s.stop||P.reduce((a,p)=>a+(p[2]||0),0))/60),lista(P.map((p,n)=>linha(par(`<span class="rt-h">${e(p[0])}</span> às ${e(p[1])}`,dur((p[2]||0)/60)),naRegua(p[0]),'parada '+n,'',
     p[3]!=null?`<a class="rt-loc" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${+p[3]},${+p[4]}">Ver o local no Google Maps</a>`:''))));
 }
@@ -95,8 +95,8 @@ function ruas({s,f,i,trechos:R}){
     +lista(F.slice(0,RUAS+1===F.length?F.length:RUAS).map(item))+(F.length>RUAS+1?`<details class="rt-mais" id="rtRuas"><summary>Ver as outras ${F.length-RUAS} ruas</summary>${lista(F.slice(RUAS).map(item))}</details>`:''));
 }
 function calculo({s}){
-  const L=[['Pelo rastreio do caminhão',s.pgps!=null?nf(s.pgps)+'%':(s.lin||[]).length?'nenhum caminhão no setor ainda':'rota sem percurso cadastrado'],['Pela INLOG',s.sit==='GPS'?'não registrou':nf(s.pct||0)+'%']];
-  return abre('rtCalc','Como este número é calculado',ficha(L)+`<p class="rt-nada">${s.nc&&s.agd?`O número da INLOG inclui a coleta da agenda de ${agd(s)}: vale o do rastreio.`:s.nc?'O rastreio não confirma o número da INLOG: vale o do rastreio.':D.cf?'Vale o maior dos dois, desde que o rastreio confirme o da INLOG (até 5 pontos de diferença).':'Vale o maior dos dois.'}</p>`+(s.agd?`<p class="rt-nada">A INLOG lançou esta coleta na agenda de ${agd(s)}${s.pdia?` e mostra ${nf(s.pdia)}%, de outro registro, neste dia`:''}. Para conferir lá, consulte ${agd(s)}.</p>`:''));
+  const L=[['Pelo rastreio do caminhão',s.pgps!=null?nf(s.pgps)+'%':(s.lin||[]).length?'nenhum caminhão no setor ainda':'rota sem percurso cadastrado'],...(s.pr!=null?[['Pela INLOG, só na rota do dia',nf(s.pr)+'%'],['Pela INLOG, com as rotas dos outros dias',nf(s.pct||0)+'%']]:[['Pela INLOG',s.sit==='GPS'?'não registrou':nf(s.pct||0)+'%']])];
+  return abre('rtCalc','Como este número é calculado',ficha(L)+`<p class="rt-nada">${s.nc&&s.agd?`O número da INLOG inclui a coleta da agenda de ${agd(s)}: vale o do rastreio.`:s.nc?'O rastreio não confirma o número da INLOG: vale o do rastreio.':s.sit==='GPS'?'Nenhuma macro foi aberta para esta rota: vale o do rastreio.':s.vp!=null&&s.pgps==null&&s.pct?'Não há rastreio para comparar nesta rota: vale o da INLOG.':s.vp!=null&&!s.agd&&s.pct?(s.vp===(s.pr!=null?s.pr:s.pct)?'O rastreio confirma o número da INLOG: vale o da INLOG.':'O caminhão passou em mais ruas do que a INLOG registrou: vale o do rastreio.'):s.vp!=null?'Vale o do rastreio, que é conferido com o da INLOG.':D.cf?'Vale o maior dos dois, desde que o rastreio confirme o da INLOG (até 5 pontos de diferença).':'Vale o maior dos dois.'}</p>`+(s.agd?`<p class="rt-nada">A INLOG lançou esta coleta na agenda de ${agd(s)}${s.pdia?` e mostra ${nf(s.pdia)}%, de outro registro, neste dia`:''}. Para conferir lá, consulte ${agd(s)}.</p>`:''));
 }
 function vizinhas({s,f}){
   const L=f.rotas,n=L.findIndex(x=>x.o===s),a=x=>link.rota(CX.s,x.s,DIA);
