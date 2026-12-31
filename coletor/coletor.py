@@ -1976,7 +1976,12 @@ def pct_gps(o):
 
 
 def encerrou(o, fim=False):
-    """Setor incompleto: saiu e terminou abaixo de 95% (maior percentual; no dia em andamento, só os que a INLOG já fechou)."""
+    """Setor incompleto: saiu e terminou abaixo de 95% (no dia em andamento, só os que a INLOG já fechou e, sem macro aberta, os que
+    o rastreio não vê coletando há mais de 30 min, como nas telas)."""
+    if o["sit"] == "GPS" and not fim and o.get("fim_gps"):
+        agora = dt.datetime.now(TZ)
+        if (agora.hour * 60 + agora.minute - int(o["fim_gps"][:2]) * 60 - int(o["fim_gps"][3:5])) % 1440 <= 30:
+            return False
     return (o["sit"] != "AGUARDANDO" or bool(o["pct"])) and int(pct_gps(o) + 0.5) < 95 and (fim or o["sit"] != "ATIVO")   # inteiro, como aparece: 94,6% conta como 95%
 
 
