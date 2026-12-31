@@ -519,7 +519,7 @@ const aberto=()=>GRAV||!!aberta();
 const ocupado=()=>aberto()||SEL.size>0||['fBusca','usr','pw'].some(i=>$(i).value);
 setInterval(()=>{if(!aberto()&&!document.hidden&&(DADOS||(senha()&&VE)))carregar()},60000);          // alertas novos (a coleta publica a cada 5 min)
 setInterval(()=>{if(!document.hidden&&DADOS)conferePlanilha()},45000);            // tratativas feitas em outros aparelhos
-const VERSAO='2026-12-31.1';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
+const VERSAO='2026-12-31.2';   // ao publicar mudança nesta página, troque este número: as telas abertas se atualizam sozinhas
 setInterval(async()=>{if(ocupado())return;
  try{const t=await(await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const VERSAO='([^']+)'/);if(m&&m[1]!==VERSAO&&!ocupado())location.reload()}catch(e){}},600000);
 // abertura: esconde o que o acesso não inclui e, sem acesso guardado que valha, confirma uma vez com o serviço de login antes de mostrar a entrada
