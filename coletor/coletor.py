@@ -128,6 +128,9 @@ EXCLUI = ("DESCARTE", "SERVICO", "INEXISTENTE", "ESPECIA")
 EXCLUI_SETOR = EXCLUI + ("DESLOCAMENTO",)   # pelo nome do setor: descarte, serviços e deslocamento não são rota de coleta
 
 
+FORA_AGENDA = "FORA AGENDA"
+
+
 def da_cidade(macro, setor=None):
     """Linha da grade da cidade atual. Com o nome do setor, também tira os setores de descarte, serviços e deslocamento que
     a INLOG cadastra dentro do macrossetor domiciliar ("DESCARTE MACRO" em Timóteo, "DESLOCAMENTO" em Anápolis, Luziânia
@@ -270,9 +273,10 @@ def frota_recente(s, dia, dias=14):
         memo = json.load(open(arq))
     except Exception:
         memo = {}
+    cat = setores_guardados()
     d0 = dt.date.fromisoformat(dia)
     dias_ = [(d0 - dt.timedelta(days=k)).isoformat() for k in range(2, dias + 1)]
-    faltam = [d for d in dias_ if d not in memo]
+    faltam = [d for d in dias_ if d not in memo or d not in cat]
     if faltam:
         buscar_varios(s, [GRID.format(d=d) for d in faltam], n=4)
     for d in faltam:
@@ -289,13 +293,39 @@ def frota_recente(s, dia, dias=14):
                 if y.get(k):
                     pares.add((m.split(" - ")[0].strip(), re.sub(r"[^0-9A-Z]", "", norm(y[k]))))
         memo[d] = sorted(pares)
+        cat[d] = sorted({(y.get("MacroSetor") or "", y["Setor"], y["CodigoSetor"]) for y in (g or {}).get("Data", {}).get("Data") or [] if y.get("Setor") and y.get("CodigoSetor")})
         _RESP.pop(GRID.format(d=d), None)   # a grade antiga não precisa ficar na memória
-    memo = {d: v for d, v in memo.items() if d in dias_}
+    memo, cat = ({d: v for d, v in m.items() if d in dias_} for m in (memo, cat))
+    CATALOGO.clear(); CATALOGO[dia] = cat   # o arquivo é o mesmo da coleta e do processo de fundo, que pode estar em outro dia
     try:
         gravar_json(memo, arq)
+        if faltam:
+            gravar_json(cat, os.path.join(CACHE, "setores_grade.json"))
     except OSError:
         pass
     return {v for d in dias_ for c, v in memo.get(d, []) if c == CID["chave"]}
+
+
+CATALOGO = {}
+
+
+def setores_guardados():
+    """Setores de cada dia das grades que frota_recente já baixou: {dia: [[macrossetor, setor, código]]}."""
+    try:
+        return json.load(open(os.path.join(CACHE, "setores_grade.json")))
+    except Exception:
+        return {}
+
+
+def setores_recentes(s, dia, dias=14):
+    """Setores da cidade que estiveram na grade nas últimas 2 semanas: {código do setor: linha com o nome e o código na INLOG}, o
+    registro mais novo de cada um. Vem do que frota_recente guardou, sem consultar a INLOG de novo."""
+    ini, out = (dt.date.fromisoformat(dia) - dt.timedelta(days=dias)).isoformat(), {}
+    for d, L in sorted((CATALOGO.get(dia) or setores_guardados()).items()):
+        for macro, setor, cod in L if ini <= d < dia else ():
+            if da_cidade(macro, setor):
+                out[codigo(setor)] = {"Setor": setor, "CodigoSetor": cod}
+    return out
 
 
 def limpar_respostas():
@@ -867,6 +897,8 @@ def turno_do_setor(x, rotulos=None):
     return campo
 
 
+SEM_MACRO_COB, SEM_MACRO_PTS = 10, 30   # caminhão sem macro num setor: a partir de 10% da rota e 30 pontos coletando (menos que isso, estava de passagem)
+SEM_MACRO_VEL = 12, 15                  # km/h de média no setor: até 12, ou até 15 com 20% ou mais da rota (nas coletas com macro de 30/12/2026, 97% ficaram até 11; travessia fica acima de 15)
 CAMPOS_GPS = ("sit", "fonte", "veic", "pgps", "entrada", "ini", "gps", "dist", "vel", "fim_gps", "pos", "ult", "vivo", "ritmo", "eta")
 GPSX = {}
 
@@ -886,11 +918,48 @@ def ao_vivo(trv):
     return out
 
 
-def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=False, frota=None, gar=None):
+def vel_pontos(tr):
+    """Velocidade média (km/h) entre pontos seguidos do rastreador."""
+    par = [(p, q) for p, q in zip(tr, tr[1:]) if 0 < (q[0] - p[0]).total_seconds() <= 180]
+    h = sum((q[0] - p[0]).total_seconds() for p, q in par) / 3600
+    return sum(dist_m(p[1], q[1]) for p, q in par) / 1000 / h if h else 999
+
+
+def coleta_sem_macro(lin, tr, per):
+    """O caminhão coletou no setor, ou só atravessou? Cada período é medido sozinho, para uma travessia à tarde não apagar a coleta
+    da manhã. Devolve (% da rota, pontos dos períodos que valem, pontos lentos deles no setor) ou None."""
+    for vmax, cmin in ((SEM_MACRO_VEL[1], 20), (SEM_MACRO_VEL[0], SEM_MACRO_COB)):
+        vale = [p for p in per if vel_pontos(nos_periodos(tr, [p])) <= vmax]
+        dl = [x for p in vale for x in p]
+        if len(dl) >= SEM_MACRO_PTS:
+            pts = nos_periodos(tr, vale)
+            cob = cobertura(lin, {"": pts}, vel_max=VEL_COLETA)
+            if cob and cob >= cmin:
+                return cob, pts, dl
+    return None
+
+
+def fim_da_noite(P, vira, na_gar):
+    """Até quando o rastreador ainda é do turno da noite anterior: caminhão na rua às 04h, sem ter passado pela garagem desde as
+    02h, continua na noite até entrar na garagem ou parar 30 min. None: às 04h ele não estava trabalhando. P: pontos desde as 02h."""
+    antes = [x for x in P if x[0] < vira]
+    if any(na_gar(x[1]) for x in antes) or not any(x[2] > 3 and (vira - x[0]).total_seconds() <= 3600 for x in antes):
+        return None
+    ult, par = antes[-1][0], max(x[0] for x in antes if x[2] > 3)   # par: desde quando está parado
+    for t, q, vel in P[len(antes):]:
+        if na_gar(q) or (t - ult).total_seconds() >= 1800 or (vel <= 3 and (t - par).total_seconds() >= 1800):
+            return t
+        ult = t
+        par = t if vel > 3 else par
+    return ult + dt.timedelta(seconds=1)
+
+
+def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=False, frota=None, gar=None, noite=None):
     """Setor sem controle na INLOG (aparece como AGUARDANDO 0%): procura no GPS os veículos que coletaram nele
     (passagens perto do setor, devagar, dentro do polígono). Se achar, o setor vira "realizado pelo GPS".
     Hoje: basta o caminhão estar coletando no setor agora (10 min ou mais, a maior parte dos pontos lentos dos
-    últimos 40 min dentro dele), mesmo que a INLOG mostre o setor zerado ou o caminhão num controle "INEXISTENTE"."""
+    últimos 40 min dentro dele), mesmo que a INLOG mostre o setor zerado ou o caminhão num controle "INEXISTENTE".
+    noite: {caminhão: até quando ele ainda estava no turno da noite anterior}."""
     if not urls_passagens(o, dia):
         return
     resp = passagens(s, o, dia, MAX_CAIXAS)   # em volta da rota (o polígono pode ter partes longe)
@@ -906,7 +975,7 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
                 outros.add(v)
                 continue   # veículo que não é caminhão de coleta da cidade (carro de apoio, outra operação etc.)
             t = dt.datetime.fromisoformat(h["DataHora"][:19])
-            if not (jan0 <= t < jan1):
+            if not (max(jan0, (noite or {}).get(iv, jan0)) <= t < jan1):
                 continue
             if ocupado and ocupado(v, t, (h["Latitude"] / 1e6, h["Longitude"] / 1e6), o["s"]):
                 n_ocup[v] = n_ocup.get(v, 0) + 1
@@ -925,12 +994,15 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
         tr = [(t, q, vel) for t, (q, vel) in sorted(d.items())]
         per = [p for p in periodos_coleta([x for x in tr if x[2] <= 25 and no_setor(x[1])]) if (p[-1][0] - p[0][0]).total_seconds() >= 600]
         dentro_lento = [x for p in per for x in p]   # só períodos seguidos de 10 min ou mais coletando no setor
-        if len(dentro_lento) < (10 if hoje else min_pts):
+        if len(dentro_lento) < (10 if hoje else min(min_pts, SEM_MACRO_PTS) if dia >= DUPLA_DESDE else min_pts):
             continue
         tr = nos_periodos(tr, per)   # o que o caminhão fez fora desses períodos (outro turno, só passando) não é deste setor
         span = sum((p[-1][0] - p[0][0]).total_seconds() for p in per)
         cob = cobertura(o["lin"], {v: tr}, vel_max=VEL_COLETA)
-        ok = bool(cob and cob >= min_cob and len(dentro_lento) >= (30 if hoje else min_pts))
+        ok, sem = bool(cob and cob >= min_cob and len(dentro_lento) >= (30 if hoje else min_pts)), None
+        if not ok and dia >= DUPLA_DESDE and o["ring"]:   # coletou um pedaço e já saiu: o setor continua aparecendo
+            sem = coleta_sem_macro(o["lin"], tr, per)
+            ok = bool(sem) and len(sem[2]) >= .5 * sum(x[2] <= 25 and not (gar and dist_m(x[1], gar) <= RAIO_GARAGEM) for x in sem[1])
         dom = None
         if hoje and not ok and span >= 600:   # coletando no setor agora?
             fim = tr[-1][0]
@@ -940,9 +1012,14 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
         print("   ", o["s"], "sem controle na INLOG · GPS de", v, ":", cob, "% da rota,", len(dentro_lento), "pontos coletando no setor",
               "· %d min" % (span // 60), "· agora %d%% no setor" % (dom * 100) if dom is not None else "", "→ entra" if ok else "→ não entra")
         if ok:
-            escolhidos[v] = (tr, dentro_lento)
-    if not escolhidos:
-        return
+            escolhidos[v] = sem[1:] if sem and dom is None else (tr, dentro_lento)
+    if escolhidos:
+        marca_gps(o, escolhidos, dia, hoje, no_setor)
+
+
+def marca_gps(o, escolhidos, dia, hoje, no_setor):
+    """Setor realizado sem macro aberta: o que o painel mostra sai do rastreador. escolhidos: {caminhão: (pontos nos períodos
+    de coleta, pontos lentos dentro do setor)}."""
     o["sit"], o["fonte"] = "GPS", "gps"
     o["veic"] = sorted(escolhidos)
     o["pgps"] = cobertura(o["lin"], {v: tr for v, (tr, _) in escolhidos.items()})
@@ -971,6 +1048,121 @@ def gps_sem_controle(s, dia, o, ocupado=None, min_cob=20, min_pts=120, hoje=Fals
                 o.update(previsao(o["lin"], trv, o["pgps"]))
             except Exception as e:
                 print("  previsão", o["s"], "falhou:", e)
+
+
+def idv(v):
+    """Placa ou número do caminhão escrito de um jeito só ("VAL - 07" -> "VAL07")."""
+    return re.sub(r"[^0-9A-Z]", "", norm(v))
+
+
+def servicos(m):
+    """Macrossetor ou operação de serviços especiais (cata-treco, por exemplo): não é rota domiciliar."""
+    return any(k in norm(m) for k in ("SERVICO", "ESPECIA"))
+
+
+def caminhoes_grade(grades):
+    """{identificador: código na INLOG} dos caminhões da cidade nas grades. Quem está sem macro aberta vem num registro
+    "INEXISTENTE", sem setor: a cidade dele sai da operação ("TRINDADE GO - DOMICILIAR - AO - 017")."""
+    out = {}
+    for x in (x for g in grades for x in g):
+        if not x.get("Veiculo") or not x.get("CodigoVeiculo") or servicos(x.get("Operacao")):
+            continue
+        m, op = norm(x.get("MacroSetor")), norm(x.get("Operacao"))
+        if da_cidade(m) or (("INEXISTENTE" in m or servicos(m)) and any(re.match(re.escape(CID["chave"]) + r"\b", y) for y in (op, m))):   # com a macro de serviços aberta, vale o que ele fez antes dela
+            out.setdefault(x["Veiculo"], x["CodigoVeiculo"])
+    return out
+
+
+def fora_da_programacao(s, dia, setores, cams, catalogo, aneis_de, ocupado, nome_ctrl, gar, ater, hoje, espera=(), servico=None):
+    """Caminhões coletando sem macro aberta em setor que não está na grade do dia (Timóteo 1004, 30/12/2026: na INLOG o caminhão
+    aparecia em "INEXISTENTE", e metade do setor foi feita). Lê o rastreador completo de cada caminhão da cidade, tira o tempo em
+    que ele fazia o setor da macro dele e procura períodos de coleta dentro dos outros setores da cidade.
+    - 10 min ou mais seguidos, 15 min ou mais no total, a maior parte dos pontos lentos no setor e o que coleta_sem_macro pede;
+    - área que também é de um setor da grade de hoje não conta: a coleta é dele;
+    - o fim do turno da noite anterior não conta (fim_da_noite), nem o que veio depois de abrir a macro de serviços especiais
+      (servico: {caminhão: hora}).
+    Devolve {"S": setores prontos para o painel, "c": códigos de espera em que já há caminhão coletando antes da hora do turno,
+    "n": {caminhão: até quando estava no turno da noite anterior}, "f": caminhões de que a INLOG não mandou o rastreio, ou a rota do setor que eles faziam}."""
+    res = {"S": [], "c": [], "n": {}, "f": []}
+    jan0, jan1 = max(dia_operacional(dia)[0], MADRUGADA(dia)), dia_operacional(dia)[1]
+    if hoje:
+        jan1 = min(jan1, dt.datetime.now(TZ).replace(tzinfo=None))
+    if not cams or jan1 <= jan0:
+        return res
+    gmt = lambda t: t.replace(tzinfo=TZ).astimezone(dt.timezone.utc).strftime("%Y-%m-%d%%20%H:%M:%S")
+    urls = {v: HISTV.format(v=cv, a=gmt(dia_operacional(dia)[0]), b=gmt(jan1)) for v, cv in cams.items()}
+    buscar_varios(s, list(urls.values()), n=6)
+    buscar_varios(s, list(urls.values()), n=3, timeout=30)   # só o que não veio
+    na_gar = lambda q: bool(gar and dist_m(q, gar) <= RAIO_GARAGEM)
+    fechar = lambda an: [list(r) + [r[0]] for r in an or [] if len(r) > 2]
+    caixa = lambda an: (min(p[0] for r in an for p in r), max(p[0] for r in an for p in r), min(p[1] for r in an for p in r), max(p[1] for r in an for p in r)) if an else None
+    dentro_de = lambda q, an, cx: bool(cx) and cx[0] <= q[0] <= cx[1] and cx[2] <= q[1] <= cx[3] and any(dentro(q, r) for r in an)
+    prog = [(an, caixa(an)) for an in (fechar(o.get("ring")) for o in setores) if an]
+    rings = {o["s"]: fechar(o.get("ring")) for o in setores}
+    cand, cedo = {}, set()
+    for v, u in urls.items():
+        try:
+            if u not in _RESP:
+                _CONS["f"] += 1   # no fechamento, o dia já guardado não é trocado por um sem este caminhão
+                raise RuntimeError("sem resposta")
+            pts = {dt.datetime.fromisoformat(p["DataHora"][:19]): ((p["Latitude"] / 1e6, p["Longitude"] / 1e6), p.get("Velocidade") or 0)
+                   for p in pegar_lista(s, u) if p.get("Latitude") and p.get("DataHora")}
+        except (SystemExit, Exception):   # um caminhão sem resposta não esconde o que os outros fizeram
+            res["f"].append(v)
+            continue
+        tr = [(t, q, vel) for t, (q, vel) in sorted(pts.items())]
+        noite = fim_da_noite(tr, jan0, na_gar)
+        if noite:
+            res["n"][idv(v)] = noite.isoformat()
+        tr = [x for x in tr if max(jan0, noite or jan0) <= x[0] < min(jan1, (servico or {}).get(v, jan1)) and not ocupado(nome_ctrl.get(idv(v), v), x[0], x[1], None)]
+        lentos = [x for x in tr if x[2] <= 25 and not na_gar(x[1]) and not (ater and dist_m(x[1], ater) <= RAIO_ATERRO)]
+
+        def periodos(an):
+            cx = caixa(an)
+            return [p for p in periodos_coleta([x for x in lentos if dentro_de(x[1], an, cx)]) if (p[-1][0] - p[0][0]).total_seconds() >= 600
+                    and vel_pontos(nos_periodos(tr, [p])) <= SEM_MACRO_VEL[1]]
+        cedo |= {c for c in espera if rings.get(c) and periodos(rings[c])}
+        for c in catalogo:
+            an = fechar(aneis_de(c))
+            per = periodos(an)
+            dl = [x for p in per for x in p]
+            if len(dl) < SEM_MACRO_PTS or sum((p[-1][0] - p[0][0]).total_seconds() for p in per) < 900:
+                continue
+            if len(dl) < .5 * len(nos_periodos(lentos, per)) or sum(any(dentro_de(x[1], *a) for a in prog) for x in dl) > .7 * len(dl):
+                continue
+            cand.setdefault(c, {})[v] = (nos_periodos(tr, per), per)
+    achados = []
+    buscar_varios(s, [PLANO.format(c=catalogo[c]["CodigoSetor"], d=dia) for c in cand])
+    for c, vs in cand.items():
+        cod, melhor = catalogo[c]["CodigoSetor"], None
+        try:
+            D = [dias_da_rota(r) for r in pegar_lista(s, PLANO.format(c=cod, d=dia))]
+            # setor com uma rota para cada dia da semana, nenhuma de hoje: vale a que o caminhão mais cobriu, e não a soma de todas
+            for so in range(len(D)) if len(D) > 1 and all(D) and not any(dt.date.fromisoformat(dia).weekday() in d for d in D) else [None]:
+                lin, _, nomes, dsl, _ = rota_inlog(s, cod, dia, False, so=so)
+                bons = {v: r for v, r in ((v, coleta_sem_macro(lin, *a)) for v, a in vs.items()) if r} if lin else {}
+                if bons and (melhor is None or max(r[0] for r in bons.values()) > melhor[0]):
+                    melhor = (max(r[0] for r in bons.values()), c, {v: r[1:] for v, r in bons.items()}, lin, nomes, dsl)
+        except (SystemExit, Exception) as e:
+            print("  rota", c, "fora da programação falhou:", type(e).__name__)
+            res["f"] += list(vs)
+            continue
+        if melhor:
+            achados.append(melhor)
+    usados = {}
+    for _, c, vs, lin, nomes, dsl in sorted(achados, key=lambda a: -a[0]):   # setores com área em comum: a mesma coleta conta uma vez, no que ela mais cobriu
+        vs = {v: (tr, dl) for v, (tr, dl) in vs.items() if sum(x[0] in usados.get(v, ()) for x in dl) <= .5 * len(dl)}
+        if not vs:
+            continue
+        for v, (_, dl) in vs.items():
+            usados.setdefault(v, set()).update(x[0] for x in dl)
+        an = fechar(aneis_de(c)); cx = caixa(an); x = catalogo[c]
+        o = {"s": c, "turno": TURNO_FIXO.get(CID.get("slug"), {}).get(c) or turno_cidade(turno_do_setor(x)), "sit": "AGUARDANDO", "pct": 0, "ult": None, "pos": None, "veic": [],
+             "entrada": None, "dist": 0, "vel": None, "stop": 0, "par": [], "lin": lin, "rotas": nomes, "dsl": dsl, "ring": [[[round(a, 5), round(b, 5)] for a, b in r[:-1]] for r in an], "fp": 1}
+        marca_gps(o, vs, dia, hoje, lambda q: not na_gar(q) and dentro_de(q, an, cx))
+        res["S"].append(o)
+    res["c"] = sorted(cedo)
+    return res
 
 
 APOIOS = [0, 0]   # setores com apoio achado pelo GPS / com rastreio completo do caminhão (só a contagem vai para o log público)
@@ -1184,36 +1376,63 @@ def conferir_rotas(dia):
     return n
 
 
-def rota_inlog(s, cod, dia, ativo, dia_semana=None):
-    """Rota programada na INLOG. Devolve (trechos de coleta, % da INLOG pelos pacmans, nomes das rotas, trechos de passagem).
-    Trechos de coleta: os que têm ponto de controle ("pacman"), marcados com os que a própria INLOG já deu como cumpridos;
+def pacmans_coleta(L):
+    """Pontos de controle que a INLOG conta no percentual: os do tipo DS. DM (aberto pela macro) e DN (deslocamento) também
+    vêm na rota, mas a INLOG não os conta: com eles, a rota do painel tinha ruas que não são da coleta (Luziânia 3008: 50 km
+    a mais em 70) e o percentual não batia. Sem o tipo, ou rota sem nenhum DS: valem todos."""
+    L = [p for p in L or [] if isinstance(p, dict)]
+    return [p for p in L if (p.get("Tipo") or "DS") == "DS"] or L
+
+
+def dias_da_rota(r):
+    """Dias da semana no nome da rota ("Rota- Quarta" -> {2}; "Rota- SEG/SEX" -> {0, 4}; sem dia -> vazio)."""
+    n = (r.get("Descricao") or "").upper()
+    for a, b in (("QUARTA", "QUA"), ("TERÇA", "TER"), ("TERCA", "TER"), ("QUINTA", "QUI"), ("SEGUNDA", "SEG"), ("SEXTA", "SEX"), ("SÁBADO", "SAB"), ("SABADO", "SAB")):
+        n = n.replace(a, b)
+    return {d for d, ks in DIAS.items() if any(k in n for k in ks)}
+
+
+def rota_inlog(s, cod, dia, ativo, dia_semana=None, so=None):
+    """Rota programada na INLOG. Devolve (trechos de coleta, % da INLOG nessa rota, nomes das rotas, trechos de passagem,
+    se a rota é só uma parte das do setor: setor com uma rota para cada dia da semana).
+    Trechos de coleta: os que têm ponto de controle ("pacman", ver pacmans_coleta), marcados com os que a própria INLOG já deu como cumpridos;
     são a base do percentual e do "falta coletar". Trechos de passagem: os da rota sem ponto de controle (saída da garagem,
     ida ao aterro, ligação entre ruas, rua que se passa de novo). Não entram no percentual (antes entravam, e setor feito
     por inteiro aparecia com 33%), mas vão para o mapa: a rota desenhada fica igual à da INLOG."""
-    rotas = pegar_lista(s, PLANO.format(c=cod, d=dia))
+    rotas, parte, nova = pegar_lista(s, PLANO.format(c=cod, d=dia)), False, (dia_semana or dia) >= DUPLA_DESDE   # dia antigo refeito: a rota como era lida
     try:
         ASSIN_ROTA[(CID.get("slug"), str(cod), dia)] = assin_rota(rotas)
     except Exception:
         pass
+    if so is not None:
+        rotas = [rotas[so]]
     if len(rotas) > 1:   # setor com rota por dia da semana (ex.: "Rota- Quarta", "Rota- SEG/SEX")
         wd = dt.date.fromisoformat(dia_semana or dia).weekday()
-        nome = lambda r: (r.get("Descricao") or "").upper().replace("QUARTA", "QUA").replace("TERÇA", "TER").replace("TERCA", "TER").replace("QUINTA", "QUI").replace("SEGUNDA", "SEG").replace("SEXTA", "SEX").replace("SÁBADO", "SAB").replace("SABADO", "SAB")
-        hoje = [r for r in rotas if any(k in nome(r) for k in DIAS[wd])]
+        hoje = [r for r in rotas if wd in dias_da_rota(r)]
+        parte = 0 < len(hoje) < len(rotas)
         rotas = hoje or rotas
+    det = [p for p in ((pegar_json(s, DETALHE.format(c=cod, d=dia)) or {}).get("Pacmans") if ativo else None) or [] if isinstance(p, dict)]
     feito = {}
-    if ativo:
-        for p in (pegar_json(s, DETALHE.format(c=cod, d=dia)) or {}).get("Pacmans") or []:
-            k = p.get("CodigoTrecho")   # trecho só conta como feito se todos os pacmans dele foram cumpridos
-            feito[k] = feito.get(k, True) and p.get("Cumprido") == "T"
     linhas, passa, tot, ok = [], [], 0, 0
     for r in rotas:
-        com_pac = {p.get("CodigoTrecho") for p in r.get("Pacmans") or []}
+        P_ = pacmans_coleta(r.get("Pacmans")) if nova else r.get("Pacmans") or []
+        com_pac, so_ds = {p.get("CodigoTrecho") for p in P_}, nova and any((p.get("Tipo") or "DS") == "DS" for p in P_)
+        for p in det:
+            k = p.get("CodigoTrecho")   # trecho só conta como feito se todos os pacmans dele foram cumpridos
+            if k in com_pac and (not so_ds or (p.get("Tipo") or "DS") == "DS"):
+                feito[k] = feito.get(k, True) and p.get("Cumprido") == "T"
         trechos = sorted(r.get("SetorRotaTrecho") or [], key=lambda x: x.get("Sequencia") or 0)
-        tot += len(com_pac); ok += sum(1 for k in com_pac if feito.get(k))
-        atual, pts = None, []
+        for tr_ in trechos:   # a conta da INLOG: metros dos trechos cumpridos sobre os metros da rota
+            if tr_.get("Codigo") in com_pac:
+                m = tr_.get("Distancia") or 0
+                tot += m; ok += m if feito.get(tr_.get("Codigo")) else 0
+        atual, pts, ant = None, [], None
         for tr_ in trechos:
             k = tr_.get("Codigo")
             P = [[round(q["Latitude"] / 1e6, 5), round(q["Longitude"] / 1e6, 5)] for q in sorted(tr_.get("SetorRotaTrechoPonto") or [], key=lambda q: q.get("Sequencia") or 0)]
+            if nova and len(P) == 1 and ant:   # Valparaíso: o trecho traz só o ponto final; ele começa onde o anterior terminou
+                P = [ant, P[0]]
+            ant = P[-1] if P else ant
             P = [q for i, q in enumerate(P) if i == 0 or q != P[i - 1]]
             if com_pac and k not in com_pac:   # trecho de passagem (rota sem nenhum ponto de controle: todos os trechos contam)
                 if pts:
@@ -1234,7 +1453,7 @@ def rota_inlog(s, cod, dia, ativo, dia_semana=None):
         if pts:
             linhas.append([atual, pts])
     passa = [[list(q) for q in simplificar([tuple(q) for q in p], 2)] for p in passa]
-    return [l for l in linhas if len(l[1]) > 1], (round(100 * ok / tot, 1) if tot else None), [r.get("Descricao") for r in rotas], passa
+    return [l for l in linhas if len(l[1]) > 1], (round(100 * ok / tot, 1) if tot and (feito or not ativo) else None), [r.get("Descricao") for r in rotas], passa, parte
 
 
 # ---------------------------------------------------------------- última coleta por rua
@@ -1706,23 +1925,53 @@ DUPLA_FOLGA = 5              # pontos: erro aceito do rastreio (falha de sinal, 
 
 
 def conferir_inlog(o, dia):
-    """Checagem dupla: o percentual da INLOG só vale se o rastreio do caminhão confirma. Sem confirmação, o setor leva a
-    marca nc e vale o rastreio (o painel, a consulta e o relatório leem a mesma marca). Sem rastreio para comparar (rota
-    sem percurso cadastrado, caminhão sem GPS), vale a INLOG.
+    """Checagem dupla: o percentual da INLOG só vale se o rastreio do caminhão confirma, e confirmado é ele que aparece, igual ao
+    da tela da INLOG. O percentual que vale fica em vp (o painel, a consulta e o relatório mostram esse número):
+    - até DUPLA_FOLGA pontos de diferença, ou a INLOG na meta e o rastreio com a folga: o número da INLOG;
+    - rastreio na meta: o rastreio, mesmo com a INLOG até DUPLA_FOLGA pontos atrás (senão a rota finalizada voltaria a incompleta
+      quando a INLOG registrasse mais ruas);
+    - rastreio abaixo disso: o rastreio, e o setor leva a marca nc (a INLOG não se confirma);
+    - rastreio acima disso: o rastreio (o caminhão passou e a INLOG não registrou).
+    Setor com rota por dia da semana: compara com a INLOG só na rota do dia (pr), porque a grade dela soma as de todos os dias.
+    Sem rastreio para comparar (rota sem percurso cadastrado, caminhão sem GPS), vale a INLOG.
     Coleta de hoje lançada na agenda de ontem (agd): o percentual da INLOG traz a coleta de ontem junto, então vale só o
     rastreio, sem folga. Trindade 2000, 30/12/2026: o controle de 29/12 ficou aberto, a INLOG seguia nos 100% de ontem e
     a rota de hoje, na metade, ia aparecer como finalizada."""
-    o.pop("nc", None)
-    if dia < DUPLA_DESDE or o.get("pgps") is None:
+    o.pop("nc", None); o.pop("vp", None)
+    if dia < DUPLA_DESDE:
         return
-    pct = o.get("pct") or 0
-    if o["pgps"] < (pct if o.get("agd") else min(pct, 95) - DUPLA_FOLGA):
-        o["nc"] = 1
+    pct, gps = (o["pr"] if o.get("pr") is not None else o.get("pct")) or 0, o.get("pgps")
+    meta = lambda p: int(p + 0.5) >= 95   # inteiro, como aparece
+    if gps is None:
+        o["vp"] = pct
+    elif o.get("agd") or not pct:
+        o["vp"] = gps
+        if gps < pct:
+            o["nc"] = 1
+    elif gps >= 95 - DUPLA_FOLGA if meta(pct) else abs(pct - gps) <= DUPLA_FOLGA and not meta(gps):
+        o["vp"] = pct
+    else:
+        o["vp"] = gps
+        if gps < pct:
+            o["nc"] = 1
+
+
+def acertar_previsao(o):
+    """A previsão sai do rastreio; quando o número que aparece é o da INLOG, ela passa a ser a hora de ele chegar a 95%."""
+    if o.get("ritmo") is None or o.get("vp") is None or o.get("pgps") is None:
+        return
+    if int(o["vp"] + 0.5) >= 95:
+        o.pop("ritmo"); o.pop("eta", None)
+    elif o.get("eta") and o["vp"] != o["pgps"]:
+        m = int(o["eta"][:2]) * 60 + int(o["eta"][3:5]) + round((o["pgps"] - o["vp"]) / o["ritmo"] * 60)
+        o["eta"] = "%02d:%02d" % (m // 60 % 24, m % 60)
 
 
 def pct_gps(o):
-    """Percentual que vale no painel e no relatório: o maior entre o rastreio (rota programada × GPS) e a INLOG, ou só o
-    rastreio quando ele não confirma o da INLOG (nc)."""
+    """Percentual que vale no painel e no relatório (vp, ver conferir_inlog). Dia fechado antes da checagem dupla: o maior entre o
+    rastreio (rota programada × GPS) e a INLOG."""
+    if o.get("vp") is not None:
+        return o["vp"]
     return max(o["pgps"] if o.get("pgps") is not None else 0, 0 if o.get("nc") else o.get("pct") or 0)
 
 
@@ -1773,11 +2022,14 @@ def montar(s, dia, cad, at):
     ater0 = tuple(cad["aterro"]) if cad.get("aterro") else None
     grid = pegar_json(s, GRID.format(d=dia))
     linhas = [grade_em_brasilia(x) for x in grid["Data"]["Data"] if da_cidade(x.get("MacroSetor"), x.get("Setor"))]
-    idv = lambda v: re.sub(r"[^0-9A-Z]", "", norm(v))
     frota = {idv(x.get(k)) for x in linhas for k in ("Veiculo", "Placa") if x.get(k)}   # caminhões da cidade (só eles entram pelo GPS)
     # A INLOG repete o mesmo setor em várias linhas (uma por viagem/veículo, ou uma "ATIVO" e outra "AGUARDANDO").
     # Fica uma linha por setor: a que tem coleta ativa; senão a executada; senão a aguardando.
+    # "FORA AGENDA": macro aberta num setor que não era do dia; se começou hoje, vale mais que a linha aguardando.
     prio = {"ATIVO": 0, "EXECUTADO": 1, "AGUARDANDO": 2}
+    amanha = (dt.date.fromisoformat(dia) + dt.timedelta(days=1)).strftime("%d/%m")
+    de_hoje = lambda a: a.startswith(dia[8:10] + "/" + dia[5:7]) or (dia >= DUPLA_DESDE and a.startswith(amanha) and a[6:11] < "04:00")   # o turno da noite passa da meia-noite
+    comecou_hoje = lambda x: dia >= DUPLA_DESDE and de_hoje((x.get("DisplayDataInicioAtividade") or "").strip())
     try:
         apt = apontamentos(s, linhas, at == "final", estrito=at == "final")   # FIM SETOR e CHEG GARAGEM de cada setor (macros do motorista)
     except Exception as e:
@@ -1798,7 +2050,8 @@ def montar(s, dia, cad, at):
             veics.setdefault(cod, [])
             if x["Veiculo"] not in veics[cod]:
                 veics[cod].append(x["Veiculo"])
-        chave = (prio.get((x.get("Situacao") or "").strip(), 3), 0 if x.get("Controle") else 1, -(x.get("PorcentagemRound") or 0), -len(x.get("Setor") or ""))
+        sit_x = (x.get("Situacao") or "").strip()
+        chave = (1 if sit_x == FORA_AGENDA and comecou_hoje(x) else prio.get(sit_x, 3), 0 if x.get("Controle") else 1, -(x.get("PorcentagemRound") or 0), -len(x.get("Setor") or ""))
         if cod not in melhor or chave < melhor[cod][0]:
             melhor[cod] = (chave, x)
     linhas = [v[1] for v in melhor.values()]
@@ -1819,6 +2072,22 @@ def montar(s, dia, cad, at):
                 emprestado[codigo(y.get("Setor"))] = y
     except SystemExit:
         pass
+    try:
+        g_ontem = pegar_json(s, GRID.format(d=ontem))["Data"]["Data"]
+    except (SystemExit, Exception):
+        g_ontem = []
+    cams = caminhoes_grade([grid["Data"]["Data"], g_ontem])   # quem está sem macro aberta também é caminhão da cidade
+    if dia >= DUPLA_DESDE:
+        frota.update(idv(v) for v in cams)
+    servico = {}   # caminhão que abriu a macro de serviços especiais hoje: a partir de quando
+    for x in grid["Data"]["Data"]:
+        if x.get("Veiculo") and x.get("Controle") and servicos(x.get("MacroSetor")):
+            a, d0 = (grade_em_brasilia(x).get("DisplayDataInicioAtividade") or "").strip(), dt.datetime.fromisoformat(dia)
+            try:
+                h0 = d0 + dt.timedelta(days=a.startswith(amanha), hours=int(a[6:8]), minutes=int(a[9:11])) if de_hoje(a) else d0
+            except ValueError:
+                h0 = d0
+            servico[x["Veiculo"]] = min(h0, servico.get(x["Veiculo"], h0))
     try:
         frota |= frota_recente(s, dia)   # + caminhões que estiveram na grade da cidade nas últimas 2 semanas (reserva e apoio)
     except Exception as e:
@@ -1867,6 +2136,7 @@ def montar(s, dia, cad, at):
             o["fp"] = 1   # nenhuma linha da grade traz turno e o nome não diz que o setor roda neste dia da semana: fora da programação (repasse ou controle aberto no setor errado)
         pontos, trilhas, km_pt, trv = [], {}, {}, {}
         n_ok = n_velho = n_ontem = 0
+        aberto = False   # algum controle do dia ainda sem fim na INLOG
         cpt, paradas = [], []   # acionamentos do compactador (sensor) e paradas longas no setor
         sens = [0, 0, 0]   # pontos com compactador, com porta aberta, com os dois
         fontes = [(f, d) for f, d in ((x, dia_x), (extra, ontem)) if f and f.get("Controle") and f.get("CodigoSetor")]
@@ -1892,6 +2162,7 @@ def montar(s, dia, cad, at):
                     n_velho += 1
                     continue
                 n_ok += 1
+                aberto = aberto or not c.get("DataHoraFinalizacao")
                 if fd != dia:
                     n_ontem += 1
                 v = (c.get("Veiculo") or {}).get("Identificador")
@@ -1933,8 +2204,10 @@ def montar(s, dia, cad, at):
         o["par"] = [[i[11:16], f[11:16], d, la, lo] for _, i, f, d, la, lo in paradas]
         o["stop"] = sum(p[3] for p in paradas)
         so_velho = bool(n_velho and not n_ok)
+        if o["sit"] == FORA_AGENDA and dia >= DUPLA_DESDE:   # o painel só conhece aguardando, ativo e executado
+            o["sit"] = "ATIVO" if aberto else "EXECUTADO"
         ativ = (x.get("DisplayDataInicioAtividade") or "").strip()
-        if dia_x == dia and not n_ok and ((ativ and not ativ.startswith(ddmm)) or (not ativ and o["sit"] == "EXECUTADO" and not n_velho)):
+        if dia_x == dia and not n_ok and ((ativ and not de_hoje(ativ)) or (not ativ and o["sit"] == "EXECUTADO" and not n_velho)):
             # registro de outro dia que a INLOG ainda mostra na grade de hoje (de madrugada, antes de gerar a agenda do dia): não é rota de hoje
             print("   ", cod, "registro de outro dia na grade de hoje (início", ativ or "—", "·", o["sit"], o["pct"], "%) → fora do painel de hoje")
             continue
@@ -2010,7 +2283,9 @@ def montar(s, dia, cad, at):
         o["dist"] = round(o["dist"], 1)
         if x.get("CodigoSetor"):
             try:
-                o["lin"], o["pctmapa"], o["rotas"], o["dsl"] = rota_inlog(s, x["CodigoSetor"], dia_x, bool(x.get("Controle")), dia)
+                o["lin"], o["pctmapa"], o["rotas"], o["dsl"], parte = rota_inlog(s, x["CodigoSetor"], dia_x, bool(x.get("Controle")), dia)
+                if parte and dia >= DUPLA_DESDE and x.get("Controle") and o["pctmapa"] is not None and not o.get("agd") and not so_velho:
+                    o["pr"] = o["pctmapa"]   # percentual da INLOG só na rota do dia da semana
                 if trv and o["lin"]:
                     am = []
                     o["pgps"] = cobertura(o["lin"], trv, amostra=am)   # percentual executado medido pelo GPS
@@ -2096,16 +2371,41 @@ def montar(s, dia, cad, at):
             memo[k_] = any(dentro(pos, r) for r in rs) or any(dist_linha(pos, r) <= 100 for r in rs)
         return memo[k_]
     hoje, fila, pulou = at != "final", [], []
+    h = int(at[:2]) if hoje and at[:2].isdigit() else 99
+    antes_da_hora = lambda o: hoje and h < INICIO_TURNO.get(norm(o.get("turno")), 8) - 4 and not (norm(o.get("turno")) == "NOTURNO" and h < 4)
+    fora, k = {"S": [], "c": [], "n": {}}, "%s|%s|fora" % (CID["slug"] + marca_fuso(), dia)
+    ant = GPSX.get(k)   # no fechamento, serve para quem a INLOG não respondeu
+    if hoje and ant and time.time() - ant["t"] < 540:
+        fora = ant
+    elif dia >= DUPLA_DESDE:
+        try:
+            na_grade = {o["s"] for o in setores}
+            cat = {c: x for c, x in setores_recentes(s, dia).items() if c not in na_grade}
+            an_cat = aneis_cidade(s, list(cat.values()), dia) if cat else {}
+            anel = lambda c: [dec(r) for r in cad["setores"].get(c, {}).get("aneis", [])] if cad.get("setores") else an_cat.get(str(cat[c]["CodigoSetor"])) or []
+            fora = fora_da_programacao(s, dia, setores, cams, cat, anel, ocupado, {idv(v): v for v in por_veic}, gar, ater, hoje, [o["s"] for o, _ in pend if antes_da_hora(o)], servico)
+            if ant and fora["f"]:   # a INLOG não mandou o rastreio ou a rota agora: fica o que já se sabia desses caminhões
+                novo = {o["s"]: o for o in fora["S"]}
+                novo.update({o["s"]: o for o in ant["S"] if set(o["veic"]) & set(fora["f"]) and (o["s"] not in novo or (novo[o["s"]]["pgps"] or 0) < (o["pgps"] or 0))})
+                fora["S"], fora["c"] = list(novo.values()), sorted({*fora["c"], *ant["c"]})
+                fora["n"] = {**{v: a for v, a in ant["n"].items() if v in {idv(f) for f in fora["f"]}}, **fora["n"]}
+        except (SystemExit, Exception) as e:
+            print("  setores fora da programação: falhou:", type(e).__name__)
+            fora = ant or fora
+        if not hoje:
+            fora["S"] = [{c: x for c, x in o.items() if c not in ("vivo", "ritmo", "eta")} for o in fora["S"]]
+        else:
+            GPSX[k] = dict(json.loads(json.dumps(fora)), t=time.time())
+    cedo, noite = fora["c"], {v: dt.datetime.fromisoformat(a) for v, a in fora["n"].items()}
     for o, dia_o in pend:
         u = urls_passagens(o, dia_o, MAX_CAIXAS)
         k = "%s|%s|%s" % (CID["slug"] + marca_fuso(), dia_o, o["s"])
         if not u:
             pulou.append(o["s"] + ":sem rota")
             continue
-        h = int(at[:2]) if hoje and at[:2].isdigit() else 99
-        if hoje and h < INICIO_TURNO.get(norm(o.get("turno")), 8) - 4 and not (norm(o.get("turno")) == "NOTURNO" and h < 4):
+        if antes_da_hora(o) and o["s"] not in cedo:
             pulou.append("%s:turno %s" % (o["s"], o.get("turno")))
-            continue   # turno desse setor ainda não começou (confere a partir de 4 h antes do início)
+            continue   # turno desse setor ainda não começou (confere a partir de 4 h antes do início, ou assim que um caminhão começa a coletar nele)
         if hoje and k in GPSX and time.time() - GPSX[k]["t"] < 540:   # hoje: confere cada setor no máximo a cada 10 min
             o.update(GPSX[k]["o"])
             pulou.append(o["s"] + ":conferido há pouco")
@@ -2116,7 +2416,7 @@ def montar(s, dia, cad, at):
     buscar_varios(s, [x for f in fila for x in f[2]], n=4)
     for o, dia_o, u, k in fila:
         try:
-            gps_sem_controle(s, dia_o, o, ocupado, hoje=hoje, frota=frota | {idv(v) for v in por_veic}, gar=gar)
+            gps_sem_controle(s, dia_o, o, ocupado, hoje=hoje, frota=frota | {idv(v) for v in por_veic}, gar=gar, noite=noite)
             if hoje:
                 GPSX[k] = {"t": time.time(), "o": {c: o[c] for c in CAMPOS_GPS if c in o} if o["sit"] == "GPS" else {}}
             if o["sit"] == "GPS":
@@ -2156,9 +2456,12 @@ def montar(s, dia, cad, at):
             print("  apoio pelo GPS", o["s"], "indisponível")
         except Exception as e:
             print("  apoio pelo GPS", o["s"], "falhou:", e)
+    na_grade = {o["s"] for o in setores}
+    setores += [dict(o) for o in fora["S"] if o["s"] not in na_grade]   # guardado há pouco, e a macro pode ter sido aberta depois
     for o in setores:
         o.pop("_trv", None); o.pop("_tr", None); o.pop("_gv", None)
         conferir_inlog(o, dia)   # por último: o rastreio já está completo, com os caminhões de apoio
+        acertar_previsao(o)
         if o.get("nc"):
             print("   ", o["s"], "INLOG", o["pct"], "% sem confirmação do rastreio (", o["pgps"], "%) → vale o rastreio")
     limpar_respostas()
@@ -3672,7 +3975,8 @@ def main():
                 fora, t0 = _CONS["f"], time.time()
                 dd, _ = montar(s, d, cad_cidade(), "final")
                 sem = not any(x["sit"] != "AGUARDANDO" or x["pct"] for x in dd["S"])
-                if tinha and _CONS["f"] > fora and (sem or situacao(ant) == "final"):   # a rota ou o GPS de algum setor ficou sem resposta: não dá para dizer que o dia não teve coleta, e o já fechado está mais completo
+                sumiu = sum(bool(x.get("fp")) for x in dd["S"]) < (ant.get("nf") or 0) if tinha else False   # setor fora da programação que o dia já tinha
+                if tinha and _CONS["f"] > fora and (sem or sumiu or situacao(ant) == "final"):   # a rota ou o GPS de algum setor ficou sem resposta: não dá para dizer que o dia não teve coleta, e o já fechado está mais completo
                     ant["tg"] = int(time.time() + max(0, 10 * (time.time() - t0) - 1800))   # tentativa demorada (consultas presas): a próxima só depois de dez vezes esse tempo
                     raise RuntimeError("a INLOG não respondeu todas as consultas do dia")
                 if sem and tem_coleta(ant):

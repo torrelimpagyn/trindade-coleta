@@ -1,4 +1,16 @@
 [
   {"id": "anapolis-2026-12-16", "cidade": "anapolis", "de": "2026-11-16", "ate": "2026-12-15"},
-  {"id": "ariquemes-2026-12-24", "cidade": "ariquemes", "de": "2026-12-06", "ate": "2026-12-21"}
+  {"id": "ariquemes-2026-12-24", "cidade": "ariquemes", "de": "2026-12-06", "ate": "2026-12-21"},
+  {"id": "trindade-2026-12-31", "cidade": "trindade", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "anapolis-2026-12-31", "cidade": "anapolis", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "araguari-2026-12-31", "cidade": "araguari", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "ariquemes-2026-12-31", "cidade": "ariquemes", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "cidade-ocidental-2026-12-31", "cidade": "cidade-ocidental", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "jandira-2026-12-31", "cidade": "jandira", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "jatai-2026-12-31", "cidade": "jatai", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "luziania-2026-12-31", "cidade": "luziania", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "pirenopolis-2026-12-31", "cidade": "pirenopolis", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "santa-vitoria-2026-12-31", "cidade": "santa-vitoria", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "timoteo-2026-12-31", "cidade": "timoteo", "de": "2026-12-30", "ate": "2026-12-30"},
+  {"id": "valparaiso-2026-12-31", "cidade": "valparaiso", "de": "2026-12-30", "ate": "2026-12-30"}
 ]
