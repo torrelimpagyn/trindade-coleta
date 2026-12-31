@@ -63,7 +63,7 @@ function quem({s,f,i,caminhoes:VS,vivos:VV,pos,naRegua}){
 }
 function horarios({s,f,r,i,velho,naRegua}){
   const k=i.k,en=entS(s)[0],u=hh(s.uset||s.fim_gps),L=[],add=(rot,t,g,foco)=>{if(hh(t))L.push(linha(par(rot,hora1(t,g)),naRegua(hh(t)),foco))};
-  if(s.sg)add('Saída da garagem',s.sg,false,'sg');else if(s.saida)add('Saída da garagem',s.saida,true,'sg');else add('Primeiro ponto do rastreio',s.rast0,true,'sg');
+  if(s.sg)add('Saída da garagem',s.sg,false,'sg');else if(s.saida)add('Saída da garagem',s.scedo||s.saida,true,'sg');else add('Primeiro ponto do rastreio',s.rast0,true,'sg');
   if(s.is)add('Entrada no setor',s.is,false,'is');else add('Entrada no setor',s.cedo||en,true,'is');   // cedo: manhã que começou antes das 04h (entrada fica em 04:00, o começo do dia do painel)
   if(k==='ex'){if(u&&!velho&&(idade(u)??99)<=15)L.push(linha(par('Saída do setor','ainda no setor')));else add('Último ponto no setor',u,true,'fs')}
   else if(r.termino)add('Saída do setor',r.termino.h,!r.termino.ap,'fs');else add('Último ponto no setor',u,true,'fs');   // dia que fechou com a rota ainda rodando
